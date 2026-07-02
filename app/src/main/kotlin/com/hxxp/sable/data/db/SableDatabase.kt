@@ -4,10 +4,12 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.hxxp.sable.data.db.dao.FlowLogDao
 import com.hxxp.sable.data.db.dao.PeriodDao
+import com.hxxp.sable.data.db.dao.ProfileAvatarDao
 import com.hxxp.sable.data.db.dao.SymptomDao
 import com.hxxp.sable.data.db.dao.UserProfileDao
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
@@ -36,6 +38,7 @@ import com.hxxp.sable.data.db.entity.UserProfileEntity
         SymptomDefinitionEntity::class,
         SymptomLogEntity::class,
         UserProfileEntity::class,
+        ProfileAvatarEntity::class,
     ],
     version = SableDatabase.VERSION,
     exportSchema = true,
@@ -46,10 +49,14 @@ abstract class SableDatabase : RoomDatabase() {
     abstract fun flowLogDao(): FlowLogDao
     abstract fun symptomDao(): SymptomDao
     abstract fun userProfileDao(): UserProfileDao
+    abstract fun profileAvatarDao(): ProfileAvatarDao
 
     companion object {
-        /** Current schema version. Bump on EVERY schema change, with a matching Migration (Part F.3). */
-        const val VERSION: Int = 1
+        /**
+         * Current schema version. Bump on EVERY schema change, with a matching Migration (Part F.3).
+         * v2 (Settings & Theming): added appearance columns to user_profile + the profile_avatar table.
+         */
+        const val VERSION: Int = 2
 
         /** On-disk database file name. */
         const val DB_FILE_NAME: String = "sable.db"

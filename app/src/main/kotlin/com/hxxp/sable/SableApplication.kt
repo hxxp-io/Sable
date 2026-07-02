@@ -3,8 +3,10 @@ package com.hxxp.sable
 import android.app.Application
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.SableDatabaseFactory
+import java.io.File
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.CycleRepositoryImpl
+import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.SystemTimeProvider
 import com.hxxp.sable.data.time.TimeProvider
 
@@ -43,5 +45,28 @@ class SableApplication : Application() {
             flowLogDaoProvider = { database.flowLogDao() },
             time = timeProvider,
         )
+    }
+
+    /** Profile, appearance (theme), and avatar settings — also main-thread-safe (lazy DAO providers). */
+    val settingsRepository: SettingsRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SettingsRepository(
+            userProfileDaoProvider = { database.userProfileDao() },
+            avatarDaoProvider = { database.profileAvatarDao() },
+            time = timeProvider,
+        )
+    }
+
+    /**
+     * Total on-disk size of the encrypted database (main file + its -wal/-shm sidecars), in bytes —
+     * for the Storage settings page. A cheap file stat; call OFF the main thread. Does not open the DB.
+     */
+    fun databaseTotalSizeBytes(): Long {
+        val base = getDatabasePath(SableDatabase.DB_FILE_NAME)
+        val parent = base.parentFile
+        return listOf(
+            base,
+            File(parent, base.name + "-wal"),
+            File(parent, base.name + "-shm"),
+        ).filter { it.exists() }.sumOf { it.length() }
     }
 }

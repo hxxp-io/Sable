@@ -84,3 +84,17 @@ enum class ContraceptionType(val code: Int) {
         fun fromCode(code: Int?): ContraceptionType? = code?.let { c -> entries.firstOrNull { it.code == c } }
     }
 }
+
+/**
+ * Light/dark selection for the app theme (Settings → Appearance). SYSTEM follows the device setting.
+ * Stored as a stable code on the user profile; null decodes to [SYSTEM] (the sensible default).
+ */
+enum class DarkModePref(val code: Int) {
+    SYSTEM(1),
+    LIGHT(2),
+    DARK(3);
+
+    companion object {
+        fun fromCode(code: Int?): DarkModePref = code?.let { c -> entries.firstOrNull { it.code == c } } ?: SYSTEM
+    }
+}

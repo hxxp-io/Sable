@@ -1,25 +1,22 @@
 package com.hxxp.sable.data.db
 
+import androidx.room.migration.Migration
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.hxxp.sable.data.db.migration.Migrations
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.security.SecureRandom
 
 /**
- * Migration harness (Part F.6). Runs on a device/emulator (Keystore + native SQLCipher required).
- *
- * At schema VERSION 1 there is no migration to exercise yet, so this asserts the committed v1 schema
- * JSON is valid and an ENCRYPTED v1 DB can be created against it (via SQLCipher's
- * SupportOpenHelperFactory as the openFactory). When the first schema change lands, add a
- * migrate-and-survive test following the template at the bottom.
- *
- * NOTE: MigrationTestHelper constructor overloads have varied across Room versions; this uses the
- * (Instrumentation, databaseClassName, openFactory) form verified for the current Room line. If the
- * signature differs in your Room build, adjust accordingly.
+ * Migration harness (Part F.6). Runs on a device/emulator (Keystore + native SQLCipher required) and
+ * exercises migrations on an ENCRYPTED (SQLCipher) test DB — proving both that the schema validates
+ * and that existing rows SURVIVE each step (and the full 1→N chain).
  */
 @RunWith(AndroidJUnit4::class)
 class SableMigrationTest {
@@ -39,43 +36,72 @@ class SableMigrationTest {
         helper.createDatabase(TEST_DB, 1).close()
     }
 
+    /**
+     * v1 → v2 (Settings & Theming). Seeds real rows at v1, runs [Migrations.MIGRATION_1_2], and asserts
+     * every row SURVIVES intact and the new schema (added columns + profile_avatar table) is present.
+     * `runMigrationsAndValidate` also fails if the migration SQL doesn't match Room's generated v2 schema.
+     * At v2 this single step IS the full 1→N chain.
+     */
+    @Test
+    fun migrate1To2_preservesRows_andAddsSettingsSchema() {
+        helper.createDatabase(TEST_DB, 1).apply {
+            execSQL(
+                "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
+                    "VALUES (20000, 20004, 1000, 1000)",
+            )
+            execSQL(
+                "INSERT INTO user_profile (id, birth_year, contraception_type_code, created_at, updated_at) " +
+                    "VALUES (1, 1990, 2, 1000, 1000)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            2,
+            /* validateDroppedTables = */ true,
+            Migrations.MIGRATION_1_2,
+        )
+
+        // The period row survives untouched.
+        db.query("SELECT start_date, end_date FROM periods").use { c ->
+            assertTrue("period row must survive the migration", c.moveToFirst())
+            assertEquals(20000L, c.getLong(0))
+            assertEquals(20004L, c.getLong(1))
+        }
+
+        // The profile survives, its original columns intact, and the 4 new columns exist and are null.
+        db.query(
+            "SELECT birth_year, contraception_type_code, display_name, theme_id, " +
+                "dark_mode_code, dynamic_color_enabled FROM user_profile WHERE id = 1",
+        ).use { c ->
+            assertTrue("profile row must survive the migration", c.moveToFirst())
+            assertEquals(1990, c.getInt(0))
+            assertEquals(2, c.getInt(1))
+            assertTrue("display_name is a new nullable column", c.isNull(2))
+            assertTrue("theme_id is a new nullable column", c.isNull(3))
+            assertTrue("dark_mode_code is a new nullable column", c.isNull(4))
+            assertTrue("dynamic_color_enabled is a new nullable column", c.isNull(5))
+        }
+
+        // The new profile_avatar table exists and is empty (querying it would throw if it didn't exist).
+        db.query("SELECT COUNT(*) FROM profile_avatar").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.close()
+    }
+
     companion object {
         private const val TEST_DB = "sable-migration-test.db"
+
+        // Referenced so the Migration import is meaningful even if the array is edited; harmless.
+        @Suppress("unused")
+        private val allMigrations: Array<Migration> = Migrations.ALL_MIGRATIONS
 
         init {
             // Load the SQLCipher native library once before any factory opens a DB.
             System.loadLibrary("sqlcipher")
         }
     }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // TEMPLATE — the first real migration's survival test (Part F.6). Uncomment and adapt when
-    // SableDatabase.VERSION becomes 2 and Migrations.MIGRATION_1_2 exists.
-    //
-    // Note: the current net.zetetic:sqlcipher-android SupportOpenHelperFactory RETAINS the passphrase
-    // (it does not auto-zero it — unlike the old android-database-sqlcipher SupportFactory), so
-    // opening the DB more than once with the same Rule factory (createDatabase at v1, then
-    // runMigrationsAndValidate to v2) reuses the same key with no clearPassphrase workaround needed.
-    // Confirm this behaviour against your exact sqlcipher-android version at build time.
-    // ─────────────────────────────────────────────────────────────────────────
-    /*
-    @Test
-    fun migrate1To2_preservesRows() {
-        helper.createDatabase(TEST_DB, 1).apply {
-            execSQL(
-                "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
-                    "VALUES (20000, 20004, 1000, 1000)",
-            )
-            close()
-        }
-        val db = helper.runMigrationsAndValidate(
-            TEST_DB, 2, /* validateDroppedTables = */ true, Migrations.MIGRATION_1_2,
-        )
-        db.query("SELECT start_date, end_date FROM periods").use { c ->
-            org.junit.Assert.assertTrue("row must survive the migration", c.moveToFirst())
-            org.junit.Assert.assertEquals(20000L, c.getLong(0))
-            org.junit.Assert.assertEquals(20004L, c.getLong(1))
-        }
-    }
-    */
 }

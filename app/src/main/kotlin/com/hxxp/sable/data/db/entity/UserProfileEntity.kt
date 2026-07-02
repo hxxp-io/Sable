@@ -17,6 +17,15 @@ import androidx.room.PrimaryKey
  *
  * This row lives in the SQLCipher-encrypted DB like all other data (Part E). It is enforced as a
  * singleton via a fixed primary key [SINGLETON_ID].
+ *
+ * The profile PICTURE is deliberately NOT here — it lives in [ProfileAvatarEntity] (a separate table)
+ * so this row (which the reactive theming + settings paths observe) never carries a heavy BLOB, and
+ * so this data class keeps clean value semantics (no ByteArray in equals/hashCode).
+ *
+ * Appearance settings ([displayName], [themeId], [darkModeCode], [dynamicColorEnabled]) live here per
+ * UX-UI-GUIDE.md §4 ("persisted in the encrypted store"). They are NOT health data but are protected
+ * at rest like everything else. All columns are nullable (added additively in the v1→v2 migration,
+ * Part F); null decodes to the sensible default in the domain layer.
  */
 @Entity(tableName = "user_profile")
 data class UserProfileEntity(
@@ -31,6 +40,22 @@ data class UserProfileEntity(
     /** Stable code of [ContraceptionType], or null if not set. */
     @ColumnInfo(name = "contraception_type_code")
     val contraceptionTypeCode: Int? = null,
+
+    /** Optional display name / nickname shown in the profile & greeting. */
+    @ColumnInfo(name = "display_name")
+    val displayName: String? = null,
+
+    /** Selected theme palette id (a stable string; see ThemeCatalog). null = the default theme. */
+    @ColumnInfo(name = "theme_id")
+    val themeId: String? = null,
+
+    /** Stable code of [DarkModePref]; null decodes to SYSTEM. */
+    @ColumnInfo(name = "dark_mode_code")
+    val darkModeCode: Int? = null,
+
+    /** Material You dynamic color (Android 12+): 1 = on, 0/null = off (brand default off). */
+    @ColumnInfo(name = "dynamic_color_enabled")
+    val dynamicColorEnabled: Int? = null,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long,

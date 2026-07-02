@@ -70,4 +70,94 @@
     <!-- Insights placeholder (Phase 6) -->
     <string name="insights_placeholder_title">Insights</string>
     <string name="insights_placeholder_body">Your cycle trends and gentle, non-diagnostic notes will live here in a later update. Nothing here ever leaves your phone.</string>
+
+    <!-- ============================ Settings ============================ -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_open">Open settings</string>
+    <string name="back">Back</string>
+
+    <string name="settings_entry_profile">Profile</string>
+    <string name="settings_entry_profile_summary">Name, photo, and cycle context</string>
+    <string name="settings_entry_appearance">Appearance</string>
+    <string name="settings_entry_appearance_summary">Theme, light or dark, and colors</string>
+    <string name="settings_entry_storage">Storage</string>
+    <string name="settings_entry_storage_summary">What\'s kept on this device</string>
+    <string name="settings_entry_about">About &amp; privacy</string>
+    <string name="settings_entry_about_summary">How Sable protects your data</string>
+
+    <!-- Profile sub-page -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_photo">Profile photo</string>
+    <string name="profile_add_photo">Add photo</string>
+    <string name="profile_change_photo">Change photo</string>
+    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_display_name">Display name</string>
+    <string name="profile_display_name_hint">What should we call you?</string>
+    <string name="profile_birth_year">Birth year</string>
+    <string name="profile_birth_year_hint">e.g. 1995</string>
+    <string name="profile_birth_year_summary">Used only to fine-tune what counts as a regular cycle for your age. Optional.</string>
+    <string name="profile_contraception">Hormonal contraception</string>
+    <string name="profile_contraception_summary">Helps read your bleeding correctly — withdrawal bleeds aren\'t true periods. Optional.</string>
+    <string name="profile_not_set">Not set</string>
+    <string name="profile_privacy_note">Your photo and details are encrypted on this device and never leave it.</string>
+
+    <!-- Contraception options -->
+    <string name="contraception_none">None</string>
+    <string name="contraception_combined_pill">Combined pill</string>
+    <string name="contraception_progestin_pill">Progestin-only pill</string>
+    <string name="contraception_hormonal_iud">Hormonal IUD</string>
+    <string name="contraception_copper_iud">Copper IUD</string>
+    <string name="contraception_implant">Implant</string>
+    <string name="contraception_injection">Injection</string>
+    <string name="contraception_patch">Patch</string>
+    <string name="contraception_ring">Ring</string>
+    <string name="contraception_other">Other</string>
+
+    <!-- Appearance sub-page -->
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_theme_section">Theme</string>
+    <string name="appearance_mode_section">Light &amp; dark</string>
+    <string name="appearance_mode_system">Follow system</string>
+    <string name="appearance_mode_light">Light</string>
+    <string name="appearance_mode_dark">Dark</string>
+    <string name="appearance_dynamic">Material You colors</string>
+    <string name="appearance_dynamic_summary">Use colors from your wallpaper.</string>
+    <string name="appearance_dynamic_unavailable">Available on Android 12 and later.</string>
+    <string name="appearance_theme_a11y">%1$s theme</string>
+
+    <!-- Theme category labels -->
+    <string name="theme_category_neutral">Neutral</string>
+    <string name="theme_category_soft">Soft</string>
+    <string name="theme_category_expressive">Expressive</string>
+
+    <!-- Theme names -->
+    <string name="theme_warm_neutral">Sable</string>
+    <string name="theme_cool_slate">Slate</string>
+    <string name="theme_greige_mono">Stone</string>
+    <string name="theme_rose">Rose</string>
+    <string name="theme_lilac">Lilac</string>
+    <string name="theme_blush">Blush</string>
+    <string name="theme_forest">Forest</string>
+    <string name="theme_ocean">Ocean</string>
+    <string name="theme_plum">Plum</string>
+
+    <!-- Storage sub-page -->
+    <string name="storage_title">Storage</string>
+    <string name="storage_encrypted_db">Encrypted database</string>
+    <string name="storage_db_size">%1$s on this device</string>
+    <string name="storage_records">Logged records</string>
+    <string name="storage_periods">Periods</string>
+    <string name="storage_flow_logs">Flow entries</string>
+    <string name="storage_avatar">Profile photo</string>
+    <string name="storage_avatar_set">Set · %1$s</string>
+    <string name="storage_avatar_none">None</string>
+    <string name="storage_on_device_title">On this device only</string>
+    <string name="storage_on_device_body">Everything is encrypted and stored on this phone alone — no cloud, no account. Make an encrypted backup before you switch phones or reinstall, or the data is gone. That\'s the privacy trade-off, by design.</string>
+
+    <!-- About &amp; privacy sub-page -->
+    <string name="about_title">About &amp; privacy</string>
+    <string name="about_privacy_body">Your data stays on this phone. No account. No ads. No tracking. Export or delete everything anytime.</string>
+    <string name="about_encryption_title">Encrypted at rest</string>
+    <string name="about_encryption_body">All your data is encrypted (AES-256) with a key protected by this device\'s secure hardware. Even a lost or stolen phone can\'t reveal it.</string>
+    <string name="about_version">Version %1$s</string>
 </resources>

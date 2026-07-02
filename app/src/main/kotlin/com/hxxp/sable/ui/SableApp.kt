@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -30,6 +32,7 @@ import com.hxxp.sable.R
 import com.hxxp.sable.ui.calendar.CalendarScreen
 import com.hxxp.sable.ui.home.HomeScreen
 import com.hxxp.sable.ui.insights.InsightsPlaceholderScreen
+import com.hxxp.sable.ui.settings.SettingsSection
 
 /** The three top-level destinations (UX-UI-GUIDE.md §1: 3–5 equal-importance destinations). */
 private enum class Destination(val labelRes: Int, val icon: ImageVector) {
@@ -48,14 +51,32 @@ private enum class Destination(val labelRes: Int, val icon: ImageVector) {
 @Composable
 fun SableApp() {
     var selected by rememberSaveable { mutableStateOf(Destination.TODAY) }
+    var inSettings by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Settings is a full-screen section (UX §1: behind a top-bar icon since there are 3 bottom-nav
+    // destinations). It manages its own in-section back stack and exits back to the main app here.
+    if (inSettings) {
+        SettingsSection(onExit = { inSettings = false })
+        return
+    }
 
     // Back from a secondary destination goes Home (enabled only when not already Home).
     BackHandler(enabled = selected != Destination.TODAY) { selected = Destination.TODAY }
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(title = { Text(stringResource(selected.labelRes)) })
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(selected.labelRes)) },
+                actions = {
+                    IconButton(onClick = { inSettings = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.settings_open),
+                        )
+                    }
+                },
+            )
         },
         bottomBar = {
             NavigationBar {
