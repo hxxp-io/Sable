@@ -6,7 +6,7 @@
 > - **JVM unit tests: 18/18 green** (`ClinicalConstantsTest` 6, `CycleCalculationsTest` 12) via `:app:testDebugUnitTest`.
 > - **Instrumentation tests: 4/4 green** on an API-36 emulator via `:app:connectedDebugAndroidTest`
 >   (`SableDatabaseEncryptionTest`, `DatabaseKeyManagerTest` ×2, `SableMigrationTest`).
-> - **Room schema JSON generated + committed:** `app/schemas/com.example.sable.data.db.SableDatabase/1.json`.
+> - **Room schema JSON generated + committed:** `app/schemas/com.hxxp.sable.data.db.SableDatabase/1.json`.
 
 ## 1. Toolchain on this machine
 
@@ -84,14 +84,15 @@ Note: the emulator has **no StrongBox** (`setIsStrongBoxBacked(true)` throws `St
 ## 5. Room schema JSONs (Part F.3 — data integrity)
 
 Room exports versioned schema JSONs to `app/schemas/<db-fqcn>/<version>.json` on compile. The v1 schema
-(`app/schemas/com.example.sable.data.db.SableDatabase/1.json`) is generated and **committed** — migrations
+(`app/schemas/com.hxxp.sable.data.db.SableDatabase/1.json`) is generated and **committed** — migrations
 and `MigrationTestHelper` validate against it. `androidTest` reads them as assets (see `app/build.gradle.kts`).
 
 ## 6. Not yet done (blocked on human decisions — CLAUDE.md §B.8)
 
 - **`applicationId`** — set to **`com.hxxp.sable`** (§B.8 `com.<developer>.sable`; developer "hxxp",
   confirmed 2026-07). Permanent **once published**; nothing is published yet so it's still changeable
-  until the first store upload. Code namespace/package is still `com.example.sable` (optional rename later).
+  until the first store upload. The code namespace + Kotlin package have also been renamed to
+  `com.hxxp.sable` (the `com.example.sable` placeholder is fully gone).
 - **Release signing config** — still needed: create/secure a keystore, wire a **gitignored** signing
   config (the keystore is never committed) before any store upload.
 - **git push / publish** — commits are on local `main` (`c9f5a92`, `2e133d8`). The GitHub repo

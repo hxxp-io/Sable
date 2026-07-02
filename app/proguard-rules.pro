@@ -18,6 +18,6 @@
 # the generated implementations. No manual entity keeps required for a standard setup.
 
 # ── App ──────────────────────────────────────────────────────────────────────
--keep class com.example.sable.SableApplication { *; }
+-keep class com.hxxp.sable.SableApplication { *; }
 
 # Kotlin metadata is preserved by the R8 default rules; nothing extra needed here.

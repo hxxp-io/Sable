@@ -3,7 +3,7 @@
 > **Product name: Sable.** A private, warm, discreet menstrual-cycle tracker for Android. The name is intentionally neutral — it reads as an ordinary word on a home screen and does not announce "period tracker" to anyone glancing at the phone. This is a deliberate privacy feature, not just branding (see Brand Identity below).
 >
 > **Working brand line:** *"Sable — your cycle, kept private."* (alt: *"the tracker that keeps to itself."*)
-> **App display name:** `Sable` · **Suggested Android package ID:** `com.<developer>.sable` (set once the developer/DBA name is finalized — see note at end of Part B).
+> **App display name:** `Sable` · **Android package ID:** `com.hxxp.sable` (resolved 2026-07 — see §B.8; permanent once published, re-confirm before first store upload).
 >
 > **Name-clearance status (IMPORTANT):** "Sable" cleared an informal search of Google Play, the Apple App Store, and general web/trademark surfaces with **no period/cycle/fertility app collision found**. It has **not** been cleared against the live USPTO TESS database or common-law marks. Because "Sable" is a common dictionary word likely used as a mark in other classes, a TESS search (Class 9 software + Class 44 health) and ideally an attorney clearance are required **before** committing brand/marketing spend. Until then, treat the name as provisional-but-preferred.
 
@@ -215,7 +215,7 @@ PMDD_DIAGNOSIS_MIN_CYCLES_LOGGED  = 2      // DSM-5 / DRSP: prospective daily ra
 ### B.8 Developer identity & package ID (TODO before first release)
 
 - **App display name:** `Sable`.
-- **Android package ID (`applicationId`):** must be globally unique and **permanent** (cannot change after publishing). Format: `com.<developer-or-dba>.sable`. **Do not hardcode a guessed value** — leave a documented placeholder `com.example.sable` in the Gradle config until the developer/DBA name is confirmed, then do a single find-replace. Flag this to the human before first store upload.
+- **Android package ID (`applicationId`):** must be globally unique and **permanent** (cannot change after publishing). Format: `com.<developer-or-dba>.sable`. **RESOLVED (2026-07):** set to **`com.hxxp.sable`** (developer "hxxp" — GitHub `hxxp-rhys`, domain hxxp.io), confirmed by the human; the whole codebase (applicationId + namespace + Kotlin package) was renamed off the old `com.example.sable` placeholder. Still changeable until the first store upload — **re-confirm before publishing**, as it is permanent thereafter.
 - **Developer/publisher name** for the Play listing and "developed by" copy is **not yet decided** (independent developer weighing a DBA vs. a new LLC). This choice affects the package ID and store account — confirm with the human before locking either. This is a business/legal decision outside code scope; do not assume one.
 - Reminder: name-clearance (TESS + stores + common-law) per the top-of-file status block must be resolved before brand/marketing spend.
 
