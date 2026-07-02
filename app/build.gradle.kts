@@ -13,10 +13,13 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        // PLACEHOLDER applicationId (CLAUDE.md §B.8). It is permanent once published — do a single
-        // find-replace to com.<developer-or-dba>.sable ONLY after the developer/DBA name is confirmed
-        // by the human. Do not guess a final value.
-        applicationId = "com.example.sable"
+        // applicationId = the developer's identifier per CLAUDE.md §B.8's `com.<developer-or-dba>.sable`
+        // template (GitHub account "hxxp-rhys", domain hxxp.io → developer "hxxp"). Confirmed by the
+        // human this session. PERMANENT ONCE PUBLISHED — nothing is published yet, so it remains
+        // changeable until the first store upload; re-confirm before that.
+        // NOTE: the code NAMESPACE / Kotlin package is still `com.example.sable` (applicationId need
+        // not equal namespace). A full package rename is a separate, optional refactor.
+        applicationId = "com.hxxp.sable"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1

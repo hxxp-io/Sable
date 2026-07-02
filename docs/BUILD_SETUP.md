@@ -89,8 +89,12 @@ and `MigrationTestHelper` validate against it. `androidTest` reads them as asset
 
 ## 6. Not yet done (blocked on human decisions — CLAUDE.md §B.8)
 
-- **`applicationId`** — placeholder `com.example.sable`; permanent once published. Finalize to
-  `com.<developer-or-dba>.sable` only after the developer/DBA name is confirmed.
-- **Release signing config** — set up with the developer identity before any store upload.
-- **git remote / push** — no remote configured yet.
+- **`applicationId`** — set to **`com.hxxp.sable`** (§B.8 `com.<developer>.sable`; developer "hxxp",
+  confirmed 2026-07). Permanent **once published**; nothing is published yet so it's still changeable
+  until the first store upload. Code namespace/package is still `com.example.sable` (optional rename later).
+- **Release signing config** — still needed: create/secure a keystore, wire a **gitignored** signing
+  config (the keystore is never committed) before any store upload.
+- **git push / publish** — commits are on local `main` (`c9f5a92`, `2e133d8`). The GitHub repo
+  `hxxp-rhys/Sable` is not published yet and GitHub Desktop's OAuth token isn't shared with the git CLI,
+  so **push/publish must be done via GitHub Desktop ("Publish repository")** or by authenticating the CLI.
 - **Launcher icon** — the committed adaptive icon is a discreet placeholder; the real brand icon is a design task.
