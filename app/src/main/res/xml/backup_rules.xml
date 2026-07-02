@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Legacy (API < 31) full-backup content rules (Part F.5). Excludes the SQLCipher DB (+ its WAL/SHM
+    sidecars) and the key-wrap / meta preferences from cloud auto-backup. Belt-and-suspenders
+    alongside android:allowBackup="false".
+-->
+<full-backup-content>
+    <!--
+        Exclude the ENTIRE database domain (not just sable.db + its WAL/SHM/journal) so the
+        pre-migration safety copy `sable.db.premigration.bak` (written by SableDatabaseFactory) is
+        also covered. This matches the API 31+ data_extraction_rules.xml, which excludes
+        domain="database" wholesale. All of it is SQLCipher ciphertext, useless without the
+        non-exportable Keystore key — but we exclude it anyway (Part F.5 defense-in-depth).
+    -->
+    <exclude domain="database" />
+    <exclude domain="sharedpref" path="sable_key_wrap.xml" />
+    <exclude domain="sharedpref" path="sable_db_meta.xml" />
+</full-backup-content>

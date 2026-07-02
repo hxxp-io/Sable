@@ -1,0 +1,53 @@
+# --- Sable .gitignore ---
+# Android / Gradle / Kotlin project. Privacy note: this repo must NEVER contain
+# user health data, real keystores, signing secrets, or generated APKs.
+
+# Gradle
+.gradle/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local environment (paths, SDK location) — machine-specific, never commit
+local.properties
+
+# Local toolchain: Android SDK + Gradle installed under tools/ (machine-specific, multi-GB) — never commit
+tools/
+
+# Claude Code harness runtime artifacts (not project source)
+.claude/scheduled_tasks.lock
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+release/
+
+# Signing / secrets — HARD RULE: never commit key material (Part E / Part F)
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.p12
+
+# Kotlin
+.kotlin/
+
+# Logs / crash dumps — could theoretically contain data; never commit
+*.log
+hs_err_pid*
+
+# IMPORTANT: Room schema JSONs are COMMITTED intentionally (Part F.3 requires it).
+# They live in app/schemas/ and must NOT be ignored:
+!app/schemas/
+!app/schemas/**

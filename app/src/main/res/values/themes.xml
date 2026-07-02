@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    PLACEHOLDER pre-Compose window theme (light). The real warm-neutral Material 3 theme is
+    implemented in Compose in a later phase (UX-UI-GUIDE.md §4). This only styles the brief window
+    shell shown before Compose draws: no action bar, adaptive background. A values-night variant
+    provides the dark equivalent.
+-->
+<resources>
+    <style name="Theme.Sable" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+    </style>
+</resources>

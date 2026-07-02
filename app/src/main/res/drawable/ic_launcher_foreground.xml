@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Adaptive-icon foreground: a single, simple abstract amber mark centered within the 72dp safe
+    zone (center 54,54) of the 108dp canvas. Deliberately abstract (CLAUDE.md §B.0.1) — NOT a
+    droplet, flower, or gendered symbol; it reads as an ordinary app to a bystander. PLACEHOLDER
+    pending real design. The mark: a soft ring (open circle) — calm, neutral, discreet.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer disc (radius 22, centered) -->
+    <path
+        android:fillColor="@color/sable_amber"
+        android:pathData="M54,54 m-22,0 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0" />
+    <!-- Inner cut-out (radius 11) punched with the background color to form a ring -->
+    <path
+        android:fillColor="@color/ic_launcher_background"
+        android:pathData="M54,54 m-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0" />
+</vector>

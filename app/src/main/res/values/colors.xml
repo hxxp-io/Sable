@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Colors used ONLY by the launcher icon and the pre-Compose window shell. Per UX-UI-GUIDE.md §4,
+    in-app UI colors live in the Material 3 Compose theme (semantic roles, zero raw hex in UI code);
+    resource-level color literals for the icon/window are the sanctioned exception.
+
+    Palette: warm-neutral (CLAUDE.md §B.0.1) — a warm charcoal ground with one muted amber accent.
+    Deliberately NOT pink/floral. These are PLACEHOLDER brand values pending real icon design.
+-->
+<resources>
+    <color name="ic_launcher_background">#FF33302B</color> <!-- warm charcoal -->
+    <color name="sable_amber">#FFC8955C</color>            <!-- muted amber accent (not baby-pink) -->
+</resources>

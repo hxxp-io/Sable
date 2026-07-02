@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Sable manifest.
+
+    PERMISSIONS (CLAUDE.md §B.1, Part D #2): NONE are declared. No INTERNET, no location (ever),
+    no contacts, no QUERY_ALL_PACKAGES. Adding any permission requires written justification.
+
+    BACKUP (Part F.5): android:allowBackup="false" disables cloud/ADB auto-backup entirely — the
+    encrypted DB and the Keystore-wrapped key must never leave the device via auto-backup. The
+    dataExtractionRules / fullBackupContent files additionally exclude the DB + key material as
+    defense-in-depth (they take effect if backup is ever re-enabled).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:name=".SableApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Sable">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Sable">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

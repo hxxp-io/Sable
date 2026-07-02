@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App display name. Neutral by design (CLAUDE.md §B.0.1): reads as an ordinary word. -->
+    <string name="app_name">Sable</string>
+</resources>

@@ -1,0 +1,85 @@
+# Sable version catalog.
+#
+# VERSIONS marked [VERIFIED 2026-07] were confirmed against official sources this session.
+# VERSIONS marked [VERIFY] are reasonable, conservative pins that COULD NOT be confirmed against a
+# live source this session and MUST be reconciled at the first real build on a machine with the
+# Android SDK (this project was authored in an environment without the SDK/Gradle — see the Phase-1
+# after-report). None of these have been compiled yet.
+
+[versions]
+# Build toolchain
+agp = "9.2.0"                       # [VERIFIED 2026-07] needs JDK 17+, Gradle 9.1+; has BUILT-IN Kotlin
+# AGP 9.0+ has BUILT-IN Kotlin support — the standalone org.jetbrains.kotlin.android plugin is
+# REMOVED (incompatible with the new DSL). AGP 9.2.0's runtime KGP dependency is 2.2.10, so we align
+# the ENTIRE Kotlin toolchain (compose plugin + KSP) to that matched, AGP-tested version instead of
+# forcing a newer Kotlin via buildscript override (bleeding-edge; AGP docs have gaps for compose/KSP
+# on the override path). Conservative, matched-set choice for a data-integrity foundation.
+# [VERIFIED 2026-07-02 against the AGP 9.2.0 POM: kotlin-gradle-plugin:2.2.10]
+kotlin = "2.2.10"                   # compose compiler plugin version; matches AGP 9.2.0 built-in Kotlin
+# KSP matched to Kotlin 2.2.10 (old coupled scheme "<kotlin>-<ksp>"; this is exactly the version the
+# AGP 9.0 release notes cite as the KGP-matched KSP). [VERIFIED present on Maven Central 2026-07-02]
+ksp = "2.2.10-2.0.2"
+
+# SDK levels
+compileSdk = "36"                   # [VERIFIED 2026-07] Android 16 (Baklava)
+targetSdk = "36"                    # [VERIFIED 2026-07] required for new Play submissions from 2026-08-31
+minSdk = "26"                       # per CLAUDE.md §B.1
+
+# AndroidX / Jetpack  ([VERIFIED-BY-BUILD 2026-07-02] = resolved + compiled + JVM & instrumentation tests green)
+coreKtx = "1.15.0"                  # [VERIFIED-BY-BUILD 2026-07-02]
+activityCompose = "1.9.3"           # [VERIFIED-BY-BUILD 2026-07-02]
+composeBom = "2026.06.00"           # [VERIFIED 2026-07] maps to Material3 1.4.0
+room = "2.8.4"                      # [VERIFIED 2026-07] chosen over 1-day-old Room 3.0.0 for the data-integrity foundation
+androidxSqlite = "2.6.2"            # [VERIFIED 2026-07] pinned by sqlcipher-android README
+coroutines = "1.9.0"                # [VERIFIED-BY-BUILD 2026-07-02]
+# kotlinx-serialization is pulled transitively (Room room-migration). AGP built-in Kotlin injects a
+# strict 1.7.3 that clashes with Room 2.8.4's json 1.8.1 → we override serialization-core to 1.8.1 in
+# app/build.gradle.kts (constraints block). [VERIFIED-BY-BUILD: migration test green only after this.]
+
+# Security
+sqlcipher = "4.16.0"                # [VERIFIED-BY-BUILD 2026-07-02] net.zetetic:sqlcipher-android (pkg net.zetetic.database.sqlcipher.*); x86_64 .so loads on emulator
+
+# Testing
+junit4 = "4.13.2"                   # stable, long-standing
+androidxTestExtJunit = "1.2.1"      # [VERIFIED-BY-BUILD 2026-07-02]
+androidxTestCore = "1.6.1"          # [VERIFIED-BY-BUILD 2026-07-02]
+androidxTestRunner = "1.6.2"        # [VERIFIED-BY-BUILD 2026-07-02]
+
+[libraries]
+# Core / UI
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+compose-ui = { group = "androidx.compose.ui", name = "ui" }
+compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+
+# Coroutines
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+
+# Room
+room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+
+# SQLCipher (encrypted DB) + AndroidX SQLite support layer
+sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
+androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "androidxSqlite" }
+
+# Unit tests (JVM)
+junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
+
+# Instrumentation tests
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
+androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+# NOTE: no kotlin-android plugin — AGP 9.0+ compiles Kotlin via built-in support (§ toolchain note above).
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }
