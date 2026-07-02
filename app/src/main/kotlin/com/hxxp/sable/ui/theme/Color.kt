@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * Sable's Material 3 color system (UX-UI-GUIDE.md §4). Raw hex is allowed ONLY in this file (the
@@ -85,11 +86,23 @@ data class ThemeAccents(
 )
 
 /**
- * Build a full [ColorScheme] from a theme's [accents] + the shared neutral ramp for [dark].
+ * Fraction each shared-neutral SURFACE role is nudged toward the theme's `primaryContainer` (a
+ * perceptual Oklab lerp) so the whole app visibly picks up the selected theme's hue — while contrast
+ * stays safe: the tint target is LIGHT in light mode / DARK in dark mode, so surfaces shift hue
+ * without flipping lightness, and the on-colours/outline are left neutral. Verified against WCAG.
+ */
+private const val SURFACE_TINT = 0.16f
+
+/**
+ * Build a full [ColorScheme] from a theme's [accents] + the shared neutral ramp for [dark]. Surface
+ * FILL roles are tinted toward the theme's `primaryContainer` (see [SURFACE_TINT]); text/`on*`,
+ * outline, error and inverse roles stay neutral so contrast is preserved.
  * @param inversePrimary the OTHER brightness's primary (M3 uses it on the inverse surface, e.g. snackbars).
  */
-fun buildColorScheme(dark: Boolean, accents: ThemeAccents, inversePrimary: Color): ColorScheme =
-    if (dark) {
+fun buildColorScheme(dark: Boolean, accents: ThemeAccents, inversePrimary: Color): ColorScheme {
+    // Tint a neutral surface toward the theme's container hue.
+    fun tint(base: Color): Color = lerp(base, accents.primaryContainer, SURFACE_TINT)
+    return if (dark) {
         darkColorScheme(
             primary = accents.primary,
             onPrimary = accents.onPrimary,
@@ -107,11 +120,11 @@ fun buildColorScheme(dark: Boolean, accents: ThemeAccents, inversePrimary: Color
             onError = OnErrorDark,
             errorContainer = ErrorContainerDark,
             onErrorContainer = OnErrorContainerDark,
-            background = NeutralBgDark,
+            background = tint(NeutralBgDark),
             onBackground = NeutralOnBgDark,
-            surface = NeutralBgDark,
+            surface = tint(NeutralBgDark),
             onSurface = NeutralOnBgDark,
-            surfaceVariant = NeutralSurfaceVariantDark,
+            surfaceVariant = tint(NeutralSurfaceVariantDark),
             onSurfaceVariant = NeutralOnSurfaceVariantDark,
             outline = NeutralOutlineDark,
             outlineVariant = NeutralOutlineVariantDark,
@@ -120,13 +133,13 @@ fun buildColorScheme(dark: Boolean, accents: ThemeAccents, inversePrimary: Color
             inversePrimary = inversePrimary,
             surfaceTint = accents.primary,
             scrim = ScrimBlack,
-            surfaceDim = NeutralBgDark,
-            surfaceBright = NeutralSurfaceBrightDark,
-            surfaceContainerLowest = NeutralSurfaceContainerLowestDark,
-            surfaceContainerLow = NeutralSurfaceContainerLowDark,
-            surfaceContainer = NeutralSurfaceContainerDark,
-            surfaceContainerHigh = NeutralSurfaceContainerHighDark,
-            surfaceContainerHighest = NeutralSurfaceContainerHighestDark,
+            surfaceDim = tint(NeutralBgDark),
+            surfaceBright = tint(NeutralSurfaceBrightDark),
+            surfaceContainerLowest = tint(NeutralSurfaceContainerLowestDark),
+            surfaceContainerLow = tint(NeutralSurfaceContainerLowDark),
+            surfaceContainer = tint(NeutralSurfaceContainerDark),
+            surfaceContainerHigh = tint(NeutralSurfaceContainerHighDark),
+            surfaceContainerHighest = tint(NeutralSurfaceContainerHighestDark),
         )
     } else {
         lightColorScheme(
@@ -146,11 +159,11 @@ fun buildColorScheme(dark: Boolean, accents: ThemeAccents, inversePrimary: Color
             onError = OnErrorLight,
             errorContainer = ErrorContainerLight,
             onErrorContainer = OnErrorContainerLight,
-            background = NeutralBgLight,
+            background = tint(NeutralBgLight),
             onBackground = NeutralOnBgLight,
-            surface = NeutralBgLight,
+            surface = tint(NeutralBgLight),
             onSurface = NeutralOnBgLight,
-            surfaceVariant = NeutralSurfaceVariantLight,
+            surfaceVariant = tint(NeutralSurfaceVariantLight),
             onSurfaceVariant = NeutralOnSurfaceVariantLight,
             outline = NeutralOutlineLight,
             outlineVariant = NeutralOutlineVariantLight,
@@ -159,12 +172,13 @@ fun buildColorScheme(dark: Boolean, accents: ThemeAccents, inversePrimary: Color
             inversePrimary = inversePrimary,
             surfaceTint = accents.primary,
             scrim = ScrimBlack,
-            surfaceDim = NeutralSurfaceDimLight,
-            surfaceBright = NeutralBgLight,
-            surfaceContainerLowest = NeutralSurfaceContainerLowestLight,
-            surfaceContainerLow = NeutralSurfaceContainerLowLight,
-            surfaceContainer = NeutralSurfaceContainerLight,
-            surfaceContainerHigh = NeutralSurfaceContainerHighLight,
-            surfaceContainerHighest = NeutralSurfaceContainerHighestLight,
+            surfaceDim = tint(NeutralSurfaceDimLight),
+            surfaceBright = tint(NeutralBgLight),
+            surfaceContainerLowest = tint(NeutralSurfaceContainerLowestLight),
+            surfaceContainerLow = tint(NeutralSurfaceContainerLowLight),
+            surfaceContainer = tint(NeutralSurfaceContainerLight),
+            surfaceContainerHigh = tint(NeutralSurfaceContainerHighLight),
+            surfaceContainerHighest = tint(NeutralSurfaceContainerHighestLight),
         )
     }
+}

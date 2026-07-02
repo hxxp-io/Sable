@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storage
@@ -52,6 +53,12 @@ fun SettingsHomeScreen(onOpen: (SettingsRoute) -> Unit, onExit: () -> Unit) {
                 titleRes = R.string.settings_entry_storage,
                 summaryRes = R.string.settings_entry_storage_summary,
                 onClick = { onOpen(SettingsRoute.STORAGE) },
+            )
+            SettingsEntryRow(
+                icon = Icons.Filled.Lock,
+                titleRes = R.string.settings_entry_backup,
+                summaryRes = R.string.settings_entry_backup_summary,
+                onClick = { onOpen(SettingsRoute.BACKUP) },
             )
             SettingsEntryRow(
                 icon = Icons.Filled.Info,

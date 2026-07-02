@@ -16,6 +16,10 @@ interface FlowLogDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(flowLog: FlowLogEntity): Long
 
+    /** Bulk insert preserving row ids (backup restore, inside a wiped transaction). */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(flowLogs: List<FlowLogEntity>)
+
     @Update
     suspend fun update(flowLog: FlowLogEntity)
 
@@ -36,6 +40,10 @@ interface FlowLogDao {
 
     @Query("SELECT * FROM flow_logs ORDER BY log_date ASC")
     fun observeAll(): Flow<List<FlowLogEntity>>
+
+    /** One-shot read of every flow log (backup export). */
+    @Query("SELECT * FROM flow_logs ORDER BY log_date ASC")
+    suspend fun getAll(): List<FlowLogEntity>
 
     @Query("DELETE FROM flow_logs")
     suspend fun deleteAll()

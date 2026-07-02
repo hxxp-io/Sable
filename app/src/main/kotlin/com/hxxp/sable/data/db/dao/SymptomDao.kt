@@ -39,6 +39,13 @@ interface SymptomDao {
     @Query("SELECT * FROM symptom_definitions ORDER BY sort_order ASC")
     suspend fun getAllDefinitions(): List<SymptomDefinitionEntity>
 
+    /**
+     * Bulk insert definitions PRESERVING ids (backup restore). Must run BEFORE [insertAllLogs] in the
+     * same transaction so the logs' foreign key (symptom_definition_id) resolves.
+     */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllDefinitions(definitions: List<SymptomDefinitionEntity>)
+
     @Query("SELECT * FROM symptom_definitions WHERE id = :id")
     suspend fun getDefinitionById(id: Long): SymptomDefinitionEntity?
 
@@ -66,6 +73,14 @@ interface SymptomDao {
             "ORDER BY log_date ASC",
     )
     suspend fun getLogsBetween(fromEpochDay: Long, toEpochDay: Long): List<SymptomLogEntity>
+
+    /** One-shot read of every symptom log (backup export). */
+    @Query("SELECT * FROM symptom_logs ORDER BY log_date ASC")
+    suspend fun getAllLogs(): List<SymptomLogEntity>
+
+    /** Bulk insert logs preserving ids (backup restore; run AFTER [insertAllDefinitions] for the FK). */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllLogs(logs: List<SymptomLogEntity>)
 
     // ── True-delete support (CLAUDE.md §B.4) ─────────────────────────────────
     @Query("DELETE FROM symptom_logs")

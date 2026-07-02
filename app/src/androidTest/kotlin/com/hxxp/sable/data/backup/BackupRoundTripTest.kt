@@ -1,0 +1,177 @@
+package com.hxxp.sable.data.backup
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hxxp.sable.data.db.SableDatabase
+import com.hxxp.sable.data.db.entity.FlowLogEntity
+import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
+import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
+import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.UserProfileEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The Part F.6 release-gate test for backup: **export → wipe → import must restore 100% of the data,
+ * byte-identical, with cross-table references intact.** Uses a real Room DB (FK constraints + unique
+ * indexes actually enforced) driven through the real [BackupRepository] (real AES-GCM envelope).
+ *
+ * Also proves the fail-SAFE half of the promise: a failed import (wrong passphrase) must leave the
+ * user's CURRENT data exactly as it was — never fail-lossy.
+ */
+@RunWith(AndroidJUnit4::class)
+class BackupRoundTripTest {
+
+    private lateinit var db: SableDatabase
+    private lateinit var repo: BackupRepository
+
+    @Before
+    fun setUp() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        // In-memory Room DB: real Room engine (FK + indexes enforced) without touching the installed
+        // app's encrypted DB/key. The FILE encryption path is covered by BackupCryptoTest.
+        db = Room.inMemoryDatabaseBuilder(ctx, SableDatabase::class.java).build()
+        repo = BackupRepository(databaseProvider = { db })
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private suspend fun seed() {
+        db.periodDao().insertAll(
+            listOf(
+                PeriodEntity(id = 1, startDate = 20_000L, endDate = 20_005L, createdAt = 1, updatedAt = 1),
+                PeriodEntity(id = 2, startDate = 20_030L, endDate = null, createdAt = 2, updatedAt = 2),
+            ),
+        )
+        db.flowLogDao().insertAll(
+            listOf(
+                FlowLogEntity(id = 1, date = 20_000L, intensityCode = 3, clotSizeCode = 2, productTypeCode = 1, productCount = 3, floodingCount = 0, createdAt = 1, updatedAt = 1),
+                FlowLogEntity(id = 2, date = 20_001L, intensityCode = 2, createdAt = 2, updatedAt = 2),
+            ),
+        )
+        db.symptomDao().insertAllDefinitions(
+            listOf(
+                SymptomDefinitionEntity(id = 100, name = "Cramps", categoryCode = 1, isDefault = true, isHidden = false, sortOrder = 0, createdAt = 1, updatedAt = 1),
+                SymptomDefinitionEntity(id = 101, name = "Anxious", categoryCode = 2, isDefault = true, isHidden = false, sortOrder = 1, createdAt = 1, updatedAt = 1),
+            ),
+        )
+        db.symptomDao().insertAllLogs(
+            listOf(
+                SymptomLogEntity(id = 1000, date = 20_000L, symptomDefinitionId = 100, severity = 2, createdAt = 1, updatedAt = 1),
+                SymptomLogEntity(id = 1001, date = 20_000L, symptomDefinitionId = 101, severity = 4, createdAt = 1, updatedAt = 1),
+            ),
+        )
+        db.userProfileDao().insert(
+            UserProfileEntity(birthYear = 1990, displayName = "Sam", themeId = "forest", darkModeCode = 3, dynamicColorEnabled = 0, createdAt = 1, updatedAt = 1),
+        )
+        db.profileAvatarDao().upsert(
+            ProfileAvatarEntity(image = byteArrayOf(9, 8, 7, 0, -1, -128, 127), updatedAt = 1),
+        )
+    }
+
+    private suspend fun snapshot(): BackupData = BackupData(
+        periods = db.periodDao().getAllOrderedByStart(),
+        flowLogs = db.flowLogDao().getAll(),
+        symptomDefinitions = db.symptomDao().getAllDefinitions(),
+        symptomLogs = db.symptomDao().getAllLogs(),
+        userProfile = db.userProfileDao().get(UserProfileEntity.SINGLETON_ID),
+        profileAvatar = db.profileAvatarDao().get(ProfileAvatarEntity.SINGLETON_ID),
+    )
+
+    private suspend fun wipe() {
+        db.symptomDao().deleteAllLogs()
+        db.symptomDao().deleteAllDefinitions()
+        db.flowLogDao().deleteAll()
+        db.periodDao().deleteAll()
+        db.userProfileDao().deleteAll()
+        db.profileAvatarDao().deleteAll()
+    }
+
+    private fun assertSameData(before: BackupData, after: BackupData) {
+        assertEquals(before.periods, after.periods)
+        assertEquals(before.flowLogs, after.flowLogs)
+        assertEquals(before.symptomDefinitions, after.symptomDefinitions)
+        assertEquals(before.symptomLogs, after.symptomLogs) // ids preserved → FK still resolves
+        assertEquals(before.userProfile, after.userProfile)
+        assertEquals(before.profileAvatar, after.profileAvatar)
+    }
+
+    @Test
+    fun exportWipeImport_restoresDataIdentically() = runBlocking {
+        seed()
+        val before = snapshot()
+        val envelope = repo.exportToBytes("round-trip-pw".toCharArray())
+
+        wipe()
+        assertEquals(0, db.periodDao().count())
+        assertEquals(0, db.symptomDao().countDefinitions())
+
+        val imported = repo.importAndReplace(envelope, "round-trip-pw".toCharArray())
+
+        assertSameData(before, snapshot())
+        assertEquals(before.recordCount, imported.recordCount)
+    }
+
+    @Test
+    fun failedImport_wrongPassphrase_leavesCurrentDataUnchanged() = runBlocking {
+        seed()
+        val before = snapshot()
+        val envelope = repo.exportToBytes("real-passphrase".toCharArray())
+
+        var threw = false
+        try {
+            repo.importAndReplace(envelope, "WRONG-passphrase".toCharArray())
+        } catch (e: WrongPassphraseOrCorruptException) {
+            threw = true
+        }
+        assertTrue("wrong passphrase must be rejected", threw)
+
+        // Current data must be exactly as before — the failure happened before any DB write.
+        assertSameData(before, snapshot())
+    }
+
+    @Test
+    fun failedImport_midRestoreConstraintViolation_rollsBackToOriginalData() = runBlocking {
+        seed()
+        val before = snapshot()
+
+        // A DECRYPTABLE but data-invalid backup: two periods share a start_date, which violates the
+        // unique index during insertAll (OnConflictStrategy.ABORT) — a failure that happens AFTER the
+        // wipe has run inside the transaction. The transaction must roll the wipe back (fail-safe).
+        val corrupt = BackupData(
+            periods = listOf(
+                PeriodEntity(id = 500, startDate = 55_000L, endDate = null, createdAt = 1, updatedAt = 1),
+                PeriodEntity(id = 501, startDate = 55_000L, endDate = null, createdAt = 1, updatedAt = 1),
+            ),
+            flowLogs = emptyList(),
+            symptomDefinitions = emptyList(),
+            symptomLogs = emptyList(),
+            userProfile = null,
+            profileAvatar = null,
+        )
+        val envelope = BackupCrypto.encrypt(
+            BackupSerializer.serialize(corrupt).toByteArray(Charsets.UTF_8),
+            "pw12345678".toCharArray(),
+        )
+
+        var threw = false
+        try {
+            repo.importAndReplace(envelope, "pw12345678".toCharArray())
+        } catch (e: Exception) {
+            threw = true // SQLiteConstraintException from the ABORT propagates out of withTransaction
+        }
+        assertTrue("a mid-restore constraint violation must abort the import", threw)
+
+        // The transaction rolled back the wipe → 100% of the original data is intact.
+        assertSameData(before, snapshot())
+    }
+}

@@ -34,6 +34,9 @@ class CycleRepositoryTest {
             rows.value = (rows.value + e).sortedBy { it.startDate }
             return e.id
         }
+        override suspend fun insertAll(periods: List<PeriodEntity>) {
+            rows.value = (rows.value + periods).sortedBy { it.startDate } // preserves ids, like Room
+        }
         override suspend fun update(period: PeriodEntity) {
             rows.value = rows.value.map { if (it.id == period.id) period else it }.sortedBy { it.startDate }
         }
@@ -60,6 +63,9 @@ class CycleRepositoryTest {
             rows.value = rows.value + e
             return e.id
         }
+        override suspend fun insertAll(flowLogs: List<FlowLogEntity>) {
+            rows.value = rows.value + flowLogs // preserves ids, like Room
+        }
         override suspend fun update(flowLog: FlowLogEntity) {
             rows.value = rows.value.map { if (it.id == flowLog.id) flowLog else it }
         }
@@ -71,6 +77,7 @@ class CycleRepositoryTest {
         override suspend fun getBetween(fromEpochDay: Long, toEpochDay: Long): List<FlowLogEntity> =
             rows.value.filter { it.date in fromEpochDay..toEpochDay }.sortedBy { it.date }
         override fun observeAll(): Flow<List<FlowLogEntity>> = rows
+        override suspend fun getAll(): List<FlowLogEntity> = rows.value.sortedBy { it.date }
         override suspend fun deleteAll() { rows.value = emptyList() }
     }
 

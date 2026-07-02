@@ -75,6 +75,8 @@
     <string name="settings_title">Settings</string>
     <string name="settings_open">Open settings</string>
     <string name="back">Back</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
 
     <string name="settings_entry_profile">Profile</string>
     <string name="settings_entry_profile_summary">Name, photo, and cycle context</string>
@@ -82,6 +84,8 @@
     <string name="settings_entry_appearance_summary">Theme, light or dark, and colors</string>
     <string name="settings_entry_storage">Storage</string>
     <string name="settings_entry_storage_summary">What\'s kept on this device</string>
+    <string name="settings_entry_backup">Backup &amp; restore</string>
+    <string name="settings_entry_backup_summary">Save an encrypted copy, or restore one</string>
     <string name="settings_entry_about">About &amp; privacy</string>
     <string name="settings_entry_about_summary">How Sable protects your data</string>
 
@@ -160,4 +164,54 @@
     <string name="about_encryption_title">Encrypted at rest</string>
     <string name="about_encryption_body">All your data is encrypted (AES-256) with a key protected by this device\'s secure hardware. Even a lost or stolen phone can\'t reveal it.</string>
     <string name="about_version">Version %1$s</string>
+
+    <!-- ==================== Backup &amp; restore (Phase 5.3) ==================== -->
+    <string name="backup_title">Backup &amp; restore</string>
+    <string name="backup_intro_title">Your safety net</string>
+    <string name="backup_intro_body">Sable keeps everything on this phone — so if you lose it, reset it, or switch phones, your history goes with it. An encrypted backup is your one way to carry your data across. Sable never uploads it; you choose where it\'s saved.</string>
+
+    <string name="backup_export_title">Create an encrypted backup</string>
+    <string name="backup_export_body">Saves all your data as a single file, locked with a passphrase you choose. Put it wherever you like — your Files, a USB drive, a cloud folder. Only your passphrase can open it.</string>
+    <string name="backup_export_action">Create backup</string>
+
+    <string name="backup_import_title">Restore from a backup</string>
+    <string name="backup_import_body">Bring your data back from a Sable backup file. This replaces everything currently in the app, so it\'s best on a fresh install or a new phone.</string>
+    <string name="backup_import_action">Choose a backup file</string>
+
+    <string name="backup_passphrase_warning">Keep your passphrase somewhere safe. Without it, a backup can\'t be opened — not by you, not by anyone. There\'s no reset.</string>
+
+    <!-- Export passphrase dialog -->
+    <string name="backup_set_passphrase_title">Choose a passphrase</string>
+    <string name="backup_set_passphrase_body">This locks your backup. You\'ll need it to restore, so pick something you\'ll remember.</string>
+    <string name="backup_passphrase_label">Passphrase</string>
+    <string name="backup_passphrase_confirm_label">Confirm passphrase</string>
+    <string name="backup_passphrase_hint">At least 8 characters</string>
+    <string name="backup_passphrase_mismatch">These don\'t match</string>
+    <string name="backup_export_confirm">Create backup</string>
+    <string name="backup_show">Show</string>
+    <string name="backup_hide">Hide</string>
+
+    <!-- Import confirmation dialog -->
+    <string name="backup_restore_confirm_title">Restore this backup?</string>
+    <string name="backup_restore_warning">This replaces everything currently in Sable with the backup\'s contents. It can\'t be undone.</string>
+    <string name="backup_restore_confirm_action">Replace &amp; restore</string>
+
+    <!-- Progress + results -->
+    <string name="backup_working_title">Just a moment</string>
+    <string name="backup_working_body">This is all happening on your phone.</string>
+    <string name="backup_export_done_title">Backup saved</string>
+    <string name="backup_export_done_body">Your encrypted backup is ready. Keep it — and your passphrase — somewhere safe.</string>
+    <string name="backup_import_done_title">Restore complete</string>
+    <plurals name="backup_import_done_body">
+        <item quantity="one">Restored %1$d entry. Everything\'s back.</item>
+        <item quantity="other">Restored %1$d entries. Everything\'s back.</item>
+    </plurals>
+
+    <!-- Errors (each maps from a BackupError; no health data, safe to display) -->
+    <string name="backup_error_title">That didn\'t work</string>
+    <string name="backup_error_wrong_passphrase">That passphrase didn\'t open the file. It may be the wrong passphrase, or the file may be damaged.</string>
+    <string name="backup_error_incompatible">This backup was made with a different version of Sable, so it can\'t be restored here.</string>
+    <string name="backup_error_malformed">This file isn\'t a Sable backup, or it\'s incomplete.</string>
+    <string name="backup_error_io">Couldn\'t read or write the file. Please try again.</string>
+    <string name="backup_error_unknown">Something went wrong. Your existing data is unchanged.</string>
 </resources>

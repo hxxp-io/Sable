@@ -1,6 +1,7 @@
 package com.hxxp.sable
 
 import android.app.Application
+import com.hxxp.sable.data.backup.BackupRepository
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.SableDatabaseFactory
 import java.io.File
@@ -54,6 +55,14 @@ class SableApplication : Application() {
             avatarDaoProvider = { database.profileAvatarDao() },
             time = timeProvider,
         )
+    }
+
+    /**
+     * User-initiated encrypted backup / restore (Phase 5.3). Main-thread-safe to construct: it
+     * captures [database] as a lazy provider and only touches it inside an IO dispatcher.
+     */
+    val backupRepository: BackupRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        BackupRepository(databaseProvider = { database })
     }
 
     /**

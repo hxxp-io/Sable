@@ -23,7 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 
 /** The Settings sub-pages. HOME is the entry list; the rest are the individual pages. */
-enum class SettingsRoute { HOME, PROFILE, APPEARANCE, STORAGE, ABOUT }
+enum class SettingsRoute { HOME, PROFILE, APPEARANCE, STORAGE, BACKUP, ABOUT }
 
 /**
  * The Settings section, rendered full-screen over the main bottom-nav app. A tiny in-app back stack:
@@ -43,6 +43,7 @@ fun SettingsSection(onExit: () -> Unit) {
             SettingsRoute.PROFILE -> ProfileScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
             SettingsRoute.APPEARANCE -> AppearanceScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
             SettingsRoute.STORAGE -> StorageScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
+            SettingsRoute.BACKUP -> BackupScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
             SettingsRoute.ABOUT -> AboutScreen(onBack = { route = SettingsRoute.HOME })
         }
     }

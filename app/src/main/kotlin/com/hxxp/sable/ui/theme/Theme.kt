@@ -20,6 +20,18 @@ import com.hxxp.sable.data.db.entity.DarkModePref
  * @param dynamicColor Material You (Android 12+). OFF by default per the brand so Sable's identity is
  *                     intentional on every device; there is always a bundled static fallback.
  */
+/**
+ * The app's RESOLVED dark/light, honouring the user override (LIGHT/DARK) or the system (SYSTEM).
+ * Shared by [SableTheme] and the host Activity (so the system-bar icon contrast follows the app theme,
+ * not just the OS setting).
+ */
+@Composable
+fun isAppInDarkTheme(darkMode: DarkModePref): Boolean = when (darkMode) {
+    DarkModePref.SYSTEM -> isSystemInDarkTheme()
+    DarkModePref.LIGHT -> false
+    DarkModePref.DARK -> true
+}
+
 @Composable
 fun SableTheme(
     themeId: String? = null,
@@ -27,11 +39,7 @@ fun SableTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val darkTheme = when (darkMode) {
-        DarkModePref.SYSTEM -> isSystemInDarkTheme()
-        DarkModePref.LIGHT -> false
-        DarkModePref.DARK -> true
-    }
+    val darkTheme = isAppInDarkTheme(darkMode)
 
     val colorScheme: ColorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {

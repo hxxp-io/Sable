@@ -26,6 +26,14 @@ interface PeriodDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(period: PeriodEntity): Long
 
+    /**
+     * Bulk insert PRESERVING row ids — used only by encrypted-backup restore, inside a single
+     * [androidx.room.withTransaction] that has already wiped the table (so no conflicts arise). Row
+     * ids are kept so cross-table references (e.g. symptom logs → definitions) survive a restore.
+     */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(periods: List<PeriodEntity>)
+
     @Update
     suspend fun update(period: PeriodEntity)
 
