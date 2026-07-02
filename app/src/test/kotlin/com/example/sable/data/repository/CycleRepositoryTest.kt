@@ -1,0 +1,159 @@
+package com.example.sable.data.repository
+
+import com.example.sable.data.db.dao.FlowLogDao
+import com.example.sable.data.db.dao.PeriodDao
+import com.example.sable.data.db.entity.FlowIntensity
+import com.example.sable.data.db.entity.FlowLogEntity
+import com.example.sable.data.db.entity.PeriodEntity
+import com.example.sable.data.time.TimeProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CycleRepositoryTest {
+
+    private class FakeTime(val today: Long = 100L, var now: Long = 1_000L) : TimeProvider {
+        override fun todayEpochDay(): Long = today
+        override fun nowEpochMillis(): Long = now
+    }
+
+    private class FakePeriodDao : PeriodDao {
+        private val rows = MutableStateFlow<List<PeriodEntity>>(emptyList())
+        private var nextId = 1L
+        fun current() = rows.value
+        override suspend fun insert(period: PeriodEntity): Long {
+            val e = period.copy(id = nextId++)
+            rows.value = (rows.value + e).sortedBy { it.startDate }
+            return e.id
+        }
+        override suspend fun update(period: PeriodEntity) {
+            rows.value = rows.value.map { if (it.id == period.id) period else it }.sortedBy { it.startDate }
+        }
+        override suspend fun delete(period: PeriodEntity) {
+            rows.value = rows.value.filterNot { it.id == period.id }
+        }
+        override fun observeAllOrderedByStart(): Flow<List<PeriodEntity>> = rows
+        override suspend fun getAllOrderedByStart(): List<PeriodEntity> = rows.value
+        override suspend fun getById(id: Long): PeriodEntity? = rows.value.firstOrNull { it.id == id }
+        override suspend fun getMostRecent(): PeriodEntity? = rows.value.maxByOrNull { it.startDate }
+        override fun observeMostRecent(): Flow<PeriodEntity?> = rows.map { it.maxByOrNull { p -> p.startDate } }
+        override suspend fun getStartingBetween(fromEpochDay: Long, toEpochDay: Long): List<PeriodEntity> =
+            rows.value.filter { it.startDate in fromEpochDay..toEpochDay }.sortedBy { it.startDate }
+        override suspend fun count(): Int = rows.value.size
+        override suspend fun deleteAll() { rows.value = emptyList() }
+    }
+
+    private class FakeFlowLogDao : FlowLogDao {
+        private val rows = MutableStateFlow<List<FlowLogEntity>>(emptyList())
+        private var nextId = 1L
+        fun current() = rows.value
+        override suspend fun insert(flowLog: FlowLogEntity): Long {
+            val e = flowLog.copy(id = nextId++)
+            rows.value = rows.value + e
+            return e.id
+        }
+        override suspend fun update(flowLog: FlowLogEntity) {
+            rows.value = rows.value.map { if (it.id == flowLog.id) flowLog else it }
+        }
+        override suspend fun delete(flowLog: FlowLogEntity) {
+            rows.value = rows.value.filterNot { it.id == flowLog.id }
+        }
+        override suspend fun getForDate(epochDay: Long): FlowLogEntity? = rows.value.firstOrNull { it.date == epochDay }
+        override fun observeForDate(epochDay: Long): Flow<FlowLogEntity?> = rows.map { list -> list.firstOrNull { it.date == epochDay } }
+        override suspend fun getBetween(fromEpochDay: Long, toEpochDay: Long): List<FlowLogEntity> =
+            rows.value.filter { it.date in fromEpochDay..toEpochDay }.sortedBy { it.date }
+        override fun observeAll(): Flow<List<FlowLogEntity>> = rows
+        override suspend fun deleteAll() { rows.value = emptyList() }
+    }
+
+    private fun repo(
+        periodDao: FakePeriodDao = FakePeriodDao(),
+        flowDao: FakeFlowLogDao = FakeFlowLogDao(),
+        time: FakeTime = FakeTime(),
+    ): Triple<CycleRepositoryImpl, FakePeriodDao, FakeFlowLogDao> {
+        val r = CycleRepositoryImpl(
+            periodDaoProvider = { periodDao },
+            flowLogDaoProvider = { flowDao },
+            time = time,
+            io = UnconfinedTestDispatcher(),
+        )
+        return Triple(r, periodDao, flowDao)
+    }
+
+    @Test
+    fun logPeriodStart_insertsOnce_thenReportsAlreadyExists() = runTest {
+        val (r, pDao, _) = repo()
+        val first = r.logPeriodStart(100L)
+        assertTrue(first is LogPeriodResult.Inserted)
+        val insertedId = (first as LogPeriodResult.Inserted).id
+
+        val second = r.logPeriodStart(100L)
+        assertTrue(second is LogPeriodResult.AlreadyExists)
+        assertEquals(insertedId, (second as LogPeriodResult.AlreadyExists).id)
+        assertEquals(1, pDao.current().size) // not duplicated
+    }
+
+    @Test
+    fun setPeriodEnd_validUpdates_invalidRejected_missingNotFound() = runTest {
+        val (r, pDao, _) = repo()
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+
+        assertEquals(SetEndResult.Updated, r.setPeriodEnd(id, 104L))
+        assertEquals(104L, pDao.current().first { it.id == id }.endDate)
+
+        assertEquals(SetEndResult.EndBeforeStart, r.setPeriodEnd(id, 99L))
+        assertEquals(104L, pDao.current().first { it.id == id }.endDate) // unchanged
+
+        assertEquals(SetEndResult.NotFound, r.setPeriodEnd(999L, 104L))
+    }
+
+    @Test
+    fun clearPeriodEnd_reopensPeriod() = runTest {
+        val (r, pDao, _) = repo()
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 104L)
+        r.clearPeriodEnd(id)
+        assertNull(pDao.current().first { it.id == id }.endDate)
+    }
+
+    @Test
+    fun removePeriodStartingOn_deletesThatPeriod() = runTest {
+        val (r, pDao, _) = repo()
+        r.logPeriodStart(100L)
+        r.removePeriodStartingOn(100L)
+        assertTrue(pDao.current().isEmpty())
+    }
+
+    @Test
+    fun setFlow_upsertsSingleRowPerDay_thenClear() = runTest {
+        val (r, _, fDao) = repo()
+        r.setFlow(100L, FlowIntensity.LIGHT.code)
+        assertEquals(1, fDao.current().size)
+        assertEquals(FlowIntensity.LIGHT.code, fDao.current().first().intensityCode)
+
+        r.setFlow(100L, FlowIntensity.HEAVY.code) // same day → update, not insert
+        assertEquals(1, fDao.current().size)
+        assertEquals(FlowIntensity.HEAVY.code, fDao.current().first().intensityCode)
+
+        r.clearFlow(100L)
+        assertTrue(fDao.current().isEmpty())
+    }
+
+    @Test
+    fun setFlow_usesInjectedTimestamps() = runTest {
+        val time = FakeTime(now = 4_242L)
+        val (r, _, fDao) = repo(time = time)
+        r.setFlow(100L, FlowIntensity.MEDIUM.code)
+        val row = fDao.current().first()
+        assertEquals(4_242L, row.createdAt)
+        assertEquals(4_242L, row.updatedAt)
+    }
+}

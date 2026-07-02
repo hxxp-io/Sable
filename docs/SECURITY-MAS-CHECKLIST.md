@@ -8,8 +8,10 @@
 > Status key: ✅ implemented in code · 🟡 partial / needs verification on a build · 🔜 planned for a
 > later phase · ⛔ N/A by design.
 >
-> Scope note: as of **Phase 1 (Foundation)** the app has a data/crypto layer and a placeholder UI
-> shell only. Controls tied to later features (auth/app-lock, export, full UI) are marked 🔜.
+> Scope note: as of **Phase 2 (Core logging & calendar)** the app has the encrypted data/crypto layer
+> plus a real logging + calendar UI (MVVM/Compose). The whole suite (18→**37 JVM** + **6 instrumentation**)
+> and lint (0 errors) are green on an API-36 emulator, and the app was smoke-verified running. Controls
+> tied to later features (auth/app-lock, export, doctor summary, insights/flags) are marked 🔜.
 
 ## MASVS-STORAGE — data at rest
 
@@ -18,7 +20,7 @@
 | All health/PII only in the SQLCipher-encrypted Room DB (AES-256) | ✅ | `SableDatabase` opened solely via `SableDatabaseFactory` with SQLCipher `SupportOpenHelperFactory`. No other persistence of health data. |
 | No health data in plaintext prefs/files/cache/logs | ✅ | Only *ciphertext* (wrapped DB key) is stored in prefs (`sable_key_wrap`). No `Log`/`Logcat` of data anywhere. |
 | DB + key excluded from cloud/ADB backup | ✅ | `allowBackup="false"` + `data_extraction_rules.xml` + `backup_rules.xml` exclude DB, WAL/SHM, key & meta prefs (Part F.5). |
-| Screenshots/thumbnails of sensitive UI blocked | 🟡 | `FLAG_SECURE` set on `MainActivity` by default; re-apply per sensitive screen as UI is built. |
+| Screenshots/thumbnails of sensitive UI blocked | ✅ | `FLAG_SECURE` set on `MainActivity`. The app is single-Activity (all Compose screens live under it), so every screen is covered; a user-facing toggle is a later phase. |
 
 ## MASVS-CRYPTO — key management
 
@@ -44,8 +46,9 @@
 
 | Control | Status | Notes |
 |---|---|---|
-| Minimum permissions; no location ever | ✅ | Manifest declares **zero** permissions. |
-| No exported components leaking data | ✅ | Only the launcher `MainActivity` is exported (required); nothing else. |
+| Minimum permissions; no location ever | ✅ | The **source** manifest declares **zero** permissions. The **merged APK** contains only one auto-injected, app-private **`signature`-protected** permission (`…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, from AndroidX `RECEIVER_NOT_EXPORTED`); it grants nothing to third parties. No `INTERNET`, location, contacts, or `QUERY_ALL_PACKAGES`. |
+| No exported components leaking data | ✅ | Only the launcher `MainActivity` is exported (required). AndroidX baseline `ProfileInstallReceiver` is exported but `android.permission.DUMP`-gated (shell/system only) and handles no app data. |
+| No runtime asset/font fetches (§B.4) | ✅ | emoji2's `EmojiCompatInitializer` (which would query the GMS downloadable-fonts provider at startup) is disabled via `tools:node="remove"`; the app makes no outbound font/CDN request. |
 | Backup scoped so encrypted data can't be ADB-extracted | ✅ | `allowBackup="false"` + exclusion rules. |
 | Input from intents/URIs validated | 🔜 | No intent/URI inputs yet; enforce as import/deep-links are added. |
 
@@ -54,7 +57,7 @@
 | Control | Status | Notes |
 |---|---|---|
 | Release not debuggable, shrunk/obfuscated | ✅ | `isDebuggable=false`, `isMinifyEnabled=true`, `isShrinkResources=true`, ProGuard rules. |
-| Dependencies pinned & patched | 🟡 | Pinned via version catalog; some pins `[VERIFY]` (see BUILD_SETUP.md). Keep patched. |
+| Dependencies pinned & patched | ✅ | Pinned via version catalog; all pins reconciled + `[VERIFIED-BY-BUILD]` (BUILD_SETUP.md §2). Lint flags newer-version-available (advisory) — review each release. |
 
 ## MASVS-RESILIENCE
 
@@ -65,10 +68,13 @@
 
 ## Outstanding verification (do on a real build/device)
 
-- Confirm `KeyInfo` reports hardware backing on target devices (emulators often report software).
-- Run `SableMigrationTest`, `SableDatabaseEncryptionTest`, and `DatabaseKeyManagerTest` on a device:
-  confirm the DB file is not plaintext SQLite, rows survive close/reopen, the key is existence-guarded
-  (never regenerated), and an existing-DB-with-missing-key fails safe (throws, never re-keys).
+- **DONE (emulator, API 36, 2026-07):** `SableDatabaseEncryptionTest`, `DatabaseKeyManagerTest`, and
+  `SableMigrationTest` all pass — the DB file is not plaintext SQLite, rows survive close/reopen, the key
+  is existence-guarded, and an existing-DB-with-missing-key fails safe. `CycleRepositoryConcurrencyTest`
+  also proves the write path is race-free.
+- **STILL OUTSTANDING — real device:** confirm `KeyInfo` reports **hardware** backing (StrongBox/TEE) on
+  target devices (emulators report software), and do one smoke-run of a **signed minified** build (open
+  DB → log → reopen) to confirm R8 didn't strip a reflectively-loaded Room/SQLCipher class in practice.
 - Confirm the `net.zetetic:sqlcipher-android` `SupportOpenHelperFactory` behaviour: it RETAINS the
   passphrase (does not auto-clear it). Accepted residual: the raw key stays resident in memory for
   the life of the open DB (inherent — an encrypted DB cannot operate without its key in RAM); it is

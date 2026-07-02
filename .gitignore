@@ -17,6 +17,10 @@ tools/
 # Claude Code harness runtime artifacts (not project source)
 .claude/scheduled_tasks.lock
 
+# Gradle Daemon JVM criteria: auto-provisioning latched onto the (shared, unstable) VSCode Java
+# extension JRE and crashed the daemon. Let each machine's JAVA_HOME / Studio JBR drive the build.
+gradle/gradle-daemon-jvm.properties
+
 # IDE
 .idea/
 *.iml

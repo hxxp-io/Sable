@@ -1,0 +1,153 @@
+package com.example.sable.data.repository
+
+import com.example.sable.data.db.dao.FlowLogDao
+import com.example.sable.data.db.dao.PeriodDao
+import com.example.sable.data.db.entity.FlowLogEntity
+import com.example.sable.data.db.entity.PeriodEntity
+import com.example.sable.data.time.TimeProvider
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Room-backed [CycleRepository].
+ *
+ * THREADING (Part E / SableApplication): the DAOs are supplied as LAZY PROVIDERS rather than resolved
+ * instances, and every provider is invoked only inside an [io] context (a `withContext(io)` block or a
+ * `flow { … }.flowOn(io)` builder). Resolving a DAO touches [com.example.sable.data.db.SableDatabase],
+ * whose factory force-opens the encrypted SQLCipher DB — so deferring the provider call to [io]
+ * guarantees the DB never opens on the main thread. Passing providers (not instances) also keeps this
+ * class unit-testable with fake DAOs.
+ */
+class CycleRepositoryImpl(
+    private val periodDaoProvider: () -> PeriodDao,
+    private val flowLogDaoProvider: () -> FlowLogDao,
+    private val time: TimeProvider,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : CycleRepository {
+
+    /**
+     * Serialises ALL mutations. Every write does a check-then-write (e.g. "does a period already
+     * start on this day?" then insert), and the DAOs insert with OnConflictStrategy.ABORT against a
+     * unique index. Without serialisation, two rapid taps (e.g. two flow chips, or a double-tapped
+     * CTA) race: both read "no row", both insert, the second hits the unique index and throws an
+     * uncaught SQLiteConstraintException → crash. This repository is an app singleton, so a single
+     * Mutex closes that time-of-check/time-of-use window app-wide. Reads are lock-free.
+     */
+    private val writeMutex = Mutex()
+
+    override fun observePeriods(): Flow<List<PeriodEntity>> =
+        flow { emitAll(periodDaoProvider().observeAllOrderedByStart()) }.flowOn(io)
+
+    override fun observeMostRecentPeriod(): Flow<PeriodEntity?> =
+        flow { emitAll(periodDaoProvider().observeMostRecent()) }.flowOn(io)
+
+    override fun observeFlowLogs(): Flow<List<FlowLogEntity>> =
+        flow { emitAll(flowLogDaoProvider().observeAll()) }.flowOn(io)
+
+    override fun observeFlowForDate(epochDay: Long): Flow<FlowLogEntity?> =
+        flow { emitAll(flowLogDaoProvider().observeForDate(epochDay)) }.flowOn(io)
+
+    override suspend fun flowForDate(epochDay: Long): FlowLogEntity? =
+        withContext(io) { flowLogDaoProvider().getForDate(epochDay) }
+
+    override suspend fun periodStartingOn(epochDay: Long): PeriodEntity? =
+        withContext(io) { periodDaoProvider().getStartingBetween(epochDay, epochDay).firstOrNull() }
+
+    override suspend fun logPeriodStart(startEpochDay: Long): LogPeriodResult =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = periodDaoProvider()
+                val existing = dao.getStartingBetween(startEpochDay, startEpochDay).firstOrNull()
+                if (existing != null) {
+                    LogPeriodResult.AlreadyExists(existing.id)
+                } else {
+                    val now = time.nowEpochMillis()
+                    val id = dao.insert(
+                        PeriodEntity(startDate = startEpochDay, endDate = null, createdAt = now, updatedAt = now),
+                    )
+                    LogPeriodResult.Inserted(id)
+                }
+            }
+        }
+
+    override suspend fun setPeriodEnd(periodId: Long, endEpochDay: Long): SetEndResult =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = periodDaoProvider()
+                val period = dao.getById(periodId) ?: return@withContext SetEndResult.NotFound
+                if (endEpochDay < period.startDate) return@withContext SetEndResult.EndBeforeStart
+                dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
+                SetEndResult.Updated
+            }
+        }
+
+    override suspend fun clearPeriodEnd(periodId: Long): Unit =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = periodDaoProvider()
+                val period = dao.getById(periodId) ?: return@withContext
+                dao.update(period.copy(endDate = null, updatedAt = time.nowEpochMillis()))
+            }
+        }
+
+    override suspend fun removePeriodStartingOn(epochDay: Long): Unit =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = periodDaoProvider()
+                val period = dao.getStartingBetween(epochDay, epochDay).firstOrNull()
+                if (period != null) dao.delete(period)
+            }
+        }
+
+    override suspend fun setFlow(
+        epochDay: Long,
+        intensityCode: Int,
+        clotSizeCode: Int?,
+        productTypeCode: Int?,
+    ) {
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = flowLogDaoProvider()
+                val now = time.nowEpochMillis()
+                val existing = dao.getForDate(epochDay)
+                if (existing != null) {
+                    dao.update(
+                        existing.copy(
+                            intensityCode = intensityCode,
+                            clotSizeCode = clotSizeCode,
+                            productTypeCode = productTypeCode,
+                            updatedAt = now,
+                        ),
+                    )
+                } else {
+                    dao.insert(
+                        FlowLogEntity(
+                            date = epochDay,
+                            intensityCode = intensityCode,
+                            clotSizeCode = clotSizeCode,
+                            productTypeCode = productTypeCode,
+                            createdAt = now,
+                            updatedAt = now,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun clearFlow(epochDay: Long): Unit =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = flowLogDaoProvider()
+                val existing = dao.getForDate(epochDay)
+                if (existing != null) dao.delete(existing)
+            }
+        }
+}

@@ -185,9 +185,15 @@ class DatabaseKeyManager(
             generator.generateKey()
         } catch (e: Exception) {
             // StrongBox may be advertised but unavailable/limited on some devices. Fall back to TEE.
-            val isStrongBoxProblem = e is StrongBoxUnavailableException ||
-                (e is ProviderException && useStrongBox)
-            if (useStrongBox && isStrongBoxProblem) {
+            // StrongBoxUnavailableException is API 28+ (minSdk is 26), so the class must only be
+            // referenced under an explicit SDK_INT >= P guard — otherwise older devices risk a
+            // verify/NoClassDefFound error when this catch runs. (useStrongBox already implies >= P,
+            // but the guard must be explicit for both the runtime and the lint NewApi check.)
+            val isStrongBoxProblem = useStrongBox && (
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && e is StrongBoxUnavailableException) ||
+                    e is ProviderException
+                )
+            if (isStrongBoxProblem) {
                 // Remove any partial alias before retrying without StrongBox (never leave a half-key).
                 runCatching { keystore.deleteEntry(WRAP_KEY_ALIAS) }
                 generateWrappingKey(useStrongBox = false)

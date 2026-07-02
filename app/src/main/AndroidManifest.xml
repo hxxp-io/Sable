@@ -10,7 +10,8 @@
     dataExtractionRules / fullBackupContent files additionally exclude the DB + key material as
     defense-in-depth (they take effect if backup is ever re-enabled).
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:name=".SableApplication"
@@ -26,13 +27,36 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:theme="@style/Theme.Sable">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            PRIVACY (§B.4: "no runtime CDN/font fetches — bundle assets"): disable emoji2's default
+            startup initializer, which otherwise issues a downloadable-font request to the Google Play
+            Services fonts ContentProvider at launch. Sable does not rely on emoji fonts (the brand voice
+            avoids emoji), so the platform's built-in emoji suffice and startup stays fully offline. This
+            also keeps a MASA AL2 dynamic scan free of any outbound font/GMS traffic.
+        -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge"
+            tools:ignore="MissingClass">
+            <!--
+                MissingClass is a false positive: InitializationProvider ships with androidx.startup
+                (a runtime-only transitive dep of emoji2, so lint can't resolve it on the compile
+                classpath). We only MERGE into the provider emoji2 already declares, to remove one
+                initializer.
+            -->
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 
 </manifest>

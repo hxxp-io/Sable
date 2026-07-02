@@ -1,5 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    All user-facing copy. Voice (CLAUDE.md §B.0.1): warm, plain-spoken, discreet, never "shouting
+    period", never cutesy or alarmist. Keeping strings in resources (not hardcoded in Compose) is a
+    localization + accessibility requirement (UX-UI-GUIDE.md §2).
+-->
 <resources>
     <!-- App display name. Neutral by design (CLAUDE.md §B.0.1): reads as an ordinary word. -->
     <string name="app_name">Sable</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_today">Today</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_insights">Insights</string>
+
+    <!-- Home: empty (first-run) state -->
+    <string name="home_empty_title">Welcome to Sable</string>
+    <string name="home_empty_body">Your cycle, kept private. Everything stays on this phone — no account, no cloud, no tracking. Log your first period to begin.</string>
+
+    <!-- Home: status -->
+    <string name="home_cycle_day">Day %1$d</string>
+    <string name="home_cycle_day_a11y">Cycle day %1$d</string>
+    <string name="home_bleeding_now">Period logged for today</string>
+    <string name="home_between_periods">Between periods</string>
+    <string name="home_prediction_placeholder">Once you\'ve logged a couple of cycles, your next-period estimate will appear here — always as a range, never a false-precise date.</string>
+
+    <!-- Home: one-tap actions -->
+    <string name="home_action_period_started">Period started today</string>
+    <string name="home_action_period_ended">Period ended today</string>
+    <string name="home_action_reopen">Still going</string>
+    <string name="home_ended_today_note">Ended today</string>
+
+    <!-- Flow logging -->
+    <string name="flow_title_today">Today’s flow</string>
+    <string name="flow_spotting">Spotting</string>
+    <string name="flow_light">Light</string>
+    <string name="flow_medium">Medium</string>
+    <string name="flow_heavy">Heavy</string>
+    <string name="flow_flooding">Flooding</string>
+
+    <!-- Transient confirmations (discreet) -->
+    <string name="msg_period_started">Period start logged</string>
+    <string name="msg_period_already">Already logged for today</string>
+    <string name="msg_period_ended">Marked as ended</string>
+    <string name="msg_period_reopened">Reopened</string>
+    <string name="msg_flow_saved">Flow saved</string>
+    <string name="msg_flow_cleared">Flow cleared</string>
+
+    <!-- Calendar -->
+    <string name="calendar_previous_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+    <string name="calendar_legend_period">Period</string>
+    <string name="calendar_legend_flow">Flow logged</string>
+    <string name="calendar_legend_today">Today</string>
+    <!-- Spoken-description suffixes appended to a formatted date to build a day cell's TalkBack label -->
+    <string name="calendar_day_period_suffix">, period</string>
+    <string name="calendar_day_flow_suffix">, flow logged</string>
+    <string name="calendar_day_today_suffix">, today</string>
+    <!-- TalkBack action label for activating a (loggable) day cell -->
+    <string name="calendar_day_log_action">Log this day</string>
+
+    <!-- Log day sheet -->
+    <string name="sheet_title">%1$s</string>
+    <string name="sheet_period_start_add">Bleeding started this day</string>
+    <string name="sheet_period_start_remove">Remove period start</string>
+    <string name="sheet_period_end_here">Period ended this day</string>
+    <string name="sheet_flow_label">Flow</string>
+    <string name="sheet_close">Close</string>
+
+    <!-- Insights placeholder (Phase 6) -->
+    <string name="insights_placeholder_title">Insights</string>
+    <string name="insights_placeholder_body">Your cycle trends and gentle, non-diagnostic notes will live here in a later update. Nothing here ever leaves your phone.</string>
 </resources>
