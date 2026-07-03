@@ -9,8 +9,14 @@ import com.hxxp.sable.SableApplication
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.LogPeriodResult
+import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.TimeProvider
+import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
+import com.hxxp.sable.domain.cycle.CyclePhaseInfo
 import com.hxxp.sable.domain.cycle.CycleStatus
+import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
+import java.time.LocalDate
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,9 +27,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Glanceable Home state (UX-UI-GUIDE.md §5). NOTE: no prediction is exposed — the honest next-period
- * range is Phase 3 (§B.3), so Home shows only what is actually known (cycle day, bleeding status) and
- * the one-tap logging actions (§3). [todayFlow] is the decoded flow intensity logged for today, if any.
+ * Glanceable Home state (UX-UI-GUIDE.md §5). [prediction] is the honest next-period RANGE + confidence
+ * (null until ≥1 completed cycle, so Home shows a "still learning" state); [phase] is the current
+ * cycle-phase estimate for the cycle graphic (null until a cycle day + prediction both exist).
+ * [todayFlow] is the decoded flow intensity logged for today, if any.
  */
 data class HomeUiState(
     val loading: Boolean,
@@ -34,6 +41,8 @@ data class HomeUiState(
     val currentPeriodId: Long?,
     val todayFlow: FlowIntensity?,
     val todayEpochDay: Long,
+    val prediction: NextPeriodPrediction?,
+    val phase: CyclePhaseInfo?,
 ) {
     companion object {
         fun loading(todayEpochDay: Long) = HomeUiState(
@@ -45,6 +54,8 @@ data class HomeUiState(
             currentPeriodId = null,
             todayFlow = null,
             todayEpochDay = todayEpochDay,
+            prediction = null,
+            phase = null,
         )
     }
 }
@@ -54,18 +65,44 @@ enum class HomeMessage { PERIOD_STARTED, PERIOD_ALREADY_LOGGED, PERIOD_ENDED, PE
 
 class HomeViewModel(
     private val repository: CycleRepository,
+    private val predictionEngine: PeriodPredictionEngine,
+    private val settings: SettingsRepository,
     time: TimeProvider,
 ) : ViewModel() {
 
     /** "Today" is captured once per ViewModel; adequate for a session (Phase-2 scope). */
     private val today: Long = time.todayEpochDay()
 
+    /** Current calendar year (derived from "today", clock-free) — used to turn birth_year into age. */
+    private val currentYear: Int = LocalDate.ofEpochDay(today).year
+
     private val messageChannel = Channel<HomeMessage>(Channel.BUFFERED)
     val messages: Flow<HomeMessage> = messageChannel.receiveAsFlow()
 
     val uiState: StateFlow<HomeUiState> =
-        combine(repository.observePeriods(), repository.observeFlowForDate(today)) { periods, todayFlow ->
+        combine(
+            repository.observePeriods(),
+            repository.observeFlowForDate(today),
+            settings.observeProfile(),
+        ) { periods, todayFlow, profile ->
             val status = CycleStatus.compute(periods, today)
+            // Age (from optional birth_year) tunes the prediction band at life-stage extremes (A4).
+            val ageYears = profile?.birthYear?.let { currentYear - it }
+            val prediction = predictionEngine.predictNextPeriod(
+                periodStartEpochDays = periods.map { it.startDate },
+                ageYears = ageYears,
+                todayEpochDay = today,
+            )
+            // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction.
+            val phase = if (status.cycleDay != null && prediction != null) {
+                CyclePhaseCalculator.estimate(
+                    cycleDay = status.cycleDay,
+                    isBleeding = status.isCurrentlyBleeding,
+                    expectedCycleLengthDays = prediction.expectedCycleLengthDays,
+                )
+            } else {
+                null
+            }
             HomeUiState(
                 loading = false,
                 hasAnyData = status.hasAnyData,
@@ -75,6 +112,8 @@ class HomeViewModel(
                 currentPeriodId = status.currentPeriodId,
                 todayFlow = FlowIntensity.fromCode(todayFlow?.intensityCode),
                 todayEpochDay = today,
+                prediction = prediction,
+                phase = phase,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -118,7 +157,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as SableApplication
-                HomeViewModel(app.cycleRepository, app.timeProvider)
+                HomeViewModel(app.cycleRepository, app.periodPredictionEngine, app.settingsRepository, app.timeProvider)
             }
         }
     }

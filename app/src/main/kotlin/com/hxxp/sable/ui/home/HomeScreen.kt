@@ -22,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,9 +30,9 @@ import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.ui.common.FlowIntensitySelector
 
 /**
- * Home / Today (UX-UI-GUIDE.md §5): glanceable now-state + one-tap logging. Deliberately NO
- * prediction is shown — that is Phase 3; an honest placeholder marks where the range will appear
- * (§B.3: no false precision before the real engine exists). All colour via theme roles; the primary
+ * Home / Today (UX-UI-GUIDE.md §5): glanceable now-state + one-tap logging. The [CycleWheelCard] shows
+ * where in the cycle the user is + the honest next-period RANGE with an "estimate" clarifier (§B.3);
+ * it shows a "still learning" state until there's enough data. All colour via theme roles; the primary
  * action is a single tap (§3); touch targets ≥48dp; text scales with the system font.
  */
 @Composable
@@ -71,7 +69,7 @@ fun HomeScreen(
             return@Column
         }
 
-        StatusCard(cycleDay = state.cycleDay, isBleeding = state.isCurrentlyBleeding)
+        CycleWheelCard(state = state)
 
         PeriodAction(
             isBleeding = state.isCurrentlyBleeding,
@@ -86,8 +84,6 @@ fun HomeScreen(
             onSelect = viewModel::onSetFlowToday,
             onClear = viewModel::onClearFlowToday,
         )
-
-        PredictionPlaceholder()
     }
 }
 
@@ -110,36 +106,6 @@ private fun EmptyState(onLogFirstPeriod: () -> Unit) {
                 .heightIn(min = 56.dp),
         ) {
             Text(stringResource(R.string.home_action_period_started))
-        }
-    }
-}
-
-@Composable
-private fun StatusCard(cycleDay: Int?, isBleeding: Boolean) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (cycleDay != null) {
-                val cycleDayDesc = stringResource(R.string.home_cycle_day_a11y, cycleDay)
-                Text(
-                    text = stringResource(R.string.home_cycle_day, cycleDay),
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.clearAndSetSemantics {
-                        contentDescription = cycleDayDesc
-                    },
-                )
-            }
-            Text(
-                text = stringResource(
-                    if (isBleeding) R.string.home_bleeding_now else R.string.home_between_periods,
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -201,18 +167,6 @@ private fun FlowSection(
             style = MaterialTheme.typography.titleMedium,
         )
         FlowIntensitySelector(selected = selected, onSelect = onSelect, onClear = onClear)
-    }
-}
-
-@Composable
-private fun PredictionPlaceholder() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.home_prediction_placeholder),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
-        )
     }
 }
 

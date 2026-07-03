@@ -36,6 +36,13 @@ class SableApplication : Application() {
     val timeProvider: TimeProvider = SystemTimeProvider()
 
     /**
+     * The on-device, deterministic, self-correcting period-prediction engine (SCIENCE-FRAMEWORK §1,
+     * DATA-INTERCONNECTIONS §3A). Pure — no state, no DB, no clock — so it is a simple shared instance.
+     */
+    val periodPredictionEngine: com.hxxp.sable.domain.prediction.PeriodPredictionEngine =
+        com.hxxp.sable.domain.prediction.PeriodPredictionEngineImpl()
+
+    /**
      * The cycle data gateway. Constructing this is main-thread-safe: it captures the DAOs as lazy
      * providers ([database] is NOT touched here), so the encrypted DB opens only when the repository
      * first reads/writes on an IO dispatcher.

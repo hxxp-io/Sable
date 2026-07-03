@@ -19,10 +19,42 @@
 
     <!-- Home: status -->
     <string name="home_cycle_day">Day %1$d</string>
-    <string name="home_cycle_day_a11y">Cycle day %1$d</string>
-    <string name="home_bleeding_now">Period logged for today</string>
-    <string name="home_between_periods">Between periods</string>
-    <string name="home_prediction_placeholder">Once you\'ve logged a couple of cycles, your next-period estimate will appear here — always as a range, never a false-precise date.</string>
+
+    <!-- Home cycle graphic (Phase 3 prediction wheel) -->
+    <string name="home_wheel_days_range">%1$d–%2$d</string>
+    <string name="home_wheel_days_label">days to your period</string>
+    <string name="home_wheel_any_day">Any day</string>
+    <string name="home_wheel_any_day_label">your period is due around now</string>
+    <string name="home_wheel_later">Running long</string>
+    <plurals name="home_wheel_later_label">
+        <item quantity="one">%1$d day past your usual</item>
+        <item quantity="other">%1$d days past your usual</item>
+    </plurals>
+    <string name="home_wheel_period_now">Period</string>
+    <string name="home_wheel_period_now_label">day %1$d</string>
+    <string name="home_wheel_learning">Learning</string>
+    <string name="home_wheel_learning_label">log a couple of cycles for an estimate</string>
+    <!-- The required italic clarifier that the prediction is only an estimate (Task 4). -->
+    <string name="home_wheel_estimate_note">This is an estimate — your cycle can vary.</string>
+    <string name="home_phase_menstrual">Period</string>
+    <string name="home_phase_follicular">Follicular phase</string>
+    <string name="home_phase_fertile">Fertile window (estimate)</string>
+    <string name="home_phase_luteal">Luteal phase</string>
+    <string name="home_phase_late">Cycle running long</string>
+    <string name="home_phase_day_line">%1$s · Day %2$d</string>
+    <!-- Screen-reader summary of the whole graphic. -->
+    <string name="home_wheel_a11y">Cycle day %1$d. %2$s. %3$s</string>
+    <plurals name="home_a11y_next_range">
+        <item quantity="one">Next period estimated in %1$d to %2$d day.</item>
+        <item quantity="other">Next period estimated in %1$d to %2$d days.</item>
+    </plurals>
+    <string name="home_a11y_next_any_day">Your period is estimated to be due around now.</string>
+    <plurals name="home_a11y_next_later">
+        <item quantity="one">Your period is about %1$d day past your usual estimate.</item>
+        <item quantity="other">Your period is about %1$d days past your usual estimate.</item>
+    </plurals>
+    <string name="home_a11y_period_now">You are on your period.</string>
+    <string name="home_a11y_learning">Still learning your pattern — not enough data for an estimate yet.</string>
 
     <!-- Home: one-tap actions -->
     <string name="home_action_period_started">Period started today</string>
