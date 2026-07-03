@@ -40,10 +40,20 @@
     <string name="home_phase_follicular">Follicular phase</string>
     <string name="home_phase_fertile">Fertile window (estimate)</string>
     <string name="home_phase_luteal">Luteal phase</string>
+    <string name="home_phase_pre_period">Pre-period</string>
     <string name="home_phase_late">Cycle running long</string>
+    <!-- Cycle-wheel legend + markers -->
+    <string name="home_legend_period">Period</string>
+    <string name="home_legend_fertile">Fertile (est.)</string>
+    <string name="home_legend_ovulation">Ovulation (est.)</string>
+    <string name="home_legend_pre_period">Pre-period</string>
+    <string name="home_wheel_markers_caption">The dot marks today; the tick at the top marks your next cycle.</string>
+    <!-- Non-negotiable: a fertile-window/ovulation output must always carry a non-contraception caution. -->
+    <string name="home_wheel_fertility_caution">Fertile days are an estimate — not reliable for preventing pregnancy.</string>
+    <string name="home_a11y_cycle_day">Cycle day %1$d.</string>
+    <string name="home_wheel_ranges_a11y">The ring marks your period, estimated fertile window and ovulation, and the pre-period run-up; the top marks where this cycle ends and a new one begins.</string>
     <string name="home_phase_day_line">%1$s · Day %2$d</string>
-    <!-- Screen-reader summary of the whole graphic. -->
-    <string name="home_wheel_a11y">Cycle day %1$d. %2$s. %3$s</string>
+    <!-- Screen-reader summary phrases (assembled in CycleWheel.kt with home_a11y_cycle_day). -->
     <plurals name="home_a11y_next_range">
         <item quantity="one">Next period estimated in %1$d to %2$d day.</item>
         <item quantity="other">Next period estimated in %1$d to %2$d days.</item>

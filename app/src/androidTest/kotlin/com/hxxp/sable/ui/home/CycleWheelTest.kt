@@ -46,7 +46,12 @@ class CycleWheelTest {
 
         // A RANGE (3 to 8 days), not a single date; and the "estimate" clarifier is spoken.
         rule.onNodeWithContentDescription("estimated in 3 to 8 days", substring = true).assertExists()
-        rule.onNodeWithContentDescription("estimate", substring = true).assertExists()
+        rule.onNodeWithContentDescription("your cycle can vary", substring = true).assertExists()
+        // Task 1: ovulation is described and the month-transition is described.
+        rule.onNodeWithContentDescription("ovulation", substring = true).assertExists()
+        rule.onNodeWithContentDescription("new one begins", substring = true).assertExists()
+        // HARD guardrail: a fertile-window output must carry the non-contraception caution.
+        rule.onNodeWithContentDescription("preventing pregnancy", substring = true).assertExists()
     }
 
     @Test
@@ -65,7 +70,8 @@ class CycleWheelTest {
         rule.setContent { SableTheme { CycleWheelCard(state) } }
 
         rule.onNodeWithContentDescription("on your period", substring = true).assertExists()
-        rule.onNodeWithContentDescription("estimate", substring = true).assertDoesNotExist()
+        // The PREDICTION estimate caveat must be absent while bleeding (no countdown shown).
+        rule.onNodeWithContentDescription("your cycle can vary", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -42,6 +42,18 @@ object ClinicalConstants {
     const val BLEEDING_DURATION_NORMAL_MAX_DAYS: Int = 8
     /** Documented alternate lower bound from StatPearls ("2–7 days"). Not the active threshold. */
     const val BLEEDING_DURATION_ALTERNATE_MAX_DAYS: Int = 7
+    /**
+     * Fallback period (bleeding) length in days for DISPLAY only (the cycle graphic's "period" range),
+     * used when the user hasn't logged enough period end-dates to estimate their own. Average menstrual
+     * bleeding is ~5 days (normal 2–7). Provenance: StatPearls/FIGO 2018 [T2]. Grade: 🟢
+     */
+    const val PERIOD_LENGTH_DEFAULT_DAYS: Int = 5
+    /**
+     * The "pre-period" (premenstrual) DISPLAY window in days, shown on the cycle graphic as the run-up
+     * to the next period. Aligned with the premenstrual symptom window (C-PASS days −7..−1); a 5-day
+     * window keeps the graphic legible. Provenance: C-PASS (Eisenlohr-Moul 2017) [T1]. Grade: 🟡 (display)
+     */
+    const val PREMENSTRUAL_WINDOW_DAYS: Int = 5
 
     // ─────────────────────────────────────────────────────────────────────────
     // Regularity — REGULARITY axis. AGE-BANDED per FIGO 2018 (SCIENCE-FRAMEWORK.md §3/§9),

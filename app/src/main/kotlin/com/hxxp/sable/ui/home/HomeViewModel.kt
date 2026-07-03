@@ -6,11 +6,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hxxp.sable.SableApplication
+import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.LogPeriodResult
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.TimeProvider
+import com.hxxp.sable.domain.cycle.CycleCalculations
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.cycle.CyclePhaseInfo
 import com.hxxp.sable.domain.cycle.CycleStatus
@@ -93,12 +95,19 @@ class HomeViewModel(
                 ageYears = ageYears,
                 todayEpochDay = today,
             )
+            // The user's own median bleeding duration (from logged period end-dates) sizes the "period"
+            // range on the wheel; falls back to the clinical average until enough end-dates exist.
+            val durations = periods.mapNotNull { CycleCalculations.bleedingDurationDays(it.startDate, it.endDate) }
+            val periodLen = durations.takeIf { it.isNotEmpty() }?.sorted()?.let { it[it.size / 2] }
+                ?: ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS
+
             // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction.
             val phase = if (status.cycleDay != null && prediction != null) {
                 CyclePhaseCalculator.estimate(
                     cycleDay = status.cycleDay,
                     isBleeding = status.isCurrentlyBleeding,
                     expectedCycleLengthDays = prediction.expectedCycleLengthDays,
+                    periodLengthDays = periodLen,
                 )
             } else {
                 null

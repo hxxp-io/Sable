@@ -27,6 +27,19 @@ class CyclePhaseCalculatorTest {
         assertEquals(CyclePhase.LUTEAL, CyclePhaseCalculator.estimate(22, false, 28).phase)
     }
 
+    @Test fun lastDaysBeforeNextPeriod_isPrePeriod() {
+        // expected 28, premenstrual window 5 → pre-period range = days 24..28.
+        val info = CyclePhaseCalculator.estimate(26, false, 28)
+        assertEquals(CyclePhase.PRE_PERIOD, info.phase)
+        assertEquals(24, info.prePeriodStartDay)
+    }
+
+    @Test fun periodLength_usesUserValue_elseDefault_clampedToCycle() {
+        assertEquals(6, CyclePhaseCalculator.estimate(3, true, 28, periodLengthDays = 6).periodLengthDays)
+        assertEquals(5, CyclePhaseCalculator.estimate(3, true, 28).periodLengthDays) // default
+        assertEquals(10, CyclePhaseCalculator.estimate(1, false, 10, periodLengthDays = 20).periodLengthDays) // clamped to cycle
+    }
+
     @Test fun pastExpected_notBleeding_isLate() {
         assertEquals(CyclePhase.LATE, CyclePhaseCalculator.estimate(31, false, 28).phase)
     }
