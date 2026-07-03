@@ -149,6 +149,48 @@ object ClinicalConstants {
     const val PREDICTION_MIN_CYCLES_FOR_CONFIDENCE: Int = 3
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Adaptive / self-correcting prediction-engine parameters (DATA-INTERCONNECTIONS.md §3A,
+    // SCIENCE-FRAMEWORK.md §0/§1). These make the engine PERSONALIZE and ADAPT as data grows:
+    // empirical-Bayes shrinkage blends the user's own robust estimate with the population prior,
+    // weighted by how many cycles they've logged; the band width comes from the user's OWN SD.
+    // Provenance: Bull/Natural Cycles npj Digit Med 2019 (within-woman SD ~2.6 d, between-woman
+    // ~5.2 d) [T1] 🟢; Li & Urteaga JAMIA 2022 (hierarchical borrowing / shrinkage) [T1] 🟢;
+    // Efron–Morris / James–Stein empirical-Bayes (statistical canon). Multipliers are [JUDGMENT]
+    // calibrated to the evidence (band coverage, skip tolerance), not themselves trial-validated.
+    // ─────────────────────────────────────────────────────────────────────────
+    /** Minimum completed cycles (= period starts − 1) before any prediction is offered at all. */
+    const val PREDICTION_MIN_CYCLES_TO_PREDICT: Int = 1
+    /** Cycles needed before the engine may claim HIGH confidence ("full personalization", SCIENCE §1). */
+    const val PREDICTION_MIN_CYCLES_FOR_FULL_CONFIDENCE: Int = 6
+    /** Empirical-Bayes shrinkage weight on the personal estimate = n / (n + κ). Higher κ = trust data slower. */
+    const val PREDICTION_SHRINKAGE_KAPPA: Double = 4.0
+    /** Within-woman cycle-length SD prior (days) — the cold-start band-width prior (NOT the between-woman SD). */
+    const val POP_WITHIN_WOMAN_SD_DAYS: Double = 2.6
+    /** Between-woman cycle-length SD (days) — the wider first-cycle band floor before personal SD exists. */
+    const val POP_BETWEEN_WOMAN_SD_DAYS: Double = 5.2
+    /** Central-mass band multiplier: ±m·SD. ~1.28 ≈ 80% coverage under a normal (calibrated-confidence, A6). */
+    const val PREDICTION_BAND_COVERAGE_MULTIPLIER: Double = 1.28
+    /** The band is never tighter than ±this many days — the honesty rule forbids implied exactness. */
+    const val PREDICTION_BAND_MIN_HALF_WIDTH_DAYS: Int = 1
+    /** Only the most recent N cycles feed the robust estimate (recency-weighted drift tracking). */
+    const val PREDICTION_RECENCY_WINDOW_CYCLES: Int = 12
+    /** SD (days) at/below which regular users may earn HIGH confidence (SCIENCE §1: ~≤1.5 d). */
+    const val PREDICTION_SD_HIGH_CONFIDENCE_MAX_DAYS: Double = 1.5
+    /** SD (days) at/below which users get MODERATE (above this → LOW / "irregular"). */
+    const val PREDICTION_SD_MODERATE_CONFIDENCE_MAX_DAYS: Double = 4.0
+    /** Skip-detection: a cycle ≥ this × the personal median is a candidate un-logged period IF also near a multiple. */
+    const val PREDICTION_SKIP_MIN_FACTOR: Double = 1.5
+    /** Skip-detection tolerance (days) around an integer multiple (2×, 3×) of the median to call it a skip. */
+    const val PREDICTION_SKIP_MULTIPLE_TOLERANCE_DAYS: Int = 4
+    /** Skip-detection tests near these integer multiples of the personal median (2× = one missed log, 3× = two). */
+    const val PREDICTION_SKIP_MULTIPLE_MIN: Int = 2
+    const val PREDICTION_SKIP_MULTIPLE_MAX: Int = 3
+    /** Age extremes (U-shaped variability, A4): below this age the band widens + confidence caps at MODERATE. */
+    const val PREDICTION_AGE_YOUNG_MAX_YEARS: Int = 20
+    /** Age extremes (A4): above this age the band widens + confidence caps at MODERATE (perimenopause). */
+    const val PREDICTION_AGE_OLDER_MIN_YEARS: Int = 45
+
+    // ─────────────────────────────────────────────────────────────────────────
     // PMS / PMDD detection (SCIENCE-FRAMEWORK.md §6). Requires PROSPECTIVE daily ratings over
     // ≥2 cycles — retrospective recall is invalid. DRSP severity scale is 1–6.
     // Provenance: C-PASS (Eisenlohr-Moul, Am J Psychiatry 2016/2017; PMC5205545) [T1] 🟢;

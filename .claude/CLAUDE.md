@@ -15,10 +15,13 @@
 > - `RESEARCH-REPORT-laymans.md` — the evidence base. Every design decision traces here.
 > - `SCIENCE-FRAMEWORK.md` — **the scientific accuracy specification.** For any feature that predicts, flags, or scores (period/ovulation prediction, abnormal-bleeding flags, heavy-bleeding/anemia screen, PMS/PMDD detection, phase awareness), this file is the source of truth for *how the feature should compute its output* and *how accurate it can honestly claim to be*. It grades every claim by evidence strength (🟢/🟡/🔴) and study tier (peer-reviewed [T1] vs clinical-guideline [T2]). **Consult it before implementing or tuning any accuracy-relevant feature.**
 > - `UX-UI-GUIDE.md` — **the UX/UI specification.** The source of truth for navigation architecture (minimal-depth bottom nav, ≤2 taps to any core task), the accessibility floor (48dp targets, 4.5:1 contrast, TalkBack semantics, dynamic type — non-negotiable), the theming/personalization system (Material 3 semantic color roles, user-selectable palettes, light/dark, optional dynamic color), and the aesthetics↔utility balance. **Consult it before implementing or changing any screen, navigation, theme, or component.**
+> - `DATA-INTERCONNECTIONS.md` — **the data-fusion specification.** How each collected/derived/optional data point **combines with others** to power tracking & prediction, as a build-ready map of high-confidence (🟢) + moderate (🟡) connections telling *how/where/when/why* to use the interconnected data, plus per-screen presentation, data-sufficiency gating, and the additive schema each needs. Reuses `SCIENCE-FRAMEWORK.md`'s constants/grades and renders per `UX-UI-GUIDE.md`. **Consult it before implementing any feature that fuses ≥2 data points (prediction, ovulation, flags, HMB, PMS/PMDD, life-stage, contraception routing).**
 
 ---
 
 ## PART A — OPERATING PROCEDURE (how we work)
+### A.00
+@TASK-PROTOCOL.md
 
 ### A.0 Non-negotiable working rules
 

@@ -10,6 +10,24 @@ package com.hxxp.sable.domain.prediction
 enum class PredictionConfidence { LOW, MODERATE, HIGH }
 
 /**
+ * Why the prediction looks the way it does — a STABLE reason CODE, not English prose, so the UI maps
+ * it to a localized string resource (guardrail: user-facing copy lives in resources, never hardcoded).
+ * The reason is the honesty rule made visible: it always explains WHY the band is tight or wide.
+ */
+enum class PredictionReason {
+    /** Fewer than [ClinicalConstants.PREDICTION_MIN_CYCLES_FOR_CONFIDENCE] cycles — prior-dominated, wide, "still learning". */
+    STILL_LEARNING,
+    /** Low personal SD → the user's cycles are very regular → a tight band. */
+    REGULAR,
+    /** Moderate personal SD → cycles vary by a few days → a medium band. */
+    SOMEWHAT_VARIABLE,
+    /** High personal SD → cycles vary a lot → a deliberately wide band. */
+    IRREGULAR,
+    /** Age extreme (early post-menarche / perimenopause): variability is life-stage-normal → band widened, confidence capped. */
+    LIFESTAGE_VARIABLE,
+}
+
+/**
  * The result of predicting the next period. Encodes the HONESTY RULE (CLAUDE.md §B.3,
  * SCIENCE-FRAMEWORK.md §1) structurally: a prediction is ALWAYS a RANGE + confidence + plain
  * reason, never a single false-precise date.
@@ -17,6 +35,8 @@ enum class PredictionConfidence { LOW, MODERATE, HIGH }
  * Dates are epoch-days. [likelyStartEpochDay] is the robust central estimate; the band
  * [earliestStartEpochDay]..[latestStartEpochDay] is the honest uncertainty window, whose width is
  * derived from the user's OWN cycle-length variability (wider when data is sparse/irregular).
+ * [expectedCycleLengthDays] is the adaptive (shrinkage-blended) expected length used, exposed so a
+ * phase/ovulation estimate can back-count from the same number (DATA-INTERCONNECTIONS backward-dated-phase).
  */
 data class NextPeriodPrediction(
     val likelyStartEpochDay: Long,
@@ -24,7 +44,8 @@ data class NextPeriodPrediction(
     val latestStartEpochDay: Long,
     val confidence: PredictionConfidence,
     val basedOnCycleCount: Int,
-    val reason: String,
+    val expectedCycleLengthDays: Int,
+    val reason: PredictionReason,
 ) {
     init {
         require(earliestStartEpochDay <= likelyStartEpochDay) {
