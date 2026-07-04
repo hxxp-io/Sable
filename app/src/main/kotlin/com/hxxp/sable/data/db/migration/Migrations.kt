@@ -43,8 +43,33 @@ object Migrations {
         }
     }
 
+    /**
+     * v2 → v3 (Daily trackers, Tasks 2–4). PURELY ADDITIVE — creates the new `tracker_logs` table and
+     * its two indices; no existing table is read, altered, or dropped, so every prior row survives
+     * untouched (Part F). SQL is copied VERBATIM from Room's generated 3.json (`${TABLE_NAME}` expanded
+     * to the literal name); `runMigrationsAndValidate` in the survival test fails loudly on any drift.
+     */
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `tracker_logs` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `log_date` INTEGER NOT NULL, " +
+                    "`category_code` INTEGER NOT NULL, `option_code` INTEGER NOT NULL, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_tracker_logs_log_date_category_code_option_code` " +
+                    "ON `tracker_logs` (`log_date`, `category_code`, `option_code`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_tracker_logs_log_date` ON `tracker_logs` (`log_date`)",
+            )
+        }
+    }
+
     /** All migrations, applied by [com.hxxp.sable.data.db.SableDatabaseFactory]. Chain 1→N must be complete. */
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
+        MIGRATION_2_3,
     )
 }

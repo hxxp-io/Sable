@@ -92,6 +92,101 @@ class SableMigrationTest {
         db.close()
     }
 
+    /**
+     * v2 → v3 (Daily trackers). Seeds real rows at v2, runs [Migrations.MIGRATION_2_3], and asserts the
+     * pre-existing rows SURVIVE and the new `tracker_logs` table exists with its unique index enforced.
+     * `runMigrationsAndValidate` also fails if the migration SQL drifts from Room's generated v3 schema.
+     */
+    @Test
+    fun migrate2To3_preservesRows_andAddsTrackerLogsTable() {
+        helper.createDatabase(TEST_DB, 2).apply {
+            execSQL(
+                "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
+                    "VALUES (20000, 20004, 1000, 1000)",
+            )
+            execSQL(
+                "INSERT INTO user_profile (id, birth_year, display_name, theme_id, created_at, updated_at) " +
+                    "VALUES (1, 1990, 'Sam', 'forest', 1000, 1000)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            3,
+            /* validateDroppedTables = */ true,
+            Migrations.MIGRATION_2_3,
+        )
+
+        // The pre-existing period + profile rows survive untouched.
+        db.query("SELECT start_date, end_date FROM periods").use { c ->
+            assertTrue("period row must survive the migration", c.moveToFirst())
+            assertEquals(20000L, c.getLong(0))
+            assertEquals(20004L, c.getLong(1))
+        }
+        db.query("SELECT display_name, theme_id FROM user_profile WHERE id = 1").use { c ->
+            assertTrue("profile row must survive the migration", c.moveToFirst())
+            assertEquals("Sam", c.getString(0))
+            assertEquals("forest", c.getString(1))
+        }
+
+        // The new tracker_logs table exists and is empty…
+        db.query("SELECT COUNT(*) FROM tracker_logs").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        // …and its unique index (date, category, option) is enforced: a duplicate must be rejected.
+        db.execSQL(
+            "INSERT INTO tracker_logs (log_date, category_code, option_code, created_at, updated_at) " +
+                "VALUES (20000, 1, 1, 1000, 1000)",
+        )
+        var duplicateRejected = false
+        try {
+            db.execSQL(
+                "INSERT INTO tracker_logs (log_date, category_code, option_code, created_at, updated_at) " +
+                    "VALUES (20000, 1, 1, 1001, 1001)",
+            )
+        } catch (e: Exception) {
+            duplicateRejected = true
+        }
+        assertTrue("unique index on (log_date, category_code, option_code) must reject duplicates", duplicateRejected)
+        db.close()
+    }
+
+    /**
+     * The FULL 1 → N chain (Part F.6): create at v1 with real data, run the entire migration chain
+     * (1→2→3) at once, and assert the original row survives all the way through.
+     */
+    @Test
+    fun migrate1To3_fullChain_preservesRows() {
+        helper.createDatabase(TEST_DB, 1).apply {
+            execSQL(
+                "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
+                    "VALUES (19000, 19005, 500, 500)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            3,
+            /* validateDroppedTables = */ true,
+            *Migrations.ALL_MIGRATIONS,
+        )
+
+        db.query("SELECT start_date, end_date FROM periods").use { c ->
+            assertTrue("period row must survive the full 1→3 chain", c.moveToFirst())
+            assertEquals(19000L, c.getLong(0))
+            assertEquals(19005L, c.getLong(1))
+        }
+        // The v3 table is present at the end of the chain.
+        db.query("SELECT COUNT(*) FROM tracker_logs").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.close()
+    }
+
     companion object {
         private const val TEST_DB = "sable-migration-test.db"
 

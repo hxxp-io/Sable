@@ -6,6 +6,7 @@ import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -47,6 +48,12 @@ class BackupSerializerTest {
             SymptomLogEntity(id = 1000, date = 20_000L, symptomDefinitionId = 100, severity = 3, createdAt = 400, updatedAt = 400),
             SymptomLogEntity(id = 1001, date = 20_000L, symptomDefinitionId = 101, severity = 6, createdAt = 401, updatedAt = 401),
         ),
+        trackerLogs = listOf(
+            // date 0 (epoch day!) must survive; multi-select (two moods same day) + single-select categories.
+            TrackerLogEntity(id = 2000, date = 0L, categoryCode = 1, optionCode = 1, createdAt = 500, updatedAt = 500),
+            TrackerLogEntity(id = 2001, date = 0L, categoryCode = 1, optionCode = 6, createdAt = 501, updatedAt = 501),
+            TrackerLogEntity(id = 2002, date = 20_000L, categoryCode = 6, optionCode = 4, createdAt = 502, updatedAt = 502),
+        ),
         userProfile = UserProfileEntity(
             id = UserProfileEntity.SINGLETON_ID, birthYear = 1995, contraceptionTypeCode = null,
             displayName = "Rae — 名前", themeId = "ocean", darkModeCode = 2, dynamicColorEnabled = 0,
@@ -68,13 +75,14 @@ class BackupSerializerTest {
         assertEquals(original.flowLogs, restored.flowLogs)
         assertEquals(original.symptomDefinitions, restored.symptomDefinitions)
         assertEquals(original.symptomLogs, restored.symptomLogs)
+        assertEquals(original.trackerLogs, restored.trackerLogs)
         assertEquals(original.userProfile, restored.userProfile)
         assertEquals(original.profileAvatar, restored.profileAvatar) // content-based equals on the ByteArray
     }
 
     @Test
     fun nullSingletons_andEmptyLists_roundTrip() {
-        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), userProfile = null, profileAvatar = null)
+        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), userProfile = null, profileAvatar = null)
         val restored = BackupSerializer.deserialize(BackupSerializer.serialize(empty))
         assertEquals(0, restored.recordCount)
         assertNull(restored.userProfile)

@@ -5,6 +5,7 @@ import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 
 /**
@@ -20,12 +21,13 @@ data class BackupData(
     val flowLogs: List<FlowLogEntity>,
     val symptomDefinitions: List<SymptomDefinitionEntity>,
     val symptomLogs: List<SymptomLogEntity>,
+    val trackerLogs: List<TrackerLogEntity>,
     val userProfile: UserProfileEntity?,
     val profileAvatar: ProfileAvatarEntity?,
 ) {
     /** Total logged rows (excludes the singleton profile/avatar) — for the "restored N entries" summary. */
     val recordCount: Int
-        get() = periods.size + flowLogs.size + symptomDefinitions.size + symptomLogs.size
+        get() = periods.size + flowLogs.size + symptomDefinitions.size + symptomLogs.size + trackerLogs.size
 }
 
 /**

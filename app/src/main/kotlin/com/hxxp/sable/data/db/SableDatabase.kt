@@ -6,12 +6,14 @@ import com.hxxp.sable.data.db.dao.FlowLogDao
 import com.hxxp.sable.data.db.dao.PeriodDao
 import com.hxxp.sable.data.db.dao.ProfileAvatarDao
 import com.hxxp.sable.data.db.dao.SymptomDao
+import com.hxxp.sable.data.db.dao.TrackerDao
 import com.hxxp.sable.data.db.dao.UserProfileDao
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 
 /**
@@ -39,6 +41,7 @@ import com.hxxp.sable.data.db.entity.UserProfileEntity
         SymptomLogEntity::class,
         UserProfileEntity::class,
         ProfileAvatarEntity::class,
+        TrackerLogEntity::class,
     ],
     version = SableDatabase.VERSION,
     exportSchema = true,
@@ -50,13 +53,15 @@ abstract class SableDatabase : RoomDatabase() {
     abstract fun symptomDao(): SymptomDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun profileAvatarDao(): ProfileAvatarDao
+    abstract fun trackerDao(): TrackerDao
 
     companion object {
         /**
          * Current schema version. Bump on EVERY schema change, with a matching Migration (Part F.3).
          * v2 (Settings & Theming): added appearance columns to user_profile + the profile_avatar table.
+         * v3 (Daily trackers, Tasks 2–4): added the tracker_logs table (unified daily-tracker model).
          */
-        const val VERSION: Int = 2
+        const val VERSION: Int = 3
 
         /** On-disk database file name. */
         const val DB_FILE_NAME: String = "sable.db"

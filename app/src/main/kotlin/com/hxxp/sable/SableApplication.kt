@@ -8,6 +8,7 @@ import java.io.File
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.CycleRepositoryImpl
 import com.hxxp.sable.data.repository.SettingsRepository
+import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.data.time.SystemTimeProvider
 import com.hxxp.sable.data.time.TimeProvider
 
@@ -60,6 +61,18 @@ class SableApplication : Application() {
         SettingsRepository(
             userProfileDaoProvider = { database.userProfileDao() },
             avatarDaoProvider = { database.profileAvatarDao() },
+            time = timeProvider,
+        )
+    }
+
+    /**
+     * The unified daily-tracker gateway (Tasks 2–4: mood/discharge/sex-drive/symptoms/digestion/stool,
+     * activity/tests, fitness). Main-thread-safe to construct — captures [database] as a lazy provider
+     * and only touches it inside an IO dispatcher.
+     */
+    val trackerRepository: TrackerRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        TrackerRepository(
+            databaseProvider = { database },
             time = timeProvider,
         )
     }

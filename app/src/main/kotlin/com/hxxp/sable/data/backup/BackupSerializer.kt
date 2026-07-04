@@ -6,6 +6,7 @@ import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 import org.json.JSONArray
 import org.json.JSONException
@@ -37,6 +38,7 @@ object BackupSerializer {
         root.put(KEY_FLOW_LOGS, JSONArray().apply { data.flowLogs.forEach { put(it.toJson()) } })
         root.put(KEY_SYMPTOM_DEFS, JSONArray().apply { data.symptomDefinitions.forEach { put(it.toJson()) } })
         root.put(KEY_SYMPTOM_LOGS, JSONArray().apply { data.symptomLogs.forEach { put(it.toJson()) } })
+        root.put(KEY_TRACKER_LOGS, JSONArray().apply { data.trackerLogs.forEach { put(it.toJson()) } })
         root.put(KEY_USER_PROFILE, data.userProfile?.toJson() ?: JSONObject.NULL)
         root.put(KEY_PROFILE_AVATAR, data.profileAvatar?.toJson() ?: JSONObject.NULL)
         return root.toString()
@@ -68,6 +70,7 @@ object BackupSerializer {
                 flowLogs = root.getJSONArray(KEY_FLOW_LOGS).map { it.toFlowLog() },
                 symptomDefinitions = root.getJSONArray(KEY_SYMPTOM_DEFS).map { it.toSymptomDefinition() },
                 symptomLogs = root.getJSONArray(KEY_SYMPTOM_LOGS).map { it.toSymptomLog() },
+                trackerLogs = root.getJSONArray(KEY_TRACKER_LOGS).map { it.toTrackerLog() },
                 userProfile = if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile(),
                 profileAvatar = if (root.isNull(KEY_PROFILE_AVATAR)) null else root.getJSONObject(KEY_PROFILE_AVATAR).toProfileAvatar(),
             )
@@ -113,6 +116,14 @@ object BackupSerializer {
         .put("date", date)
         .put("symptomDefinitionId", symptomDefinitionId)
         .put("severity", severity)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+
+    private fun TrackerLogEntity.toJson() = JSONObject()
+        .put("id", id)
+        .put("date", date)
+        .put("categoryCode", categoryCode)
+        .put("optionCode", optionCode)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
@@ -173,6 +184,15 @@ object BackupSerializer {
         updatedAt = getLong("updatedAt"),
     )
 
+    private fun JSONObject.toTrackerLog() = TrackerLogEntity(
+        id = getLong("id"),
+        date = getLong("date"),
+        categoryCode = getInt("categoryCode"),
+        optionCode = getInt("optionCode"),
+        createdAt = getLong("createdAt"),
+        updatedAt = getLong("updatedAt"),
+    )
+
     private fun JSONObject.toUserProfile() = UserProfileEntity(
         id = getLong("id"),
         birthYear = intOrNull("birthYear"),
@@ -209,6 +229,7 @@ object BackupSerializer {
     private const val KEY_FLOW_LOGS = "flowLogs"
     private const val KEY_SYMPTOM_DEFS = "symptomDefinitions"
     private const val KEY_SYMPTOM_LOGS = "symptomLogs"
+    private const val KEY_TRACKER_LOGS = "trackerLogs"
     private const val KEY_USER_PROFILE = "userProfile"
     private const val KEY_PROFILE_AVATAR = "profileAvatar"
 }

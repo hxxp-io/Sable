@@ -10,6 +10,7 @@ import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -70,6 +71,14 @@ class BackupRoundTripTest {
                 SymptomLogEntity(id = 1001, date = 20_000L, symptomDefinitionId = 101, severity = 4, createdAt = 1, updatedAt = 1),
             ),
         )
+        db.trackerDao().insertAll(
+            listOf(
+                // multi-select: two moods on one day; single-select stool on another; date 0 edge case.
+                TrackerLogEntity(id = 1, date = 0L, categoryCode = 1, optionCode = 1, createdAt = 1, updatedAt = 1),
+                TrackerLogEntity(id = 2, date = 0L, categoryCode = 1, optionCode = 7, createdAt = 1, updatedAt = 1),
+                TrackerLogEntity(id = 3, date = 20_000L, categoryCode = 6, optionCode = 4, createdAt = 1, updatedAt = 1),
+            ),
+        )
         db.userProfileDao().insert(
             UserProfileEntity(birthYear = 1990, displayName = "Sam", themeId = "forest", darkModeCode = 3, dynamicColorEnabled = 0, createdAt = 1, updatedAt = 1),
         )
@@ -83,6 +92,7 @@ class BackupRoundTripTest {
         flowLogs = db.flowLogDao().getAll(),
         symptomDefinitions = db.symptomDao().getAllDefinitions(),
         symptomLogs = db.symptomDao().getAllLogs(),
+        trackerLogs = db.trackerDao().getAll(),
         userProfile = db.userProfileDao().get(UserProfileEntity.SINGLETON_ID),
         profileAvatar = db.profileAvatarDao().get(ProfileAvatarEntity.SINGLETON_ID),
     )
@@ -92,6 +102,7 @@ class BackupRoundTripTest {
         db.symptomDao().deleteAllDefinitions()
         db.flowLogDao().deleteAll()
         db.periodDao().deleteAll()
+        db.trackerDao().deleteAll()
         db.userProfileDao().deleteAll()
         db.profileAvatarDao().deleteAll()
     }
@@ -101,6 +112,7 @@ class BackupRoundTripTest {
         assertEquals(before.flowLogs, after.flowLogs)
         assertEquals(before.symptomDefinitions, after.symptomDefinitions)
         assertEquals(before.symptomLogs, after.symptomLogs) // ids preserved → FK still resolves
+        assertEquals(before.trackerLogs, after.trackerLogs)
         assertEquals(before.userProfile, after.userProfile)
         assertEquals(before.profileAvatar, after.profileAvatar)
     }
@@ -155,6 +167,7 @@ class BackupRoundTripTest {
             flowLogs = emptyList(),
             symptomDefinitions = emptyList(),
             symptomLogs = emptyList(),
+            trackerLogs = emptyList(),
             userProfile = null,
             profileAvatar = null,
         )
