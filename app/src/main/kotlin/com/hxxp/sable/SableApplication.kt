@@ -5,9 +5,13 @@ import com.hxxp.sable.data.backup.BackupRepository
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.SableDatabaseFactory
 import java.io.File
+import com.hxxp.sable.data.health.HealthConnectClientGateway
+import com.hxxp.sable.data.health.HealthConnectGateway
+import com.hxxp.sable.data.repository.BbtRepository
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.CycleRepositoryImpl
 import com.hxxp.sable.data.repository.SettingsRepository
+import com.hxxp.sable.data.repository.SleepRepository
 import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.data.repository.WeightRepository
 import com.hxxp.sable.data.time.SystemTimeProvider
@@ -82,6 +86,33 @@ class SableApplication : Application() {
     val weightRepository: WeightRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         WeightRepository(
             weightDaoProvider = { database.weightDao() },
+            time = timeProvider,
+        )
+    }
+
+    /**
+     * The Health Connect gateway (Tasks 6/7) — the only object touching androidx.health.connect. Reads
+     * are opt-in, read-only, and foreground-only (§B.1). Constructing it does no I/O; it resolves the
+     * client lazily on first use. Uses the application context (no Activity leak).
+     */
+    val healthConnectGateway: HealthConnectGateway by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        HealthConnectClientGateway(appContext = this)
+    }
+
+    /** Basal body-temperature logging: manual entry + opt-in HC ingest (Task 6). */
+    val bbtRepository: BbtRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        BbtRepository(
+            bbtDaoProvider = { database.bbtDao() },
+            gateway = healthConnectGateway,
+            time = timeProvider,
+        )
+    }
+
+    /** Sleep-session ingest from Health Connect (Task 7). */
+    val sleepRepository: SleepRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SleepRepository(
+            sleepDaoProvider = { database.sleepDao() },
+            gateway = healthConnectGateway,
             time = timeProvider,
         )
     }

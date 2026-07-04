@@ -5,6 +5,7 @@ import com.hxxp.sable.data.db.dao.ProfileAvatarDao
 import com.hxxp.sable.data.db.dao.UserProfileDao
 import com.hxxp.sable.data.db.entity.DarkModePref
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
+import com.hxxp.sable.data.db.entity.TemperatureUnit
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 import com.hxxp.sable.data.db.entity.WeightUnit
 import com.hxxp.sable.data.time.TimeProvider
@@ -49,6 +50,11 @@ class SettingsRepository(
     suspend fun setBirthYear(year: Int?) = updateProfile { it.copy(birthYear = year) }
     suspend fun setContraceptionCode(code: Int?) = updateProfile { it.copy(contraceptionTypeCode = code) }
     suspend fun setWeightUnit(unit: WeightUnit) = updateProfile { it.copy(weightUnitCode = unit.code) }
+    suspend fun setTemperatureUnit(unit: TemperatureUnit) = updateProfile { it.copy(tempUnitCode = unit.code) }
+
+    /** Health Connect opt-in (Tasks 6/7). Off by default; the OS grant is a separate second opt-in. */
+    suspend fun setHealthConnectEnabled(enabled: Boolean) =
+        updateProfile { it.copy(healthConnectEnabled = if (enabled) 1 else 0) }
 
     // ── Appearance ──────────────────────────────────────────────────────────
     suspend fun setThemeId(themeId: String?) = updateProfile { it.copy(themeId = themeId) }
