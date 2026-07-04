@@ -110,6 +110,150 @@
     <string name="sheet_flow_label">Flow</string>
     <string name="sheet_close">Close</string>
 
+    <!-- ==================== Daily trackers (Tasks 2–4) ====================
+         The unified daily tracker: quick multi-/single-select logging grouped under three headers that
+         map to the three trackers — Status (how you feel), Activity, and Movement. Voice: plain, warm,
+         discreet, non-diagnostic (these are logs, never a diagnosis). Chips are ≥48dp; theme roles only. -->
+    <string name="tracker_today_title">How today went</string>
+    <string name="tracker_today_subtitle">Tap anything that fits. It only ever lives on this phone.</string>
+
+    <!-- The three group headers (Tasks 2/3/4) -->
+    <string name="tracker_group_status">How you\'re feeling</string>
+    <string name="tracker_group_activity">Activity</string>
+    <string name="tracker_group_movement">Movement</string>
+
+    <!-- Category titles -->
+    <string name="tracker_cat_mood">Mood</string>
+    <string name="tracker_cat_discharge">Discharge</string>
+    <string name="tracker_cat_sex_drive">Sex drive</string>
+    <string name="tracker_cat_symptom">Symptoms</string>
+    <string name="tracker_cat_digestion">Digestion</string>
+    <string name="tracker_cat_stool">Stool</string>
+    <string name="tracker_cat_sexual_activity">Sexual activity</string>
+    <string name="tracker_cat_pregnancy_test">Pregnancy test</string>
+    <string name="tracker_cat_ovulation_test">Ovulation test</string>
+    <string name="tracker_cat_activity_event">Life &amp; events</string>
+    <string name="tracker_cat_fitness">Physical activity</string>
+
+    <!-- Mood -->
+    <string name="tracker_opt_mood_happy">Happy</string>
+    <string name="tracker_opt_mood_calm">Calm</string>
+    <string name="tracker_opt_mood_energetic">Energetic</string>
+    <string name="tracker_opt_mood_confident">Confident</string>
+    <string name="tracker_opt_mood_loving">Loving</string>
+    <string name="tracker_opt_mood_irritable">Irritable</string>
+    <string name="tracker_opt_mood_anxious">Anxious</string>
+    <string name="tracker_opt_mood_sad">Sad</string>
+    <string name="tracker_opt_mood_low">Low</string>
+    <string name="tracker_opt_mood_mood_swings">Mood swings</string>
+    <string name="tracker_opt_mood_sensitive">Sensitive</string>
+    <string name="tracker_opt_mood_angry">Angry</string>
+    <string name="tracker_opt_mood_stressed">Stressed</string>
+    <string name="tracker_opt_mood_apathetic">Apathetic</string>
+
+    <!-- Discharge -->
+    <string name="tracker_opt_discharge_none">None</string>
+    <string name="tracker_opt_discharge_dry">Dry</string>
+    <string name="tracker_opt_discharge_sticky">Sticky</string>
+    <string name="tracker_opt_discharge_creamy">Creamy</string>
+    <string name="tracker_opt_discharge_watery">Watery</string>
+    <string name="tracker_opt_discharge_egg_white">Egg white</string>
+    <string name="tracker_opt_discharge_spotting">Spotting</string>
+    <string name="tracker_opt_discharge_clumpy">Clumpy</string>
+    <string name="tracker_opt_discharge_unusual">Unusual</string>
+
+    <!-- Sex drive -->
+    <string name="tracker_opt_sex_drive_none">None</string>
+    <string name="tracker_opt_sex_drive_low">Low</string>
+    <string name="tracker_opt_sex_drive_medium">Medium</string>
+    <string name="tracker_opt_sex_drive_high">High</string>
+
+    <!-- Symptoms -->
+    <string name="tracker_opt_symptom_cramps">Cramps</string>
+    <string name="tracker_opt_symptom_headache">Headache</string>
+    <string name="tracker_opt_symptom_migraine">Migraine</string>
+    <string name="tracker_opt_symptom_bloating">Bloating</string>
+    <string name="tracker_opt_symptom_fatigue">Fatigue</string>
+    <string name="tracker_opt_symptom_breast_tenderness">Breast tenderness</string>
+    <string name="tracker_opt_symptom_backache">Backache</string>
+    <string name="tracker_opt_symptom_nausea">Nausea</string>
+    <string name="tracker_opt_symptom_acne">Acne</string>
+    <string name="tracker_opt_symptom_cravings">Cravings</string>
+    <string name="tracker_opt_symptom_dizziness">Dizziness</string>
+    <string name="tracker_opt_symptom_insomnia">Insomnia</string>
+    <string name="tracker_opt_symptom_hot_flashes">Hot flashes</string>
+    <string name="tracker_opt_symptom_joint_pain">Joint pain</string>
+    <string name="tracker_opt_symptom_chills">Chills</string>
+
+    <!-- Digestion -->
+    <string name="tracker_opt_digestion_normal">Normal</string>
+    <string name="tracker_opt_digestion_bloated">Bloated</string>
+    <string name="tracker_opt_digestion_gassy">Gassy</string>
+    <string name="tracker_opt_digestion_constipated">Constipated</string>
+    <string name="tracker_opt_digestion_diarrhea">Diarrhea</string>
+    <string name="tracker_opt_digestion_nauseous">Nauseous</string>
+    <string name="tracker_opt_digestion_cramping">Cramping</string>
+    <string name="tracker_opt_digestion_heartburn">Heartburn</string>
+
+    <!-- Stool (Bristol Stool Scale 1–7; the number aids a doctor summary) -->
+    <string name="tracker_opt_stool_type_1">1 · Hard lumps</string>
+    <string name="tracker_opt_stool_type_2">2 · Lumpy</string>
+    <string name="tracker_opt_stool_type_3">3 · Cracked</string>
+    <string name="tracker_opt_stool_type_4">4 · Smooth</string>
+    <string name="tracker_opt_stool_type_5">5 · Soft blobs</string>
+    <string name="tracker_opt_stool_type_6">6 · Mushy</string>
+    <string name="tracker_opt_stool_type_7">7 · Liquid</string>
+
+    <!-- Sexual activity -->
+    <string name="tracker_opt_sex_none">None</string>
+    <string name="tracker_opt_sex_protected">Protected sex</string>
+    <string name="tracker_opt_sex_unprotected">Unprotected sex</string>
+    <string name="tracker_opt_sex_oral">Oral sex</string>
+    <string name="tracker_opt_sex_masturbation">Masturbation</string>
+    <string name="tracker_opt_sex_withdrawal">Withdrawal</string>
+    <string name="tracker_opt_sex_high_libido">High libido</string>
+
+    <!-- Pregnancy test result -->
+    <string name="tracker_opt_pregnancy_positive">Positive</string>
+    <string name="tracker_opt_pregnancy_negative">Negative</string>
+    <string name="tracker_opt_pregnancy_faint">Faint line</string>
+    <string name="tracker_opt_pregnancy_inconclusive">Inconclusive</string>
+
+    <!-- Ovulation (LH) test result -->
+    <string name="tracker_opt_ovulation_positive">Positive</string>
+    <string name="tracker_opt_ovulation_negative">Negative</string>
+    <string name="tracker_opt_ovulation_high">High</string>
+    <string name="tracker_opt_ovulation_peak">Peak</string>
+
+    <!-- Life &amp; events -->
+    <string name="tracker_opt_activity_travel">Travel</string>
+    <string name="tracker_opt_activity_stress">Stress</string>
+    <string name="tracker_opt_activity_illness">Illness</string>
+    <string name="tracker_opt_activity_alcohol">Alcohol</string>
+    <string name="tracker_opt_activity_party">Party</string>
+    <string name="tracker_opt_activity_date_night">Date night</string>
+    <string name="tracker_opt_activity_meditation">Meditation</string>
+    <string name="tracker_opt_activity_therapy">Therapy</string>
+    <string name="tracker_opt_activity_new_medication">New medication</string>
+    <string name="tracker_opt_activity_vaccination">Vaccination</string>
+    <string name="tracker_opt_activity_poor_sleep">Poor sleep</string>
+    <string name="tracker_opt_activity_worked_late">Worked late</string>
+
+    <!-- Physical activity / fitness -->
+    <string name="tracker_opt_fitness_none">No activity</string>
+    <string name="tracker_opt_fitness_gym">Gym</string>
+    <string name="tracker_opt_fitness_running">Running</string>
+    <string name="tracker_opt_fitness_walking">Walking</string>
+    <string name="tracker_opt_fitness_swimming">Swimming</string>
+    <string name="tracker_opt_fitness_cycling">Cycling</string>
+    <string name="tracker_opt_fitness_yoga">Yoga</string>
+    <string name="tracker_opt_fitness_pilates">Pilates</string>
+    <string name="tracker_opt_fitness_strength">Strength training</string>
+    <string name="tracker_opt_fitness_team_sport">Team sport</string>
+    <string name="tracker_opt_fitness_dance">Dance</string>
+    <string name="tracker_opt_fitness_hiit">HIIT</string>
+    <string name="tracker_opt_fitness_hiking">Hiking</string>
+
     <!-- Insights placeholder (Phase 6) -->
     <string name="insights_placeholder_title">Insights</string>
     <string name="insights_placeholder_body">Your cycle trends and gentle, non-diagnostic notes will live here in a later update. Nothing here ever leaves your phone.</string>

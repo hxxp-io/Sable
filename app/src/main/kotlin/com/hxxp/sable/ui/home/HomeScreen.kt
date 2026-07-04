@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.ui.common.FlowIntensitySelector
+import com.hxxp.sable.ui.tracker.TrackerLog
 
 /**
  * Today (UX-UI-GUIDE.md §3): the one-tap LOGGING surface — log period start/end and today's flow. The
@@ -61,6 +62,10 @@ fun HomeScreen(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
             onSelect = viewModel::onSetFlowToday,
             onClear = viewModel::onClearFlowToday,
         )
+
+        // Daily trackers (Tasks 2–4): mood/discharge/symptoms/etc., activity, and movement. Its own
+        // ViewModel; lays out a plain Column inside this scroll (no nested scroll).
+        TrackerLog()
     }
 }
 
