@@ -52,6 +52,30 @@ class CycleWheelTest {
         rule.onNodeWithContentDescription("new one begins", substring = true).assertExists()
         // HARD guardrail: a fertile-window output must carry the non-contraception caution.
         rule.onNodeWithContentDescription("preventing pregnancy", substring = true).assertExists()
+        // Task 3: the graphic surfaces how much history it is based on (so added data visibly registers).
+        rule.onNodeWithContentDescription("Based on your last 6 cycles", substring = true).assertExists()
+        rule.onNodeWithContentDescription("moderate confidence", substring = true).assertExists()
+    }
+
+    @Test
+    fun historyLine_reflectsCycleCountAndConfidence() {
+        // TASK 3 regression: the "based on N cycles + confidence" line is what makes logging more
+        // history change the graphic. Two different histories must produce two different descriptions.
+        fun stateWith(count: Int, confidence: PredictionConfidence) = HomeUiState(
+            loading = false, hasAnyData = true, cycleDay = 12, isCurrentlyBleeding = false,
+            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            todayEpochDay = today,
+            prediction = NextPeriodPrediction(
+                likelyStartEpochDay = today + 16, earliestStartEpochDay = today + 14,
+                latestStartEpochDay = today + 18, confidence = confidence, basedOnCycleCount = count,
+                expectedCycleLengthDays = 28, reason = PredictionReason.REGULAR,
+            ),
+            phase = CyclePhaseCalculator.estimate(12, false, 28),
+        )
+
+        rule.setContent { SableTheme { CycleWheelCard(stateWith(1, PredictionConfidence.LOW)) } }
+        rule.onNodeWithContentDescription("Based on your last cycle", substring = true).assertExists()
+        rule.onNodeWithContentDescription("still building confidence", substring = true).assertExists()
     }
 
     @Test

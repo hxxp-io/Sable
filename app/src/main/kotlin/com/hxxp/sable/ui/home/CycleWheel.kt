@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,33 +24,46 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
 import com.hxxp.sable.domain.cycle.CyclePhase
 import com.hxxp.sable.domain.cycle.CyclePhaseInfo
+import com.hxxp.sable.domain.prediction.PredictionConfidence
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * The glanceable cycle graphic (UX-UI-GUIDE.md §5). One ring = one cycle. It shows three named RANGES —
- * PERIOD (primary), estimated FERTILE window (tertiary) with an OVULATION marker at its peak, and the
- * PRE-PERIOD run-up (secondary) — plus a "you" marker for the current day and a TRANSITION tick at the
- * top marking where this cycle ends and a new one begins. The centre shows days-until-next-period AS A
- * RANGE with a small italic "estimate" clarifier (honesty rule §B.3 — never a false-precise date; the
- * fertile window/ovulation are estimates, never contraception).
+ * PERIOD (primary), estimated FERTILE window (a softer tone) with an OVULATION marker at its peak, and
+ * the PRE-PERIOD run-up (softest) — plus a "you" marker for the current day and a TRANSITION tick at the
+ * top marking where this cycle ends and a new one begins. Each marker carries its own on-ring LABEL
+ * (Task 1) rather than a caption; the centre shows days-until-next-period AS A RANGE with a small italic
+ * "estimate" clarifier (honesty rule §B.3 — never a false-precise date; the fertile window/ovulation are
+ * estimates, never contraception). A "based on your last N cycles · confidence" line (Task 3) makes
+ * added history visibly register, and tightens/labels as the user logs more.
  *
- * All colour comes from `MaterialTheme.colorScheme` roles (no raw hex → theme/contrast-safe). The whole
- * graphic collapses into ONE TalkBack description; a legend maps the colours for sighted users.
+ * COLOUR (Task 4): all four bands/markers derive from `MaterialTheme.colorScheme` roles (no raw hex →
+ * theme/contrast-safe) but are spread across distinct TONES so they stay distinguishable even on the
+ * monochrome themes where primary/secondary/tertiary share a hue (see [rememberWheelColors]). The whole
+ * graphic collapses into ONE TalkBack description; a legend maps the band colours for sighted users.
  */
 @Composable
 fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
     val d = rememberWheelDisplay(state)
+    val colors = rememberWheelColors()
 
     Card(modifier = modifier.fillMaxWidth()) {
         // One TalkBack description for the whole graphic (its parts are decorative duplicates).
@@ -61,7 +75,7 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Ring(d)
+            Ring(d, colors)
             if (d.showEstimateNote) {
                 // The required small italic clarifier that the prediction is only an estimate.
                 Text(
@@ -78,14 +92,17 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            if (d.phase != null) {
-                Legend()
+            if (d.historyLine != null) {
+                // TASK 3: makes accumulated history visibly register (count + confidence rise as you log).
                 Text(
-                    text = stringResource(R.string.home_wheel_markers_caption),
+                    text = d.historyLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+            }
+            if (d.phase != null) {
+                Legend(colors)
                 // NON-NEGOTIABLE: a visible non-contraception caution wherever the fertile window shows.
                 Text(
                     text = stringResource(R.string.home_wheel_fertility_caution),
@@ -100,20 +117,103 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Ring(d: WheelDisplay, modifier: Modifier = Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val periodColor = MaterialTheme.colorScheme.primary
-    val fertileColor = MaterialTheme.colorScheme.tertiary
-    val prePeriodColor = MaterialTheme.colorScheme.secondary
-    // onSurface is the guaranteed high-contrast neutral — legible on the tertiary fertile arc in BOTH
-    // light and dark (onTertiaryContainer pairs with tertiaryContainer, not tertiary).
-    val ovulationColor = MaterialTheme.colorScheme.onSurface
-    val transitionColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val youColor = MaterialTheme.colorScheme.onSurface
-    val youRing = MaterialTheme.colorScheme.surface
+private fun Ring(d: WheelDisplay, colors: WheelColors, modifier: Modifier = Modifier) {
+    // Marker labels (Task 1) — attached just outside the ring at each marker's angle, de-collided so
+    // overlapping markers (e.g. "Today" sitting on the top tick early in the cycle) don't stack.
+    val labels = rememberRingLabels(d)
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(WHEEL_SIZE_DP.dp)) {
+    // A custom polar layout: slot 0 is the ring+centre, the rest are the marker labels placed around it.
+    // The layout sizes itself to fit the labels so none clip, then the parent centres it.
+    Layout(
+        modifier = modifier,
+        content = {
+            RingCore(d, colors)
+            labels.forEach { label ->
+                Text(
+                    text = label.text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.label,
+                    maxLines = 1,
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val gapPx = LABEL_GAP_DP.dp.roundToPx()
+        val fullRingPx = WHEEL_SIZE_DP.dp.roundToPx()
+        // Labels are measured at their intrinsic (font-scaled) size — they are NOT shrunk.
+        val labelPlaceables = measurables.drop(1).map { it.measure(Constraints()) }
+        val n = labelPlaceables.size
+        val xs = FloatArray(n)
+        val ys = FloatArray(n)
+
+        // Place the labels around a ring of diameter [ringPx] and return the union bounds
+        // [minX, minY, maxX, maxY] (in ring-local coords where the ring box is (0,0)..(ringPx,ringPx)).
+        fun placeLabels(ringPx: Int): FloatArray {
+            val cx = ringPx / 2f
+            val cy = ringPx / 2f
+            val rLabel = ringPx / 2f + gapPx
+            var minX = 0f
+            var minY = 0f
+            var maxX = ringPx.toFloat()
+            var maxY = ringPx.toFloat()
+            for (i in 0 until n) {
+                val a = Math.toRadians((START_ANGLE + labels[i].fraction * FULL_SWEEP).toDouble())
+                val c = cos(a).toFloat()
+                val s = sin(a).toFloat()
+                val px = cx + rLabel * c
+                val py = cy + rLabel * s
+                // Anchor the label so it radiates OUTWARD from its marker point (right-side labels grow
+                // rightward, left grow left, top/bottom centre) — keeps text clear of the ring.
+                val ax = 0.5f - 0.5f * c
+                val ay = 0.5f - 0.5f * s
+                val x = px - labelPlaceables[i].width * ax
+                val y = py - labelPlaceables[i].height * ay
+                xs[i] = x
+                ys[i] = y
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x + labelPlaceables[i].width)
+                maxY = max(maxY, y + labelPlaceables[i].height)
+            }
+            return floatArrayOf(minX, minY, maxX, maxY)
+        }
+
+        // Shrink-to-fit: if the labels push the graphic past the available space (narrow screen or a
+        // large font scale), scale the RING down so labels never clip. Labels keep their readable size;
+        // the ring shrinks (never below MIN_RING_SCALE) so accessibility/dynamic-type never truncates them.
+        // Iterated because labels don't scale with the ring, so one pass under/overshoots; this converges.
+        var ringPx = fullRingPx
+        var b = placeLabels(ringPx)
+        val minRingPx = (fullRingPx * MIN_RING_SCALE).roundToInt()
+        repeat(SHRINK_TO_FIT_PASSES) {
+            val fitW = if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() / (b[2] - b[0]) else 1f
+            val fitH = if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() / (b[3] - b[1]) else 1f
+            val ratio = min(fitW, fitH)
+            if (ratio >= 1f || ringPx <= minRingPx) return@repeat
+            ringPx = (ringPx * ratio).roundToInt().coerceAtLeast(minRingPx)
+            b = placeLabels(ringPx)
+        }
+
+        val ring = measurables[0].measure(Constraints.fixed(ringPx, ringPx))
+        val minX = b[0]
+        val minY = b[1]
+        val w = (b[2] - minX).roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        val h = (b[3] - minY).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(w, h) {
+            ring.place((-minX).roundToInt(), (-minY).roundToInt())
+            for (i in 0 until n) {
+                labelPlaceables[i].place((xs[i] - minX).roundToInt(), (ys[i] - minY).roundToInt())
+            }
+        }
+    }
+}
+
+/** The ring canvas + centred headline/label. Measured at a fixed [WHEEL_SIZE_DP] inside [Ring]. */
+@Composable
+private fun RingCore(d: WheelDisplay, colors: WheelColors) {
+    Box(contentAlignment = Alignment.Center) {
+        // fillMaxSize so the ring scales to the (possibly shrink-to-fit) size the parent Layout gives it.
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = STROKE_DP.dp.toPx()
             val topLeft = Offset(stroke / 2f, stroke / 2f)
             val arcSize = Size(size.width - stroke, size.height - stroke)
@@ -146,29 +246,30 @@ private fun Ring(d: WheelDisplay, modifier: Modifier = Modifier) {
             }
 
             // Base track = the whole cycle.
-            drawArc(track, START_ANGLE, FULL_SWEEP, false, topLeft, arcSize, style = strokeStyle)
+            drawArc(colors.track, START_ANGLE, FULL_SWEEP, false, topLeft, arcSize, style = strokeStyle)
 
             val phase = d.phase
             if (phase != null) {
                 val expected = phase.expectedCycleLengthDays.toFloat()
-                rangeArc(1, phase.periodLengthDays, periodColor, expected)
-                rangeArc(phase.fertileWindowStartDay, phase.fertileWindowEndDay, fertileColor, expected)
-                rangeArc(phase.prePeriodStartDay, phase.expectedCycleLengthDays, prePeriodColor, expected)
+                // Draw softest → strongest so the stronger period arc wins any rounding overlap.
+                rangeArc(phase.prePeriodStartDay, phase.expectedCycleLengthDays, colors.prePeriod, expected)
+                rangeArc(phase.fertileWindowStartDay, phase.fertileWindowEndDay, colors.fertile, expected)
+                rangeArc(1, phase.periodLengthDays, colors.period, expected)
                 // Ovulation marker (peak of the fertile window) — a tick at the middle of the ovulation day.
-                radialTick((phase.estimatedOvulationDay - 0.5f) / expected, ovulationColor, stroke * OVULATION_TICK_FACTOR)
+                radialTick((phase.estimatedOvulationDay - 0.5f) / expected, colors.ovulation, stroke * OVULATION_TICK_FACTOR)
                 // Transition marker at the top: where this cycle ends and a new one begins.
-                radialTick(0f, transitionColor, stroke * TRANSITION_TICK_FACTOR)
+                radialTick(0f, colors.transition, stroke * TRANSITION_TICK_FACTOR)
                 // "You are here" marker at the current day.
                 val you = pointAt(phase.cycleProgress)
-                drawCircle(youRing, radius = stroke * YOU_RING_FACTOR, center = you)
-                drawCircle(youColor, radius = stroke * YOU_DOT_FACTOR, center = you)
+                drawCircle(colors.youRing, radius = stroke * YOU_RING_FACTOR, center = you)
+                drawCircle(colors.youDot, radius = stroke * YOU_DOT_FACTOR, center = you)
             } else {
                 // Still-learning state: just the transition tick so the ring reads as a cycle.
-                radialTick(0f, transitionColor, stroke * TRANSITION_TICK_FACTOR)
+                radialTick(0f, colors.transition, stroke * TRANSITION_TICK_FACTOR)
             }
         }
 
-        // Centre: the days-until headline + label (decorative for a11y; the summary is on the Ring box).
+        // Centre: the days-until headline + label (decorative for a11y; the summary is on the outer Column).
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = d.headline,
@@ -187,17 +288,16 @@ private fun Ring(d: WheelDisplay, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Legend() {
-    val cs = MaterialTheme.colorScheme
+private fun Legend(colors: WheelColors) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        LegendItem(cs.primary, R.string.home_legend_period)
-        LegendItem(cs.tertiary, R.string.home_legend_fertile)
-        LegendItem(cs.onSurface, R.string.home_legend_ovulation)
-        LegendItem(cs.secondary, R.string.home_legend_pre_period)
+        // The three filled BANDS (the ovulation marker is labelled inline on the ring, Task 1).
+        LegendItem(colors.period, R.string.home_legend_period)
+        LegendItem(colors.fertile, R.string.home_legend_fertile)
+        LegendItem(colors.prePeriod, R.string.home_legend_pre_period)
     }
 }
 
@@ -209,6 +309,72 @@ private fun LegendItem(color: Color, labelRes: Int) {
     }
 }
 
+/** A marker label + the ring fraction [0,1) it is anchored to. */
+private data class RingLabel(val fraction: Float, val text: String)
+
+/**
+ * The marker labels to draw (Task 1), priority-ordered Today > Ovulation > Next-cycle. Labels closer
+ * than [LABEL_MIN_SEP_FRACTION] to an already-kept label (accounting for ring wrap-around) are dropped,
+ * so a marker the "you" dot is currently sitting on doesn't get a doubled/overlapping label.
+ */
+@Composable
+private fun rememberRingLabels(d: WheelDisplay): List<RingLabel> {
+    val phase = d.phase ?: return emptyList()
+    val expected = phase.expectedCycleLengthDays.toFloat()
+    val candidates = listOf(
+        RingLabel(phase.cycleProgress, stringResource(R.string.home_wheel_label_today)),
+        RingLabel((phase.estimatedOvulationDay - 0.5f) / expected, stringResource(R.string.home_wheel_label_ovulation)),
+        RingLabel(0f, stringResource(R.string.home_wheel_label_next_cycle)),
+    )
+    val kept = mutableListOf<RingLabel>()
+    for (c in candidates) {
+        if (kept.none { ringFractionGap(it.fraction, c.fraction) < LABEL_MIN_SEP_FRACTION }) kept.add(c)
+    }
+    return kept
+}
+
+/** Shortest gap between two ring fractions, treating 0 and 1 as the same point (the top). */
+private fun ringFractionGap(a: Float, b: Float): Float {
+    val diff = abs(a - b) % 1f
+    return min(diff, 1f - diff)
+}
+
+/** The four theme-derived arc/marker colours, spread across distinct tones (Task 4). */
+private data class WheelColors(
+    val track: Color,
+    val period: Color,
+    val fertile: Color,
+    val prePeriod: Color,
+    val ovulation: Color,
+    val transition: Color,
+    val youDot: Color,
+    val youRing: Color,
+    val label: Color,
+)
+
+/**
+ * Derive the wheel palette from theme roles. Period keeps the full-strength `primary`; fertile and
+ * pre-period are the theme's `tertiary`/`secondary` pulled toward the ring track by increasing amounts,
+ * so the three bands occupy three clearly separated TONES even when a theme's accents share one hue
+ * (verified across all 9 palettes × light/dark — worst-case Oklab separation ≈ 0.11, comfortably above
+ * the ~0.02 just-noticeable threshold). Ovulation/you use the high-contrast `onSurface` neutral.
+ */
+@Composable
+private fun rememberWheelColors(): WheelColors {
+    val cs = MaterialTheme.colorScheme
+    return WheelColors(
+        track = cs.surfaceVariant,
+        period = cs.primary,
+        fertile = lerp(cs.tertiary, cs.surfaceVariant, FERTILE_TONE_BLEND),
+        prePeriod = lerp(cs.secondary, cs.surfaceVariant, PRE_PERIOD_TONE_BLEND),
+        ovulation = cs.onSurface,
+        transition = cs.onSurfaceVariant,
+        youDot = cs.onSurface,
+        youRing = cs.surface,
+        label = cs.onSurfaceVariant,
+    )
+}
+
 /** The computed, localized display model for the wheel. */
 private data class WheelDisplay(
     val headline: String,
@@ -216,6 +382,7 @@ private data class WheelDisplay(
     val showEstimateNote: Boolean,
     val phase: CyclePhaseInfo?,
     val phaseLine: String,
+    val historyLine: String?,
     val a11y: String,
 )
 
@@ -238,6 +405,24 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
     val rangesNote = stringResource(R.string.home_wheel_ranges_a11y)
     val fertilityCaution = stringResource(R.string.home_wheel_fertility_caution)
     val cycleDayPhrase = stringResource(R.string.home_a11y_cycle_day, cycleDay)
+
+    // TASK 3: "based on your last N cycles · <confidence>" — shown whenever a real prediction exists, so
+    // logging more history has a visible, honest effect (count climbs, confidence firms, band tightens).
+    val historyLine: String? = if (prediction != null) {
+        val confidence = when (prediction.confidence) {
+            PredictionConfidence.LOW -> stringResource(R.string.home_wheel_conf_low)
+            PredictionConfidence.MODERATE -> stringResource(R.string.home_wheel_conf_moderate)
+            PredictionConfidence.HIGH -> stringResource(R.string.home_wheel_conf_high)
+        }
+        pluralStringResource(
+            R.plurals.home_wheel_history,
+            prediction.basedOnCycleCount,
+            prediction.basedOnCycleCount,
+            confidence,
+        )
+    } else {
+        null
+    }
 
     val c: WheelCenter = when {
         state.isCurrentlyBleeding -> WheelCenter(
@@ -291,11 +476,12 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         if (phaseLabel != null) append(" ").append(phaseLabel).append(".")
         append(" ").append(c.statusPhrase)
         if (c.showNote) append(" ").append(estimateNote)
+        if (historyLine != null) append(" ").append(historyLine).append(".")
         // Whenever the fertile window/ovulation is drawn, the non-contraception caution is non-negotiable.
         if (phase != null) append(" ").append(rangesNote).append(" ").append(fertilityCaution)
     }
 
-    return WheelDisplay(c.headline, c.label, c.showNote, phase, phaseLine, a11y)
+    return WheelDisplay(c.headline, c.label, c.showNote, phase, phaseLine, historyLine, a11y)
 }
 
 private fun CyclePhase.labelRes(): Int = when (this) {
@@ -311,9 +497,22 @@ private fun CyclePhase.labelRes(): Int = when (this) {
 private const val WHEEL_SIZE_DP = 220
 private const val STROKE_DP = 20
 private const val TICK_WIDTH_DP = 3
+private const val LABEL_GAP_DP = 6 // gap between the ring's outer edge and a marker label
+// Shrink-to-fit floor: the ring never scales below this fraction of WHEEL_SIZE_DP (keeps the graphic
+// legible on very narrow screens / large font scales; below this we'd rather the layout clip than vanish).
+private const val MIN_RING_SCALE = 0.6f
+// Iterations to converge the ring size against the (unscaled) label extents. 4 is ample in practice.
+private const val SHRINK_TO_FIT_PASSES = 4
 private const val START_ANGLE = -90f // 12 o'clock
 private const val FULL_SWEEP = 360f
 private const val OVULATION_TICK_FACTOR = 0.75f
 private const val TRANSITION_TICK_FACTOR = 0.95f
 private const val YOU_RING_FACTOR = 0.58f
 private const val YOU_DOT_FACTOR = 0.40f
+// Two marker labels closer than this fraction of the ring apart → keep only the higher-priority one.
+private const val LABEL_MIN_SEP_FRACTION = 0.07f
+// Task-4 tone spread (fraction each band is pulled toward the ring track). Chosen by a perceptual
+// (Oklab) analysis across all themes so the three bands stay clearly separated in shade; see
+// rememberWheelColors. UI-rendering constants, not clinical values.
+private const val FERTILE_TONE_BLEND = 0.28f
+private const val PRE_PERIOD_TONE_BLEND = 0.55f

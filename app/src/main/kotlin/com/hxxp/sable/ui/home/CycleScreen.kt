@@ -48,16 +48,9 @@ fun CycleScreen(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
         if (!state.hasAnyData) {
             EmptyState(onLogFirstPeriod = viewModel::onPeriodStartedToday)
         } else {
+            // The calm glance surface: just the cycle graphic. Period start/end logging lives on the
+            // Today tab and the Calendar (which also fills in past days) — so no logging button here.
             CycleWheelCard(state = state)
-            // One-tap period logging on the home (UX-UI-GUIDE §1: a prominent home action for
-            // "log today"); the fuller logging (period + flow detail) lives on the Today tab.
-            PeriodAction(
-                isBleeding = state.isCurrentlyBleeding,
-                isOngoing = state.currentPeriodIsOngoing,
-                onStarted = viewModel::onPeriodStartedToday,
-                onEnded = viewModel::onPeriodEndedToday,
-                onReopen = viewModel::onReopenPeriod,
-            )
         }
     }
 }
