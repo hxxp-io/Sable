@@ -86,6 +86,39 @@ enum class ContraceptionType(val code: Int) {
 }
 
 /**
+ * Display unit for body weight (Task 5). Weight is STORED canonically as an integer number of grams
+ * ([com.hxxp.sable.data.db.entity.WeightLogEntity.weightGrams]) so all trend math is unit-independent;
+ * this enum only governs how a value is shown and parsed at the UI edge. Persisted as a stable code on
+ * the user profile; null decodes to [KILOGRAMS] (the metric default; the UI may seed LB by locale).
+ *
+ * Conversions use the exact international-pound factor (1 lb = 453.59237 g), so a value entered in one
+ * unit and read back in the same unit is stable to display precision.
+ */
+enum class WeightUnit(val code: Int) {
+    KILOGRAMS(1),
+    POUNDS(2);
+
+    /** Convert a canonical gram amount into this unit's display value. */
+    fun fromGrams(grams: Int): Double = when (this) {
+        KILOGRAMS -> grams / GRAMS_PER_KG
+        POUNDS -> grams / GRAMS_PER_LB
+    }
+
+    /** Convert a value expressed in this unit back to canonical whole grams (rounded). */
+    fun toGrams(value: Double): Int = when (this) {
+        KILOGRAMS -> Math.round(value * GRAMS_PER_KG).toInt()
+        POUNDS -> Math.round(value * GRAMS_PER_LB).toInt()
+    }
+
+    companion object {
+        const val GRAMS_PER_KG: Double = 1000.0
+        const val GRAMS_PER_LB: Double = 453.59237
+
+        fun fromCode(code: Int?): WeightUnit = code?.let { c -> entries.firstOrNull { it.code == c } } ?: KILOGRAMS
+    }
+}
+
+/**
  * Light/dark selection for the app theme (Settings → Appearance). SYSTEM follows the device setting.
  * Stored as a stable code on the user profile; null decodes to [SYSTEM] (the sensible default).
  */

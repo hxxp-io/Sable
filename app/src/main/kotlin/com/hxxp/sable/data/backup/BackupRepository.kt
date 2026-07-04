@@ -68,6 +68,7 @@ class BackupRepository(
                 symptomDefinitions = db.symptomDao().getAllDefinitions(),
                 symptomLogs = db.symptomDao().getAllLogs(),
                 trackerLogs = db.trackerDao().getAll(),
+                weightLogs = db.weightDao().getAll(),
                 userProfile = db.userProfileDao().get(UserProfileEntity.SINGLETON_ID),
                 profileAvatar = db.profileAvatarDao().get(ProfileAvatarEntity.SINGLETON_ID),
             )
@@ -83,6 +84,7 @@ class BackupRepository(
             db.flowLogDao().deleteAll()
             db.periodDao().deleteAll()
             db.trackerDao().deleteAll() // no FK — order-independent
+            db.weightDao().deleteAll()
             db.userProfileDao().deleteAll()
             db.profileAvatarDao().deleteAll()
 
@@ -92,6 +94,7 @@ class BackupRepository(
             db.symptomDao().insertAllDefinitions(data.symptomDefinitions)
             db.symptomDao().insertAllLogs(data.symptomLogs)
             db.trackerDao().insertAll(data.trackerLogs)
+            db.weightDao().insertAll(data.weightLogs)
             data.userProfile?.let { db.userProfileDao().insert(it) }
             data.profileAvatar?.let { db.profileAvatarDao().upsert(it) }
         }

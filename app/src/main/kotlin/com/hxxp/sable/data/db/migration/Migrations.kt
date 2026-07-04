@@ -67,9 +67,31 @@ object Migrations {
         }
     }
 
+    /**
+     * v3 → v4 (Weight tracking, Task 5). PURELY ADDITIVE — creates the new `weight_logs` table + its
+     * unique index and adds one nullable column to `user_profile`; no existing table is read or dropped,
+     * so every prior row survives untouched (Part F). SQL copied VERBATIM from Room's generated 4.json;
+     * `runMigrationsAndValidate` in the survival test fails loudly on any drift. `ALTER TABLE ADD COLUMN`
+     * appends physically; Room validates columns by NAME, not order, so this matches the entity.
+     */
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `weight_logs` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `log_date` INTEGER NOT NULL, " +
+                    "`weight_grams` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_weight_logs_log_date` ON `weight_logs` (`log_date`)",
+            )
+            db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `weight_unit_code` INTEGER")
+        }
+    }
+
     /** All migrations, applied by [com.hxxp.sable.data.db.SableDatabaseFactory]. Chain 1→N must be complete. */
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
+        MIGRATION_3_4,
     )
 }

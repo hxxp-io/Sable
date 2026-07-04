@@ -7,6 +7,7 @@ import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
+import com.hxxp.sable.data.db.entity.WeightLogEntity
 
 /**
  * A complete, in-memory snapshot of every table in the Sable database — the unit that backup
@@ -22,12 +23,14 @@ data class BackupData(
     val symptomDefinitions: List<SymptomDefinitionEntity>,
     val symptomLogs: List<SymptomLogEntity>,
     val trackerLogs: List<TrackerLogEntity>,
+    val weightLogs: List<WeightLogEntity>,
     val userProfile: UserProfileEntity?,
     val profileAvatar: ProfileAvatarEntity?,
 ) {
     /** Total logged rows (excludes the singleton profile/avatar) — for the "restored N entries" summary. */
     val recordCount: Int
-        get() = periods.size + flowLogs.size + symptomDefinitions.size + symptomLogs.size + trackerLogs.size
+        get() = periods.size + flowLogs.size + symptomDefinitions.size + symptomLogs.size +
+            trackerLogs.size + weightLogs.size
 }
 
 /**

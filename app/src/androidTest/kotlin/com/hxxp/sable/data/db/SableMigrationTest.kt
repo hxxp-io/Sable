@@ -154,11 +154,71 @@ class SableMigrationTest {
     }
 
     /**
-     * The FULL 1 → N chain (Part F.6): create at v1 with real data, run the entire migration chain
-     * (1→2→3) at once, and assert the original row survives all the way through.
+     * v3 → v4 (Weight tracking). Seeds real rows at v3 (including a tracker_log so we prove the v3 table
+     * carries through), runs [Migrations.MIGRATION_3_4], and asserts rows SURVIVE, the new `weight_logs`
+     * table exists with its unique index enforced, and the new `user_profile.weight_unit_code` column is
+     * present and nullable.
      */
     @Test
-    fun migrate1To3_fullChain_preservesRows() {
+    fun migrate3To4_preservesRows_andAddsWeightSchema() {
+        helper.createDatabase(TEST_DB, 3).apply {
+            execSQL(
+                "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
+                    "VALUES (20000, 20004, 1000, 1000)",
+            )
+            execSQL(
+                "INSERT INTO user_profile (id, birth_year, created_at, updated_at) VALUES (1, 1990, 1000, 1000)",
+            )
+            execSQL(
+                "INSERT INTO tracker_logs (log_date, category_code, option_code, created_at, updated_at) " +
+                    "VALUES (20000, 1, 1, 1000, 1000)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            4,
+            /* validateDroppedTables = */ true,
+            Migrations.MIGRATION_3_4,
+        )
+
+        // Pre-existing rows survive.
+        db.query("SELECT start_date FROM periods").use { c ->
+            assertTrue("period row must survive the migration", c.moveToFirst())
+            assertEquals(20000L, c.getLong(0))
+        }
+        db.query("SELECT COUNT(*) FROM tracker_logs").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        // New nullable profile column exists and is null for the pre-existing row.
+        db.query("SELECT weight_unit_code FROM user_profile WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertTrue("weight_unit_code is a new nullable column", c.isNull(0))
+        }
+        // New weight_logs table exists, empty, unique index enforced.
+        db.query("SELECT COUNT(*) FROM weight_logs").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.execSQL("INSERT INTO weight_logs (log_date, weight_grams, created_at, updated_at) VALUES (20000, 70000, 1, 1)")
+        var duplicateRejected = false
+        try {
+            db.execSQL("INSERT INTO weight_logs (log_date, weight_grams, created_at, updated_at) VALUES (20000, 71000, 2, 2)")
+        } catch (e: Exception) {
+            duplicateRejected = true
+        }
+        assertTrue("unique index on weight_logs.log_date must reject duplicates", duplicateRejected)
+        db.close()
+    }
+
+    /**
+     * The FULL 1 → N chain (Part F.6): create at v1 with real data, run the entire migration chain
+     * (1→2→3→4) at once, and assert the original row survives all the way through.
+     */
+    @Test
+    fun migrate1To4_fullChain_preservesRows() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
@@ -169,18 +229,22 @@ class SableMigrationTest {
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            3,
+            4,
             /* validateDroppedTables = */ true,
             *Migrations.ALL_MIGRATIONS,
         )
 
         db.query("SELECT start_date, end_date FROM periods").use { c ->
-            assertTrue("period row must survive the full 1→3 chain", c.moveToFirst())
+            assertTrue("period row must survive the full 1→4 chain", c.moveToFirst())
             assertEquals(19000L, c.getLong(0))
             assertEquals(19005L, c.getLong(1))
         }
-        // The v3 table is present at the end of the chain.
+        // Both later tables (v3 tracker_logs, v4 weight_logs) are present at the end of the chain.
         db.query("SELECT COUNT(*) FROM tracker_logs").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.query("SELECT COUNT(*) FROM weight_logs").use { c ->
             assertTrue(c.moveToFirst())
             assertEquals(0, c.getInt(0))
         }

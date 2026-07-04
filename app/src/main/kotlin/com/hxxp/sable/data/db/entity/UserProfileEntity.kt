@@ -57,6 +57,10 @@ data class UserProfileEntity(
     @ColumnInfo(name = "dynamic_color_enabled")
     val dynamicColorEnabled: Int? = null,
 
+    /** Stable code of [WeightUnit] for weight display (Task 5); null decodes to KILOGRAMS. */
+    @ColumnInfo(name = "weight_unit_code")
+    val weightUnitCode: Int? = null,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
 

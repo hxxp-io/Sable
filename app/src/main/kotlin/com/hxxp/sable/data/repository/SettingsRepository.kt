@@ -6,6 +6,7 @@ import com.hxxp.sable.data.db.dao.UserProfileDao
 import com.hxxp.sable.data.db.entity.DarkModePref
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
+import com.hxxp.sable.data.db.entity.WeightUnit
 import com.hxxp.sable.data.time.TimeProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,7 @@ class SettingsRepository(
     suspend fun setDisplayName(name: String?) = updateProfile { it.copy(displayName = name?.trim()?.ifBlank { null }) }
     suspend fun setBirthYear(year: Int?) = updateProfile { it.copy(birthYear = year) }
     suspend fun setContraceptionCode(code: Int?) = updateProfile { it.copy(contraceptionTypeCode = code) }
+    suspend fun setWeightUnit(unit: WeightUnit) = updateProfile { it.copy(weightUnitCode = unit.code) }
 
     // ── Appearance ──────────────────────────────────────────────────────────
     suspend fun setThemeId(themeId: String?) = updateProfile { it.copy(themeId = themeId) }

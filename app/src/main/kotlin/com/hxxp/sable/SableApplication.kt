@@ -9,6 +9,7 @@ import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.CycleRepositoryImpl
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.repository.TrackerRepository
+import com.hxxp.sable.data.repository.WeightRepository
 import com.hxxp.sable.data.time.SystemTimeProvider
 import com.hxxp.sable.data.time.TimeProvider
 
@@ -73,6 +74,14 @@ class SableApplication : Application() {
     val trackerRepository: TrackerRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         TrackerRepository(
             databaseProvider = { database },
+            time = timeProvider,
+        )
+    }
+
+    /** Body-weight logging (Task 5). Main-thread-safe to construct (lazy DAO provider). */
+    val weightRepository: WeightRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        WeightRepository(
+            weightDaoProvider = { database.weightDao() },
             time = timeProvider,
         )
     }

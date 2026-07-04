@@ -8,6 +8,7 @@ import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
+import com.hxxp.sable.data.db.entity.WeightLogEntity
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -39,6 +40,7 @@ object BackupSerializer {
         root.put(KEY_SYMPTOM_DEFS, JSONArray().apply { data.symptomDefinitions.forEach { put(it.toJson()) } })
         root.put(KEY_SYMPTOM_LOGS, JSONArray().apply { data.symptomLogs.forEach { put(it.toJson()) } })
         root.put(KEY_TRACKER_LOGS, JSONArray().apply { data.trackerLogs.forEach { put(it.toJson()) } })
+        root.put(KEY_WEIGHT_LOGS, JSONArray().apply { data.weightLogs.forEach { put(it.toJson()) } })
         root.put(KEY_USER_PROFILE, data.userProfile?.toJson() ?: JSONObject.NULL)
         root.put(KEY_PROFILE_AVATAR, data.profileAvatar?.toJson() ?: JSONObject.NULL)
         return root.toString()
@@ -71,6 +73,7 @@ object BackupSerializer {
                 symptomDefinitions = root.getJSONArray(KEY_SYMPTOM_DEFS).map { it.toSymptomDefinition() },
                 symptomLogs = root.getJSONArray(KEY_SYMPTOM_LOGS).map { it.toSymptomLog() },
                 trackerLogs = root.getJSONArray(KEY_TRACKER_LOGS).map { it.toTrackerLog() },
+                weightLogs = root.getJSONArray(KEY_WEIGHT_LOGS).map { it.toWeightLog() },
                 userProfile = if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile(),
                 profileAvatar = if (root.isNull(KEY_PROFILE_AVATAR)) null else root.getJSONObject(KEY_PROFILE_AVATAR).toProfileAvatar(),
             )
@@ -127,6 +130,13 @@ object BackupSerializer {
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
+    private fun WeightLogEntity.toJson() = JSONObject()
+        .put("id", id)
+        .put("date", date)
+        .put("weightGrams", weightGrams)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+
     private fun UserProfileEntity.toJson() = JSONObject()
         .put("id", id)
         .putNullable("birthYear", birthYear)
@@ -135,6 +145,7 @@ object BackupSerializer {
         .putNullable("themeId", themeId)
         .putNullable("darkModeCode", darkModeCode)
         .putNullable("dynamicColorEnabled", dynamicColorEnabled)
+        .putNullable("weightUnitCode", weightUnitCode)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
@@ -193,6 +204,14 @@ object BackupSerializer {
         updatedAt = getLong("updatedAt"),
     )
 
+    private fun JSONObject.toWeightLog() = WeightLogEntity(
+        id = getLong("id"),
+        date = getLong("date"),
+        weightGrams = getInt("weightGrams"),
+        createdAt = getLong("createdAt"),
+        updatedAt = getLong("updatedAt"),
+    )
+
     private fun JSONObject.toUserProfile() = UserProfileEntity(
         id = getLong("id"),
         birthYear = intOrNull("birthYear"),
@@ -201,6 +220,7 @@ object BackupSerializer {
         themeId = stringOrNull("themeId"),
         darkModeCode = intOrNull("darkModeCode"),
         dynamicColorEnabled = intOrNull("dynamicColorEnabled"),
+        weightUnitCode = intOrNull("weightUnitCode"),
         createdAt = getLong("createdAt"),
         updatedAt = getLong("updatedAt"),
     )
@@ -230,6 +250,7 @@ object BackupSerializer {
     private const val KEY_SYMPTOM_DEFS = "symptomDefinitions"
     private const val KEY_SYMPTOM_LOGS = "symptomLogs"
     private const val KEY_TRACKER_LOGS = "trackerLogs"
+    private const val KEY_WEIGHT_LOGS = "weightLogs"
     private const val KEY_USER_PROFILE = "userProfile"
     private const val KEY_PROFILE_AVATAR = "profileAvatar"
 }
