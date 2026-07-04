@@ -24,6 +24,7 @@ import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.ui.common.FlowIntensitySelector
 import com.hxxp.sable.ui.tracker.TrackerLog
+import com.hxxp.sable.ui.weight.WeightCard
 
 /**
  * Today (UX-UI-GUIDE.md §3): the one-tap LOGGING surface — log period start/end and today's flow. The
@@ -32,7 +33,7 @@ import com.hxxp.sable.ui.tracker.TrackerLog
  * one-off confirmation snackbars are hosted at the app shell ([SableApp]).
  */
 @Composable
-fun HomeScreen(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
+fun HomeScreen(viewModel: HomeViewModel, onOpenWeight: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     if (state.loading) {
@@ -62,6 +63,9 @@ fun HomeScreen(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
             onSelect = viewModel::onSetFlowToday,
             onClear = viewModel::onClearFlowToday,
         )
+
+        // Weight (Task 5): compact current + trend card; opens the full weight screen.
+        WeightCard(onOpen = onOpenWeight)
 
         // Daily trackers (Tasks 2–4): mood/discharge/symptoms/etc., activity, and movement. Its own
         // ViewModel; lays out a plain Column inside this scroll (no nested scroll).

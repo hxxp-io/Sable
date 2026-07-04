@@ -40,6 +40,7 @@ import com.hxxp.sable.ui.home.HomeScreen
 import com.hxxp.sable.ui.home.HomeViewModel
 import com.hxxp.sable.ui.insights.InsightsPlaceholderScreen
 import com.hxxp.sable.ui.settings.SettingsSection
+import com.hxxp.sable.ui.weight.WeightScreen
 
 /**
  * The top-level destinations (UX-UI-GUIDE.md §1: 3–5 equal-importance destinations). CYCLE is the
@@ -64,6 +65,7 @@ private enum class Destination(val labelRes: Int, val icon: ImageVector) {
 fun SableApp() {
     var selected by rememberSaveable { mutableStateOf(Destination.CYCLE) }
     var inSettings by rememberSaveable { mutableStateOf(false) }
+    var inWeight by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val resources = LocalResources.current
@@ -79,6 +81,12 @@ fun SableApp() {
     // back stack and exits back to the main app here.
     if (inSettings) {
         SettingsSection(onExit = { inSettings = false })
+        return
+    }
+
+    // Weight is a full-screen section opened from the Today card (Task 5). Same pattern as Settings.
+    if (inWeight) {
+        WeightScreen(onExit = { inWeight = false })
         return
     }
 
@@ -120,7 +128,7 @@ fun SableApp() {
                 .padding(innerPadding)
             when (destination) {
                 Destination.CYCLE -> CycleScreen(viewModel = homeViewModel, modifier = contentModifier)
-                Destination.TODAY -> HomeScreen(viewModel = homeViewModel, modifier = contentModifier)
+                Destination.TODAY -> HomeScreen(viewModel = homeViewModel, onOpenWeight = { inWeight = true }, modifier = contentModifier)
                 Destination.CALENDAR -> CalendarScreen(modifier = contentModifier)
                 Destination.INSIGHTS -> InsightsPlaceholderScreen(modifier = contentModifier)
             }

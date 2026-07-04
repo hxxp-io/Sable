@@ -258,6 +258,75 @@
     <string name="insights_placeholder_title">Insights</string>
     <string name="insights_placeholder_body">Your cycle trends and gentle, non-diagnostic notes will live here in a later update. Nothing here ever leaves your phone.</string>
 
+    <!-- ==================== Weight tracking (Task 5) ====================
+         Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral
+         direction (up/down/steady), never framed as good/bad, never colored red-bad/green-good. -->
+    <string name="weight_title">Weight</string>
+    <string name="weight_card_title">Weight</string>
+    <string name="weight_card_prompt">Track your weight over time</string>
+    <string name="weight_card_open">Open weight</string>
+
+    <!-- Units -->
+    <string name="weight_unit_kg">kg</string>
+    <string name="weight_unit_lb">lb</string>
+    <!-- A formatted value + its unit, e.g. "70.4 kg". -->
+    <string name="weight_value">%1$s %2$s</string>
+
+    <!-- Entry -->
+    <string name="weight_add_title">Today\'s weight</string>
+    <string name="weight_input_label">Weight (%1$s)</string>
+    <string name="weight_save">Save</string>
+    <string name="weight_update">Update</string>
+    <string name="weight_invalid_range">Enter a weight between %1$s and %2$s</string>
+
+    <!-- Empty state -->
+    <string name="weight_empty_title">No weight logged yet</string>
+    <string name="weight_empty_body">Add your weight to start seeing your trend over time. It stays on this phone.</string>
+
+    <!-- Current + trend -->
+    <string name="weight_current_label">Current</string>
+    <plurals name="weight_trend_up">
+        <item quantity="one">Up %1$s in the last %2$d day</item>
+        <item quantity="other">Up %1$s in the last %2$d days</item>
+    </plurals>
+    <plurals name="weight_trend_down">
+        <item quantity="one">Down %1$s in the last %2$d day</item>
+        <item quantity="other">Down %1$s in the last %2$d days</item>
+    </plurals>
+    <plurals name="weight_trend_steady">
+        <item quantity="one">Steady over the last %1$d day</item>
+        <item quantity="other">Steady over the last %1$d days</item>
+    </plurals>
+    <string name="weight_trend_need_more">Log a few more to see your trend</string>
+
+    <!-- Stats. Note: all-time "Lowest"/"Highest" are intentionally NOT shown (relapse-anchor risk for
+         the DE-risk audience — see WeightStats KDoc). Do not re-add them to the daily surface. -->
+    <string name="weight_stat_net_change">Net change</string>
+    <string name="weight_stat_average">Recent average</string>
+    <string name="weight_stat_entries">Entries</string>
+    <!-- A signed change value, e.g. "+1.2 kg" / "−0.5 kg". -->
+    <string name="weight_signed_up">+%1$s</string>
+    <string name="weight_signed_down">−%1$s</string>
+    <string name="weight_signed_zero">±%1$s</string>
+
+    <!-- Chart -->
+    <plurals name="weight_chart_a11y">
+        <item quantity="one">Weight over time: %1$d entry, from %2$s to %3$s.</item>
+        <item quantity="other">Weight over time: %1$d entries, from %2$s to %3$s.</item>
+    </plurals>
+
+    <!-- History -->
+    <string name="weight_history_title">History</string>
+    <string name="weight_history_delete">Delete entry</string>
+    <string name="weight_delete_confirm_title">Delete this entry?</string>
+    <string name="weight_delete_confirm_body">This removes the weight logged for %1$s. It can\'t be undone.</string>
+    <string name="weight_delete_confirm_action">Delete</string>
+
+    <!-- Trend arrow content descriptions (icon is otherwise decorative) -->
+    <string name="weight_trend_up_desc">Trending up</string>
+    <string name="weight_trend_down_desc">Trending down</string>
+    <string name="weight_trend_flat_desc">Steady</string>
+
     <!-- ============================ Settings ============================ -->
     <string name="settings_title">Settings</string>
     <string name="settings_open">Open settings</string>
