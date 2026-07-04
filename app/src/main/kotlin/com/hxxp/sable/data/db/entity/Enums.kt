@@ -119,6 +119,71 @@ enum class WeightUnit(val code: Int) {
 }
 
 /**
+ * Where a biometric reading came from (Tasks 6/7). MANUAL = the user typed it; HEALTH_CONNECT = ingested
+ * (read-only, opt-in, foreground) from the on-device Health Connect provider. Stored so an HC re-sync can
+ * respect a manually-typed value and so an opt-out can purge only the HC-sourced rows.
+ */
+enum class DataSource(val code: Int) {
+    MANUAL(1),
+    HEALTH_CONNECT(2);
+
+    companion object {
+        fun fromCode(code: Int?): DataSource? = code?.let { c -> entries.firstOrNull { it.code == c } }
+    }
+}
+
+/**
+ * Display unit for basal body temperature (Task 6). Like [WeightUnit], temperature is STORED canonically
+ * as an integer number of MILLI-degrees-Celsius (e.g. 36.50 °C = 36500) so all math is exact and
+ * unit-independent; this enum only governs display/parse at the UI edge. Persisted as a stable code on
+ * the user profile; null decodes to [CELSIUS] (the default; the UI may seed °F by locale).
+ */
+enum class TemperatureUnit(val code: Int) {
+    CELSIUS(1),
+    FAHRENHEIT(2);
+
+    /** Convert a canonical milli-Celsius amount into this unit's display value. */
+    fun fromMilliCelsius(milliC: Int): Double = when (this) {
+        CELSIUS -> milliC / 1000.0
+        FAHRENHEIT -> (milliC / 1000.0) * 9.0 / 5.0 + 32.0
+    }
+
+    /** Convert a value expressed in this unit back to canonical whole milli-Celsius (rounded). */
+    fun toMilliCelsius(value: Double): Int = when (this) {
+        CELSIUS -> Math.round(value * 1000.0).toInt()
+        FAHRENHEIT -> Math.round((value - 32.0) * 5.0 / 9.0 * 1000.0).toInt()
+    }
+
+    companion object {
+        fun fromCode(code: Int?): TemperatureUnit = code?.let { c -> entries.firstOrNull { it.code == c } } ?: CELSIUS
+    }
+}
+
+/**
+ * Body site of a basal-temperature reading (Task 6). Codes match Health Connect's stable
+ * `BodyTemperatureMeasurementLocation` integer constants EXACTLY (0-based, unlike Sable's other enums)
+ * so an ingested HC value maps 1:1 with no translation table. The site matters clinically: oral vs
+ * vaginal BBT differ in absolute value, so it is stored for fertility context.
+ */
+enum class BbtMeasurementLocation(val code: Int) {
+    UNKNOWN(0),
+    ARMPIT(1),
+    FINGER(2),
+    FOREHEAD(3),
+    MOUTH(4),
+    RECTUM(5),
+    TEMPORAL_ARTERY(6),
+    TOE(7),
+    EAR(8),
+    WRIST(9),
+    VAGINA(10);
+
+    companion object {
+        fun fromCode(code: Int?): BbtMeasurementLocation? = code?.let { c -> entries.firstOrNull { it.code == c } }
+    }
+}
+
+/**
  * Light/dark selection for the app theme (Settings → Appearance). SYSTEM follows the device setting.
  * Stored as a stable code on the user profile; null decodes to [SYSTEM] (the sensible default).
  */

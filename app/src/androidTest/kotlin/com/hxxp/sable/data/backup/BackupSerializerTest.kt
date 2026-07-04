@@ -4,6 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
+import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
@@ -59,10 +61,31 @@ class BackupSerializerTest {
             WeightLogEntity(id = 3000, date = 0L, weightGrams = 68_500, createdAt = 500, updatedAt = 500),
             WeightLogEntity(id = 3001, date = 20_000L, weightGrams = 70_250, createdAt = 501, updatedAt = 501),
         ),
+        bbtLogs = listOf(
+            // MANUAL (all HC fields null) + HEALTH_CONNECT (all set) — prove null!=absent and full fidelity.
+            BbtLogEntity(id = 4000, date = 0L, tempMilliC = 36_500, sourceCode = 1, createdAt = 500, updatedAt = 500),
+            BbtLogEntity(
+                id = 4001, date = 20_000L, tempMilliC = 36_820, sourceCode = 2, hcRecordId = "hc-bbt-1",
+                measuredAt = 1_700_000_000_000L, measurementLocationCode = 10, createdAt = 501, updatedAt = 501,
+            ),
+        ),
+        sleepSessions = listOf(
+            // one with stage buckets populated, one with them all null (provider gave no stages).
+            SleepSessionEntity(
+                id = 5000, startAt = 1_700_000_000L, endAt = 1_700_028_800L, durationSeconds = 28_800,
+                sourceCode = 2, hcRecordId = "hc-sleep-1", startZoneOffsetSeconds = 3_600, endZoneOffsetSeconds = 3_600,
+                awakeSeconds = 900, lightSeconds = 12_600, deepSeconds = 9_000, remSeconds = 6_300,
+                createdAt = 500, updatedAt = 500,
+            ),
+            SleepSessionEntity(
+                id = 5001, startAt = 1_700_100_000L, endAt = 1_700_120_000L, durationSeconds = 20_000,
+                sourceCode = 2, hcRecordId = "hc-sleep-2", createdAt = 501, updatedAt = 501,
+            ),
+        ),
         userProfile = UserProfileEntity(
             id = UserProfileEntity.SINGLETON_ID, birthYear = 1995, contraceptionTypeCode = null,
             displayName = "Rae — 名前", themeId = "ocean", darkModeCode = 2, dynamicColorEnabled = 0,
-            weightUnitCode = 2, createdAt = 500, updatedAt = 600,
+            weightUnitCode = 2, tempUnitCode = 2, healthConnectEnabled = 1, createdAt = 500, updatedAt = 600,
         ),
         profileAvatar = ProfileAvatarEntity(
             id = ProfileAvatarEntity.SINGLETON_ID,
@@ -82,13 +105,15 @@ class BackupSerializerTest {
         assertEquals(original.symptomLogs, restored.symptomLogs)
         assertEquals(original.trackerLogs, restored.trackerLogs)
         assertEquals(original.weightLogs, restored.weightLogs)
-        assertEquals(original.userProfile, restored.userProfile) // incl. weightUnitCode
+        assertEquals(original.bbtLogs, restored.bbtLogs) // incl. null vs set HC fields
+        assertEquals(original.sleepSessions, restored.sleepSessions) // incl. null vs set stage buckets
+        assertEquals(original.userProfile, restored.userProfile) // incl. weightUnitCode/tempUnitCode/healthConnectEnabled
         assertEquals(original.profileAvatar, restored.profileAvatar) // content-based equals on the ByteArray
     }
 
     @Test
     fun nullSingletons_andEmptyLists_roundTrip() {
-        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), userProfile = null, profileAvatar = null)
+        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), userProfile = null, profileAvatar = null)
         val restored = BackupSerializer.deserialize(BackupSerializer.serialize(empty))
         assertEquals(0, restored.recordCount)
         assertNull(restored.userProfile)

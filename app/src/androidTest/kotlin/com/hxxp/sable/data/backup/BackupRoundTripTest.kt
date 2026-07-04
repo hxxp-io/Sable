@@ -8,6 +8,8 @@ import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
+import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
@@ -86,8 +88,37 @@ class BackupRoundTripTest {
                 WeightLogEntity(id = 2, date = 20_000L, weightGrams = 66_400, createdAt = 1, updatedAt = 1),
             ),
         )
+        db.bbtDao().insertAll(
+            listOf(
+                // MANUAL (null hc_record_id) + HEALTH_CONNECT (with dedup id + location) — both must survive.
+                BbtLogEntity(id = 1, date = 20_000L, tempMilliC = 36_500, sourceCode = 1, createdAt = 1, updatedAt = 1),
+                BbtLogEntity(
+                    id = 2, date = 20_001L, tempMilliC = 36_780, sourceCode = 2, hcRecordId = "hc-bbt-a",
+                    measuredAt = 1_700_000_000_000L, measurementLocationCode = 4, createdAt = 1, updatedAt = 1,
+                ),
+            ),
+        )
+        db.sleepDao().insertAll(
+            listOf(
+                SleepSessionEntity(
+                    id = 1, startAt = 1_700_000_000L, endAt = 1_700_028_800L, durationSeconds = 28_800,
+                    sourceCode = 2, hcRecordId = "hc-sleep-a", awakeSeconds = 900, lightSeconds = 12_600,
+                    deepSeconds = 9_000, remSeconds = 6_300, createdAt = 1, updatedAt = 1,
+                ),
+                // provider with no stages → all stage buckets null (must stay null, not 0).
+                SleepSessionEntity(
+                    id = 2, startAt = 1_700_100_000L, endAt = 1_700_120_000L, durationSeconds = 20_000,
+                    sourceCode = 2, hcRecordId = "hc-sleep-b", createdAt = 1, updatedAt = 1,
+                ),
+                // MANUAL session → null hc_record_id must round-trip as null (symmetry with the manual BBT row).
+                SleepSessionEntity(
+                    id = 3, startAt = 1_700_200_000L, endAt = 1_700_225_000L, durationSeconds = 25_000,
+                    sourceCode = 1, hcRecordId = null, createdAt = 1, updatedAt = 1,
+                ),
+            ),
+        )
         db.userProfileDao().insert(
-            UserProfileEntity(birthYear = 1990, displayName = "Sam", themeId = "forest", darkModeCode = 3, dynamicColorEnabled = 0, weightUnitCode = 1, createdAt = 1, updatedAt = 1),
+            UserProfileEntity(birthYear = 1990, displayName = "Sam", themeId = "forest", darkModeCode = 3, dynamicColorEnabled = 0, weightUnitCode = 1, tempUnitCode = 2, healthConnectEnabled = 1, createdAt = 1, updatedAt = 1),
         )
         db.profileAvatarDao().upsert(
             ProfileAvatarEntity(image = byteArrayOf(9, 8, 7, 0, -1, -128, 127), updatedAt = 1),
@@ -101,6 +132,8 @@ class BackupRoundTripTest {
         symptomLogs = db.symptomDao().getAllLogs(),
         trackerLogs = db.trackerDao().getAll(),
         weightLogs = db.weightDao().getAll(),
+        bbtLogs = db.bbtDao().getAll(),
+        sleepSessions = db.sleepDao().getAll(),
         userProfile = db.userProfileDao().get(UserProfileEntity.SINGLETON_ID),
         profileAvatar = db.profileAvatarDao().get(ProfileAvatarEntity.SINGLETON_ID),
     )
@@ -112,6 +145,8 @@ class BackupRoundTripTest {
         db.periodDao().deleteAll()
         db.trackerDao().deleteAll()
         db.weightDao().deleteAll()
+        db.bbtDao().deleteAll()
+        db.sleepDao().deleteAll()
         db.userProfileDao().deleteAll()
         db.profileAvatarDao().deleteAll()
     }
@@ -123,7 +158,9 @@ class BackupRoundTripTest {
         assertEquals(before.symptomLogs, after.symptomLogs) // ids preserved → FK still resolves
         assertEquals(before.trackerLogs, after.trackerLogs)
         assertEquals(before.weightLogs, after.weightLogs)
-        assertEquals(before.userProfile, after.userProfile) // incl. weightUnitCode
+        assertEquals(before.bbtLogs, after.bbtLogs) // manual (null id) + HC rows survive
+        assertEquals(before.sleepSessions, after.sleepSessions) // null vs set stage buckets preserved
+        assertEquals(before.userProfile, after.userProfile) // incl. temp_unit_code / health_connect_enabled
         assertEquals(before.profileAvatar, after.profileAvatar)
     }
 
@@ -179,6 +216,8 @@ class BackupRoundTripTest {
             symptomLogs = emptyList(),
             trackerLogs = emptyList(),
             weightLogs = emptyList(),
+            bbtLogs = emptyList(),
+            sleepSessions = emptyList(),
             userProfile = null,
             profileAvatar = null,
         )

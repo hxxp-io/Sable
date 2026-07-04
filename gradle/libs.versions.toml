@@ -43,6 +43,12 @@ lifecycle = "2.9.4"                 # [VERIFIED-BY-BUILD 2026-07-02]
 # Security
 sqlcipher = "4.16.0"                # [VERIFIED-BY-BUILD 2026-07-02] net.zetetic:sqlcipher-android (pkg net.zetetic.database.sqlcipher.*); x86_64 .so loads on emulator
 
+# Health Connect (Tasks 6/7 — optional, opt-in, READ-ONLY, foreground-only biometric ingest per §B.1).
+# STABLE 1.1.0 (2025-10-08) chosen over 1.2.0-alpha04 — an alpha weakens the MASVS posture and its only
+# new surface ("matchmaking") is unused. Library minSdk 26 (matches); IPC-only to the on-device provider
+# (no network). [VERIFY-BY-BUILD: resolves against AGP 9.2.0 built-in Kotlin 2.2.10 / Compose BOM 2026.06.]
+healthConnect = "1.1.0"
+
 # Testing
 junit4 = "4.13.2"                   # stable, long-standing
 androidxTestExtJunit = "1.2.1"      # [VERIFIED-BY-BUILD 2026-07-02]
@@ -78,6 +84,9 @@ room-testing = { group = "androidx.room", name = "room-testing", version.ref = "
 # SQLCipher (encrypted DB) + AndroidX SQLite support layer
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "androidxSqlite" }
+
+# Health Connect (optional biometric ingest — see §B.1)
+androidx-health-connect-client = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 
 # Unit tests (JVM)
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }

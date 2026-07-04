@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import com.hxxp.sable.data.db.dao.FlowLogDao
 import com.hxxp.sable.data.db.dao.PeriodDao
 import com.hxxp.sable.data.db.dao.ProfileAvatarDao
+import com.hxxp.sable.data.db.dao.BbtDao
+import com.hxxp.sable.data.db.dao.SleepDao
 import com.hxxp.sable.data.db.dao.SymptomDao
 import com.hxxp.sable.data.db.dao.TrackerDao
 import com.hxxp.sable.data.db.dao.UserProfileDao
@@ -14,6 +16,8 @@ import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
+import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
 import com.hxxp.sable.data.db.entity.WeightLogEntity
@@ -45,6 +49,8 @@ import com.hxxp.sable.data.db.entity.WeightLogEntity
         ProfileAvatarEntity::class,
         TrackerLogEntity::class,
         WeightLogEntity::class,
+        BbtLogEntity::class,
+        SleepSessionEntity::class,
     ],
     version = SableDatabase.VERSION,
     exportSchema = true,
@@ -58,6 +64,8 @@ abstract class SableDatabase : RoomDatabase() {
     abstract fun profileAvatarDao(): ProfileAvatarDao
     abstract fun trackerDao(): TrackerDao
     abstract fun weightDao(): WeightDao
+    abstract fun bbtDao(): BbtDao
+    abstract fun sleepDao(): SleepDao
 
     companion object {
         /**
@@ -65,8 +73,10 @@ abstract class SableDatabase : RoomDatabase() {
          * v2 (Settings & Theming): added appearance columns to user_profile + the profile_avatar table.
          * v3 (Daily trackers, Tasks 2–4): added the tracker_logs table (unified daily-tracker model).
          * v4 (Weight tracking, Task 5): added the weight_logs table + user_profile.weight_unit_code.
+         * v5 (Health Connect BBT + sleep, Tasks 6/7): added bbt_logs + sleep_sessions tables +
+         *    user_profile.temp_unit_code + user_profile.health_connect_enabled.
          */
-        const val VERSION: Int = 4
+        const val VERSION: Int = 5
 
         /** On-disk database file name. */
         const val DB_FILE_NAME: String = "sable.db"

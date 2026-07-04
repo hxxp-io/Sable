@@ -88,10 +88,50 @@ object Migrations {
         }
     }
 
+    /**
+     * v4 → v5 (Health Connect BBT + sleep, Tasks 6/7). PURELY ADDITIVE — creates two new tables + their
+     * indices and adds two nullable columns to `user_profile`; no existing table is read or dropped, so
+     * every prior row survives untouched (Part F). SQL copied VERBATIM from Room's generated 5.json;
+     * `runMigrationsAndValidate` in the survival test fails loudly on any drift. Both hc_record_id unique
+     * indexes rely on SQLite treating NULLs as DISTINCT, so manual (null-id) rows are never blocked.
+     */
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `bbt_logs` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `log_date` INTEGER NOT NULL, " +
+                    "`temp_milli_c` INTEGER NOT NULL, `source_code` INTEGER NOT NULL, `hc_record_id` TEXT, " +
+                    "`measured_at` INTEGER, `measurement_location_code` INTEGER, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_bbt_logs_log_date` ON `bbt_logs` (`log_date`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_bbt_logs_hc_record_id` ON `bbt_logs` (`hc_record_id`)")
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `sleep_sessions` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `start_at` INTEGER NOT NULL, " +
+                    "`end_at` INTEGER NOT NULL, `duration_seconds` INTEGER NOT NULL, `source_code` INTEGER NOT NULL, " +
+                    "`hc_record_id` TEXT, `start_zone_offset_seconds` INTEGER, `end_zone_offset_seconds` INTEGER, " +
+                    "`awake_seconds` INTEGER, `light_seconds` INTEGER, `deep_seconds` INTEGER, `rem_seconds` INTEGER, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_sleep_sessions_hc_record_id` ON `sleep_sessions` (`hc_record_id`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_sleep_sessions_start_at` ON `sleep_sessions` (`start_at`)",
+            )
+
+            db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `temp_unit_code` INTEGER")
+            db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `health_connect_enabled` INTEGER")
+        }
+    }
+
     /** All migrations, applied by [com.hxxp.sable.data.db.SableDatabaseFactory]. Chain 1→N must be complete. */
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_4,
+        MIGRATION_4_5,
     )
 }

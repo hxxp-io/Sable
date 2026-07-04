@@ -61,6 +61,14 @@ data class UserProfileEntity(
     @ColumnInfo(name = "weight_unit_code")
     val weightUnitCode: Int? = null,
 
+    /** Stable code of [TemperatureUnit] for BBT display (Task 6); null decodes to CELSIUS. */
+    @ColumnInfo(name = "temp_unit_code")
+    val tempUnitCode: Int? = null,
+
+    /** Health Connect opt-in (Tasks 6/7): 1 = user enabled ingest, 0/null = off (default off). */
+    @ColumnInfo(name = "health_connect_enabled")
+    val healthConnectEnabled: Int? = null,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
 

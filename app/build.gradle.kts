@@ -115,6 +115,10 @@ dependencies {
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.sqlite)
 
+    // Health Connect — optional, opt-in, READ-ONLY, foreground-only biometric ingest (Tasks 6/7, §B.1).
+    // Talks to the on-device Health Connect provider over local IPC only; adds NO network path.
+    implementation(libs.androidx.health.connect.client)
+
     // Unit tests (JVM) — pure Kotlin clinical/cycle logic
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -1,9 +1,11 @@
 package com.hxxp.sable.data.backup
 
 import com.hxxp.sable.data.db.SableDatabase
+import com.hxxp.sable.data.db.entity.BbtLogEntity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
+import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
@@ -41,6 +43,8 @@ object BackupSerializer {
         root.put(KEY_SYMPTOM_LOGS, JSONArray().apply { data.symptomLogs.forEach { put(it.toJson()) } })
         root.put(KEY_TRACKER_LOGS, JSONArray().apply { data.trackerLogs.forEach { put(it.toJson()) } })
         root.put(KEY_WEIGHT_LOGS, JSONArray().apply { data.weightLogs.forEach { put(it.toJson()) } })
+        root.put(KEY_BBT_LOGS, JSONArray().apply { data.bbtLogs.forEach { put(it.toJson()) } })
+        root.put(KEY_SLEEP_SESSIONS, JSONArray().apply { data.sleepSessions.forEach { put(it.toJson()) } })
         root.put(KEY_USER_PROFILE, data.userProfile?.toJson() ?: JSONObject.NULL)
         root.put(KEY_PROFILE_AVATAR, data.profileAvatar?.toJson() ?: JSONObject.NULL)
         return root.toString()
@@ -74,6 +78,8 @@ object BackupSerializer {
                 symptomLogs = root.getJSONArray(KEY_SYMPTOM_LOGS).map { it.toSymptomLog() },
                 trackerLogs = root.getJSONArray(KEY_TRACKER_LOGS).map { it.toTrackerLog() },
                 weightLogs = root.getJSONArray(KEY_WEIGHT_LOGS).map { it.toWeightLog() },
+                bbtLogs = root.getJSONArray(KEY_BBT_LOGS).map { it.toBbtLog() },
+                sleepSessions = root.getJSONArray(KEY_SLEEP_SESSIONS).map { it.toSleepSession() },
                 userProfile = if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile(),
                 profileAvatar = if (root.isNull(KEY_PROFILE_AVATAR)) null else root.getJSONObject(KEY_PROFILE_AVATAR).toProfileAvatar(),
             )
@@ -137,6 +143,33 @@ object BackupSerializer {
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
+    private fun BbtLogEntity.toJson() = JSONObject()
+        .put("id", id)
+        .put("date", date)
+        .put("tempMilliC", tempMilliC)
+        .put("sourceCode", sourceCode)
+        .putNullable("hcRecordId", hcRecordId)
+        .putNullable("measuredAt", measuredAt)
+        .putNullable("measurementLocationCode", measurementLocationCode)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+
+    private fun SleepSessionEntity.toJson() = JSONObject()
+        .put("id", id)
+        .put("startAt", startAt)
+        .put("endAt", endAt)
+        .put("durationSeconds", durationSeconds)
+        .put("sourceCode", sourceCode)
+        .putNullable("hcRecordId", hcRecordId)
+        .putNullable("startZoneOffsetSeconds", startZoneOffsetSeconds)
+        .putNullable("endZoneOffsetSeconds", endZoneOffsetSeconds)
+        .putNullable("awakeSeconds", awakeSeconds)
+        .putNullable("lightSeconds", lightSeconds)
+        .putNullable("deepSeconds", deepSeconds)
+        .putNullable("remSeconds", remSeconds)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+
     private fun UserProfileEntity.toJson() = JSONObject()
         .put("id", id)
         .putNullable("birthYear", birthYear)
@@ -146,6 +179,8 @@ object BackupSerializer {
         .putNullable("darkModeCode", darkModeCode)
         .putNullable("dynamicColorEnabled", dynamicColorEnabled)
         .putNullable("weightUnitCode", weightUnitCode)
+        .putNullable("tempUnitCode", tempUnitCode)
+        .putNullable("healthConnectEnabled", healthConnectEnabled)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
@@ -212,6 +247,35 @@ object BackupSerializer {
         updatedAt = getLong("updatedAt"),
     )
 
+    private fun JSONObject.toBbtLog() = BbtLogEntity(
+        id = getLong("id"),
+        date = getLong("date"),
+        tempMilliC = getInt("tempMilliC"),
+        sourceCode = getInt("sourceCode"),
+        hcRecordId = stringOrNull("hcRecordId"),
+        measuredAt = longOrNull("measuredAt"),
+        measurementLocationCode = intOrNull("measurementLocationCode"),
+        createdAt = getLong("createdAt"),
+        updatedAt = getLong("updatedAt"),
+    )
+
+    private fun JSONObject.toSleepSession() = SleepSessionEntity(
+        id = getLong("id"),
+        startAt = getLong("startAt"),
+        endAt = getLong("endAt"),
+        durationSeconds = getLong("durationSeconds"),
+        sourceCode = getInt("sourceCode"),
+        hcRecordId = stringOrNull("hcRecordId"),
+        startZoneOffsetSeconds = intOrNull("startZoneOffsetSeconds"),
+        endZoneOffsetSeconds = intOrNull("endZoneOffsetSeconds"),
+        awakeSeconds = longOrNull("awakeSeconds"),
+        lightSeconds = longOrNull("lightSeconds"),
+        deepSeconds = longOrNull("deepSeconds"),
+        remSeconds = longOrNull("remSeconds"),
+        createdAt = getLong("createdAt"),
+        updatedAt = getLong("updatedAt"),
+    )
+
     private fun JSONObject.toUserProfile() = UserProfileEntity(
         id = getLong("id"),
         birthYear = intOrNull("birthYear"),
@@ -221,6 +285,8 @@ object BackupSerializer {
         darkModeCode = intOrNull("darkModeCode"),
         dynamicColorEnabled = intOrNull("dynamicColorEnabled"),
         weightUnitCode = intOrNull("weightUnitCode"),
+        tempUnitCode = intOrNull("tempUnitCode"),
+        healthConnectEnabled = intOrNull("healthConnectEnabled"),
         createdAt = getLong("createdAt"),
         updatedAt = getLong("updatedAt"),
     )
@@ -251,6 +317,8 @@ object BackupSerializer {
     private const val KEY_SYMPTOM_LOGS = "symptomLogs"
     private const val KEY_TRACKER_LOGS = "trackerLogs"
     private const val KEY_WEIGHT_LOGS = "weightLogs"
+    private const val KEY_BBT_LOGS = "bbtLogs"
+    private const val KEY_SLEEP_SESSIONS = "sleepSessions"
     private const val KEY_USER_PROFILE = "userProfile"
     private const val KEY_PROFILE_AVATAR = "profileAvatar"
 }

@@ -214,11 +214,71 @@ class SableMigrationTest {
     }
 
     /**
-     * The FULL 1 → N chain (Part F.6): create at v1 with real data, run the entire migration chain
-     * (1→2→3→4) at once, and assert the original row survives all the way through.
+     * v4 → v5 (Health Connect BBT + sleep). Seeds v4 rows (incl. weight to prove the v4 table carries
+     * through), runs [Migrations.MIGRATION_4_5], and asserts rows SURVIVE, the two new tables exist, the
+     * two new profile columns are present + nullable, AND the nullable-UNIQUE hc_record_id index behaves:
+     * two NULL ids coexist (manual rows) but two equal non-null ids are rejected (idempotent re-import).
      */
     @Test
-    fun migrate1To4_fullChain_preservesRows() {
+    fun migrate4To5_preservesRows_andAddsHealthSchema() {
+        helper.createDatabase(TEST_DB, 4).apply {
+            execSQL("INSERT INTO periods (start_date, end_date, created_at, updated_at) VALUES (20000, 20004, 1000, 1000)")
+            execSQL("INSERT INTO user_profile (id, birth_year, created_at, updated_at) VALUES (1, 1990, 1000, 1000)")
+            execSQL("INSERT INTO weight_logs (log_date, weight_grams, created_at, updated_at) VALUES (20000, 65000, 1000, 1000)")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB,
+            5,
+            /* validateDroppedTables = */ true,
+            Migrations.MIGRATION_4_5,
+        )
+
+        // Pre-existing rows survive.
+        db.query("SELECT start_date FROM periods").use { c ->
+            assertTrue("period row must survive", c.moveToFirst()); assertEquals(20000L, c.getLong(0))
+        }
+        db.query("SELECT weight_grams FROM weight_logs").use { c ->
+            assertTrue("weight row must survive", c.moveToFirst()); assertEquals(65000L, c.getLong(0))
+        }
+        // New nullable profile columns exist and are null for the pre-existing row.
+        db.query("SELECT temp_unit_code, health_connect_enabled FROM user_profile WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertTrue("temp_unit_code is new + nullable", c.isNull(0))
+            assertTrue("health_connect_enabled is new + nullable", c.isNull(1))
+        }
+        // New tables exist and are empty.
+        db.query("SELECT COUNT(*) FROM bbt_logs").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM sleep_sessions").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+
+        // Nullable-unique index: two MANUAL rows (null hc_record_id) on different days BOTH succeed…
+        db.execSQL("INSERT INTO bbt_logs (log_date, temp_milli_c, source_code, created_at, updated_at) VALUES (20000, 36500, 1, 1, 1)")
+        db.execSQL("INSERT INTO bbt_logs (log_date, temp_milli_c, source_code, created_at, updated_at) VALUES (20001, 36600, 1, 1, 1)")
+        // …but two rows with the SAME non-null hc_record_id are rejected (idempotent HC re-import).
+        db.execSQL("INSERT INTO bbt_logs (log_date, temp_milli_c, source_code, hc_record_id, created_at, updated_at) VALUES (20002, 36700, 2, 'hc-1', 1, 1)")
+        var bbtDupRejected = false
+        try {
+            db.execSQL("INSERT INTO bbt_logs (log_date, temp_milli_c, source_code, hc_record_id, created_at, updated_at) VALUES (20003, 36800, 2, 'hc-1', 1, 1)")
+        } catch (e: Exception) { bbtDupRejected = true }
+        assertTrue("duplicate non-null bbt hc_record_id must be rejected", bbtDupRejected)
+
+        // Same guarantee for sleep_sessions.
+        db.execSQL("INSERT INTO sleep_sessions (start_at, end_at, duration_seconds, source_code, hc_record_id, created_at, updated_at) VALUES (100, 200, 100, 2, 'sleep-1', 1, 1)")
+        var sleepDupRejected = false
+        try {
+            db.execSQL("INSERT INTO sleep_sessions (start_at, end_at, duration_seconds, source_code, hc_record_id, created_at, updated_at) VALUES (300, 400, 100, 2, 'sleep-1', 1, 1)")
+        } catch (e: Exception) { sleepDupRejected = true }
+        assertTrue("duplicate non-null sleep hc_record_id must be rejected", sleepDupRejected)
+        db.close()
+    }
+
+    /**
+     * The FULL 1 → N chain (Part F.6): create at v1 with real data, run the entire migration chain
+     * (1→2→3→4→5) at once, and assert the original row survives all the way through.
+     */
+    @Test
+    fun migrate1To5_fullChain_preservesRows() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
@@ -229,24 +289,22 @@ class SableMigrationTest {
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            4,
+            5,
             /* validateDroppedTables = */ true,
             *Migrations.ALL_MIGRATIONS,
         )
 
         db.query("SELECT start_date, end_date FROM periods").use { c ->
-            assertTrue("period row must survive the full 1→4 chain", c.moveToFirst())
+            assertTrue("period row must survive the full 1→5 chain", c.moveToFirst())
             assertEquals(19000L, c.getLong(0))
             assertEquals(19005L, c.getLong(1))
         }
-        // Both later tables (v3 tracker_logs, v4 weight_logs) are present at the end of the chain.
-        db.query("SELECT COUNT(*) FROM tracker_logs").use { c ->
-            assertTrue(c.moveToFirst())
-            assertEquals(0, c.getInt(0))
-        }
-        db.query("SELECT COUNT(*) FROM weight_logs").use { c ->
-            assertTrue(c.moveToFirst())
-            assertEquals(0, c.getInt(0))
+        // The later tables (v3 tracker_logs, v4 weight_logs, v5 bbt_logs + sleep_sessions) all exist.
+        for (table in listOf("tracker_logs", "weight_logs", "bbt_logs", "sleep_sessions")) {
+            db.query("SELECT COUNT(*) FROM $table").use { c ->
+                assertTrue("$table must exist at end of chain", c.moveToFirst())
+                assertEquals(0, c.getInt(0))
+            }
         }
         db.close()
     }
