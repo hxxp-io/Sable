@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
@@ -43,8 +44,9 @@ fun TrackerLog(
     TrackerLogContent(selected = selected, onToggle = viewModel::onToggle, modifier = modifier)
 }
 
+// internal (not private) so TrackerLogTest can render it with a plain selection set (no ViewModel).
 @Composable
-private fun TrackerLogContent(
+internal fun TrackerLogContent(
     selected: Set<TrackerOption>,
     onToggle: (TrackerOption) -> Unit,
     modifier: Modifier = Modifier,
@@ -117,9 +119,20 @@ private fun TrackerCategorySection(
                     } else {
                         null
                     },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    // A shared minimum width gives the buttons a consistent size (short labels no longer
+                    // render tiny); long labels still expand freely, so nothing truncates (Task 5).
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = TRACKER_CHIP_MIN_WIDTH),
                 )
             }
         }
     }
 }
+
+/**
+ * Shared minimum width for the tracker option buttons (Task 5) so the chips read as a consistent,
+ * comfortably-tappable set. A MINIMUM (not a fixed width) — long labels expand past it, so nothing is
+ * ever truncated. Sits above the 48dp min-height, so a short-label chip is always wider than it is tall.
+ */
+private val TRACKER_CHIP_MIN_WIDTH = 92.dp
