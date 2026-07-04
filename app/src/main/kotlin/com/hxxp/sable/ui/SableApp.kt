@@ -38,6 +38,7 @@ import com.hxxp.sable.ui.home.CycleScreen
 import com.hxxp.sable.ui.home.HomeMessage
 import com.hxxp.sable.ui.home.HomeScreen
 import com.hxxp.sable.ui.home.HomeViewModel
+import com.hxxp.sable.ui.health.TemperatureScreen
 import com.hxxp.sable.ui.insights.InsightsPlaceholderScreen
 import com.hxxp.sable.ui.settings.SettingsSection
 import com.hxxp.sable.ui.weight.WeightScreen
@@ -66,6 +67,7 @@ fun SableApp() {
     var selected by rememberSaveable { mutableStateOf(Destination.CYCLE) }
     var inSettings by rememberSaveable { mutableStateOf(false) }
     var inWeight by rememberSaveable { mutableStateOf(false) }
+    var inTemperature by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
     val resources = LocalResources.current
@@ -87,6 +89,12 @@ fun SableApp() {
     // Weight is a full-screen section opened from the Today card (Task 5). Same pattern as Settings.
     if (inWeight) {
         WeightScreen(onExit = { inWeight = false })
+        return
+    }
+
+    // Temperature (BBT) full-screen section, opened from the Today card (Task 6).
+    if (inTemperature) {
+        TemperatureScreen(onExit = { inTemperature = false })
         return
     }
 
@@ -128,7 +136,12 @@ fun SableApp() {
                 .padding(innerPadding)
             when (destination) {
                 Destination.CYCLE -> CycleScreen(viewModel = homeViewModel, modifier = contentModifier)
-                Destination.TODAY -> HomeScreen(viewModel = homeViewModel, onOpenWeight = { inWeight = true }, modifier = contentModifier)
+                Destination.TODAY -> HomeScreen(
+                    viewModel = homeViewModel,
+                    onOpenWeight = { inWeight = true },
+                    onOpenTemperature = { inTemperature = true },
+                    modifier = contentModifier,
+                )
                 Destination.CALENDAR -> CalendarScreen(modifier = contentModifier)
                 Destination.INSIGHTS -> InsightsPlaceholderScreen(modifier = contentModifier)
             }

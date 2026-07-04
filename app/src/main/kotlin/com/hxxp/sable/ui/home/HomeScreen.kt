@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.ui.common.FlowIntensitySelector
+import com.hxxp.sable.ui.health.TemperatureCard
 import com.hxxp.sable.ui.tracker.TrackerLog
 import com.hxxp.sable.ui.weight.WeightCard
 
@@ -33,7 +34,12 @@ import com.hxxp.sable.ui.weight.WeightCard
  * one-off confirmation snackbars are hosted at the app shell ([SableApp]).
  */
 @Composable
-fun HomeScreen(viewModel: HomeViewModel, onOpenWeight: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onOpenWeight: () -> Unit,
+    onOpenTemperature: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     if (state.loading) {
@@ -66,6 +72,9 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenWeight: () -> Unit, modifier: Mod
 
         // Weight (Task 5): compact current + trend card; opens the full weight screen.
         WeightCard(onOpen = onOpenWeight)
+
+        // Temperature (Task 6): compact latest BBT; opens the full temperature screen.
+        TemperatureCard(onOpen = onOpenTemperature)
 
         // Daily trackers (Tasks 2–4): mood/discharge/symptoms/etc., activity, and movement. Its own
         // ViewModel; lays out a plain Column inside this scroll (no nested scroll).

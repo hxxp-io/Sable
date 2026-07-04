@@ -1,0 +1,80 @@
+package com.hxxp.sable.ui.health
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.hxxp.sable.SableApplication
+import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.TemperatureUnit
+import com.hxxp.sable.data.repository.BbtRepository
+import com.hxxp.sable.data.repository.SettingsRepository
+import com.hxxp.sable.data.time.TimeProvider
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * State for the Temperature (BBT) screen (Task 6): the full series (manual + Health-Connect-merged), the
+ * display [unit], and today's entry (to pre-fill/label the manual entry). Amounts are canonical
+ * milli-Celsius; the UI converts at the edge.
+ */
+data class TemperatureUiState(
+    val loading: Boolean,
+    val unit: TemperatureUnit,
+    val series: List<BbtLogEntity>,
+    val todayEntry: BbtLogEntity?,
+) {
+    companion object {
+        val Loading = TemperatureUiState(true, TemperatureUnit.CELSIUS, emptyList(), null)
+    }
+}
+
+class TemperatureViewModel(
+    private val bbtRepository: BbtRepository,
+    private val settings: SettingsRepository,
+    time: TimeProvider,
+) : ViewModel() {
+
+    private val today: Long = time.todayEpochDay()
+
+    val uiState: StateFlow<TemperatureUiState> =
+        combine(bbtRepository.observeAll(), settings.observeProfile()) { logs, profile ->
+            TemperatureUiState(
+                loading = false,
+                unit = TemperatureUnit.fromCode(profile?.tempUnitCode),
+                series = logs,
+                todayEntry = logs.firstOrNull { it.date == today },
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = TemperatureUiState.Loading,
+        )
+
+    fun onSaveTodayMilliC(milliC: Int) = viewModelScope.launch {
+        bbtRepository.setManualBbt(today, milliC)
+    }
+
+    fun onDeleteDate(epochDay: Long) = viewModelScope.launch {
+        bbtRepository.deleteForDate(epochDay)
+    }
+
+    fun onSetUnit(unit: TemperatureUnit) = viewModelScope.launch {
+        settings.setTemperatureUnit(unit)
+    }
+
+    companion object {
+        private const val STOP_TIMEOUT_MS = 5_000L
+
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as SableApplication
+                TemperatureViewModel(app.bbtRepository, app.settingsRepository, app.timeProvider)
+            }
+        }
+    }
+}

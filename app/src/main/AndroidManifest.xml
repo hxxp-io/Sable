@@ -2,8 +2,13 @@
 <!--
     Sable manifest.
 
-    PERMISSIONS (CLAUDE.md §B.1, Part D #2): NONE are declared. No INTERNET, no location (ever),
-    no contacts, no QUERY_ALL_PACKAGES. Adding any permission requires written justification.
+    PERMISSIONS (CLAUDE.md §B.1, Part D #2): the ONLY permissions are the two Health Connect READ
+    permissions below — sanctioned by §B.1 ("Optional biometric input: Health Connect, opt-in,
+    read-only, on-device … Foreground reads only"). Justification: they read basal body temperature
+    (Task 6) and sleep (Task 7) from the on-device Health Connect provider over local IPC (NO network),
+    only when the user has opted in AND granted them in the OS, and the values land only in the
+    SQLCipher-encrypted DB. NO WRITE_* permission, NO READ_HEALTH_DATA_IN_BACKGROUND (foreground-only is
+    enforced by its absence), NO INTERNET, no location (ever), no contacts, no QUERY_ALL_PACKAGES.
 
     BACKUP (Part F.5): android:allowBackup="false" disables cloud/ADB auto-backup entirely — the
     encrypted DB and the Keystore-wrapped key must never leave the device via auto-backup. The
@@ -12,6 +17,18 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Health Connect READ permissions (opt-in, foreground-only; see the permissions note above). -->
+    <uses-permission android:name="android.permission.health.READ_BASAL_BODY_TEMPERATURE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+
+    <!--
+        Scoped package visibility (Android 11+) so HealthConnectClient.getSdkStatus can resolve the
+        Health Connect provider. A SINGLE-PACKAGE query — deliberately NOT QUERY_ALL_PACKAGES.
+    -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
 
     <application
         android:name=".SableApplication"
@@ -34,6 +51,37 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Health Connect permissions-rationale screen (Tasks 6/7). Required to be exported so the HC
+            system UI can show WHY Sable wants the data before granting. It renders only bundled static
+            text (no health data, no intent extras, no DB) — safe to export (MASVS-PLATFORM).
+            Pre-API-34 entry point: ACTION_SHOW_PERMISSIONS_RATIONALE.
+        -->
+        <activity
+            android:name=".ui.health.PermissionsRationaleActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Sable">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            API-34+ entry point for the same rationale screen (Sable targets 36; minSdk 26 spans both,
+            so BOTH entry points ship). Guarded by the START_VIEW_PERMISSION_USAGE system permission so
+            exported does not mean unprotected.
+        -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".ui.health.PermissionsRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!--
             PRIVACY (§B.4: "no runtime CDN/font fetches — bundle assets"): disable emoji2's default

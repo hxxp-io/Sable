@@ -327,6 +327,93 @@
     <string name="weight_trend_down_desc">Trending down</string>
     <string name="weight_trend_flat_desc">Steady</string>
 
+    <!-- ==================== Health Connect / BBT / Sleep (Tasks 6/7) ====================
+         Optional, opt-in, read-only, foreground-only biometric ingest. Voice: plain, honest, privacy-
+         forward. Never diagnostic. BBT tightens an ovulation ESTIMATE — never a fixed day, never
+         contraception. -->
+
+    <!-- Permissions-rationale screen (shown by Health Connect before granting) -->
+    <string name="hc_rationale_title">How Sable uses Health Connect</string>
+    <string name="hc_rationale_body">If you turn it on, Sable reads two things from Health Connect: your basal body temperature and your sleep. That\'s it — read-only, and only while the app is open. Sable never writes anything back, and it works whichever device or app recorded the data.\n\nWhatever it reads is stored, encrypted, on this phone alone. It is never uploaded and never shared. You can turn this off and remove the imported data at any time.</string>
+
+    <!-- Settings entry -->
+    <string name="settings_entry_health_connect">Health Connect</string>
+    <string name="settings_entry_health_connect_summary">Optional temperature &amp; sleep, read-only</string>
+
+    <!-- Health Connect settings page -->
+    <string name="hc_title">Health Connect</string>
+    <string name="hc_intro_title">Bring in temperature &amp; sleep</string>
+    <string name="hc_intro_body">Connect to Health Connect to read your basal body temperature and sleep from any device or app you already use. It\'s read-only, happens only while Sable is open, and everything stays encrypted on this phone.</string>
+    <string name="hc_toggle_label">Use Health Connect</string>
+    <string name="hc_toggle_summary">Off by default. You choose.</string>
+    <string name="hc_data_types_title">What Sable reads</string>
+    <string name="hc_data_type_bbt">Basal body temperature</string>
+    <string name="hc_data_type_sleep">Sleep</string>
+    <string name="hc_privacy_note">Read-only · only while the app is open · stays on this phone</string>
+
+    <!-- Availability states -->
+    <string name="hc_status_unavailable">Health Connect isn\'t available on this device.</string>
+    <string name="hc_status_update_required">Health Connect needs to be installed or updated first.</string>
+    <string name="hc_get_provider">Get Health Connect</string>
+
+    <!-- Permission states + actions -->
+    <string name="hc_permission_none">Sable doesn\'t have access yet.</string>
+    <string name="hc_permission_partial">Sable has some access. Grant the rest to read everything.</string>
+    <string name="hc_permission_granted">Access granted.</string>
+    <string name="hc_grant">Allow access</string>
+    <string name="hc_sync_now">Sync now</string>
+    <string name="hc_syncing">Syncing…</string>
+    <plurals name="hc_sync_bbt_result">
+        <item quantity="one">Imported %1$d temperature reading.</item>
+        <item quantity="other">Imported %1$d temperature readings.</item>
+    </plurals>
+    <plurals name="hc_sync_sleep_result">
+        <item quantity="one">Imported %1$d sleep session.</item>
+        <item quantity="other">Imported %1$d sleep sessions.</item>
+    </plurals>
+    <string name="hc_sync_none">Nothing new to import.</string>
+
+    <!-- Opt-out purge -->
+    <string name="hc_purge">Remove imported data</string>
+    <string name="hc_purge_summary">Deletes everything imported from Health Connect. Anything you typed yourself stays.</string>
+    <string name="hc_purge_confirm_title">Remove imported data?</string>
+    <string name="hc_purge_confirm_body">This deletes the temperature and sleep data imported from Health Connect. Your manually entered temperatures are kept. It can\'t be undone.</string>
+    <string name="hc_purge_confirm_action">Remove</string>
+    <string name="hc_purge_done">Imported data removed.</string>
+
+    <!-- Recent sleep list -->
+    <string name="hc_sleep_recent_title">Recent sleep</string>
+    <string name="hc_sleep_empty">No sleep imported yet. Turn on Health Connect and sync to see it here.</string>
+    <string name="hc_sleep_duration">%1$dh %2$dm</string>
+
+    <!-- ==================== Temperature (BBT, Task 6) ==================== -->
+    <string name="temp_title">Temperature</string>
+    <string name="temp_card_title">Temperature</string>
+    <string name="temp_card_prompt">Track your basal temperature</string>
+    <string name="temp_card_open">Open temperature</string>
+    <string name="temp_unit_c">°C</string>
+    <string name="temp_unit_f">°F</string>
+    <string name="temp_value">%1$s %2$s</string>
+    <string name="temp_add_title">Today\'s temperature</string>
+    <string name="temp_input_label">Temperature (%1$s)</string>
+    <string name="temp_save">Save</string>
+    <string name="temp_update">Update</string>
+    <string name="temp_invalid_range">Enter a temperature between %1$s and %2$s</string>
+    <string name="temp_current_label">Latest</string>
+    <string name="temp_empty_title">No temperature logged yet</string>
+    <string name="temp_empty_body">Take your basal temperature when you wake, before getting up. Enter it here, or import it from Health Connect. It stays on this phone.</string>
+    <string name="temp_estimate_note">Temperature can hint at ovulation, but it confirms it only after the fact — it\'s an estimate, never a way to prevent pregnancy.</string>
+    <string name="temp_history_title">History</string>
+    <string name="temp_source_manual">Entered</string>
+    <string name="temp_source_hc">Health Connect</string>
+    <string name="temp_history_delete">Delete entry</string>
+    <string name="temp_delete_confirm_title">Delete this entry?</string>
+    <string name="temp_delete_confirm_body">This removes the temperature logged for %1$s. It can\'t be undone.</string>
+    <plurals name="temp_chart_a11y">
+        <item quantity="one">Temperature over time: %1$d entry, from %2$s to %3$s.</item>
+        <item quantity="other">Temperature over time: %1$d entries, from %2$s to %3$s.</item>
+    </plurals>
+
     <!-- ============================ Settings ============================ -->
     <string name="settings_title">Settings</string>
     <string name="settings_open">Open settings</string>

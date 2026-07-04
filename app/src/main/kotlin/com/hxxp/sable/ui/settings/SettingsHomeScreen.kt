@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storage
@@ -47,6 +48,12 @@ fun SettingsHomeScreen(onOpen: (SettingsRoute) -> Unit, onExit: () -> Unit) {
                 titleRes = R.string.settings_entry_appearance,
                 summaryRes = R.string.settings_entry_appearance_summary,
                 onClick = { onOpen(SettingsRoute.APPEARANCE) },
+            )
+            SettingsEntryRow(
+                icon = Icons.Filled.MonitorHeart,
+                titleRes = R.string.settings_entry_health_connect,
+                summaryRes = R.string.settings_entry_health_connect_summary,
+                onClick = { onOpen(SettingsRoute.HEALTH_CONNECT) },
             )
             SettingsEntryRow(
                 icon = Icons.Filled.Storage,
