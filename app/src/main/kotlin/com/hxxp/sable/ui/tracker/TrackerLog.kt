@@ -1,25 +1,32 @@
 package com.hxxp.sable.ui.tracker
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.data.db.entity.TrackerCategory
@@ -31,9 +38,14 @@ import com.hxxp.sable.data.db.entity.TrackerOption
  * activity. Grouped under three headers that map to the three trackers. Designed to sit INSIDE the
  * Today screen's scrolling column (it lays out a plain Column — no scroll of its own).
  *
- * Accessibility (UX-UI-GUIDE.md §2): group titles are TalkBack headings; each chip is ≥48dp and a
- * FilterChip announces its label + selected state. All colour comes from theme roles (no raw hex).
- * These are LOGS, never a diagnosis (guardrail #5) — no flag or interpretation is shown here.
+ * The options in each category are laid out as a uniform grid of small square buttons — up to 5 per row
+ * (Task 5) — so the surface reads as one tidy, evenly-sized set. The column count (see [gridColumns]) is
+ * width- AND font-scale-aware, so a button is never smaller than the 48dp touch target and a label never
+ * truncates (fewer, bigger squares on narrow screens or at large text).
+ *
+ * Accessibility (UX-UI-GUIDE.md §2): group + category titles are TalkBack headings; each button is a
+ * ≥48dp selectable that announces its label + selected state. All colour comes from theme roles (no raw
+ * hex). These are LOGS, never a diagnosis (guardrail #5) — no flag or interpretation is shown here.
  */
 @Composable
 fun TrackerLog(
@@ -51,22 +63,26 @@ internal fun TrackerLogContent(
     onToggle: (TrackerOption) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(com.hxxp.sable.R.string.tracker_today_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = stringResource(com.hxxp.sable.R.string.tracker_today_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    // One measured pass fixes the grid width for every category, so all rows share one column count.
+    BoxWithConstraints(modifier = modifier) {
+        val columns = gridColumns(availableWidth = maxWidth, fontScale = LocalDensity.current.fontScale)
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(com.hxxp.sable.R.string.tracker_today_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = stringResource(com.hxxp.sable.R.string.tracker_today_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-        TrackerGroup.entries.forEach { group ->
-            TrackerGroupSection(group = group, selected = selected, onToggle = onToggle)
+            TrackerGroup.entries.forEach { group ->
+                TrackerGroupSection(group = group, columns = columns, selected = selected, onToggle = onToggle)
+            }
         }
     }
 }
@@ -74,6 +90,7 @@ internal fun TrackerLogContent(
 @Composable
 private fun TrackerGroupSection(
     group: TrackerGroup,
+    columns: Int,
     selected: Set<TrackerOption>,
     onToggle: (TrackerOption) -> Unit,
 ) {
@@ -84,15 +101,15 @@ private fun TrackerGroupSection(
             modifier = Modifier.semantics { heading() },
         )
         group.categories.forEach { category ->
-            TrackerCategorySection(category = category, selected = selected, onToggle = onToggle)
+            TrackerCategorySection(category = category, columns = columns, selected = selected, onToggle = onToggle)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrackerCategorySection(
     category: TrackerCategory,
+    columns: Int,
     selected: Set<TrackerOption>,
     onToggle: (TrackerOption) -> Unit,
 ) {
@@ -104,35 +121,91 @@ private fun TrackerCategorySection(
             // A TalkBack heading so users can jump between the 11 categories, not just the 3 groups.
             modifier = Modifier.semantics { heading() },
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TrackerOption.forCategory(category).forEach { option ->
-                val isSelected = option in selected
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onToggle(option) },
-                    label = { Text(stringResource(trackerOptionLabelRes(option))) },
-                    leadingIcon = if (isSelected) {
-                        { Icon(imageVector = Icons.Filled.Check, contentDescription = null) }
-                    } else {
-                        null
-                    },
-                    // A shared minimum width gives the buttons a consistent size (short labels no longer
-                    // render tiny); long labels still expand freely, so nothing truncates (Task 5).
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .widthIn(min = TRACKER_CHIP_MIN_WIDTH),
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(TRACKER_GRID_GAP)) {
+            TrackerOption.forCategory(category).chunked(columns).forEach { rowOptions ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TRACKER_GRID_GAP),
+                ) {
+                    rowOptions.forEach { option ->
+                        TrackerGridButton(
+                            label = stringResource(trackerOptionLabelRes(option)),
+                            isSelected = option in selected,
+                            onClick = { onToggle(option) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    // Pad the final row so every button keeps the same 1/N width (stays uniform + square).
+                    repeat(columns - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
 }
 
 /**
- * Shared minimum width for the tracker option buttons (Task 5) so the chips read as a consistent,
- * comfortably-tappable set. A MINIMUM (not a fixed width) — long labels expand past it, so nothing is
- * ever truncated. Sits above the 48dp min-height, so a short-label chip is always wider than it is tall.
+ * One small square tracker button. Selected = filled `primaryContainer`; unselected = a subtle filled
+ * cell with an outline. A selectable [Surface] so TalkBack announces the label + selected/not-selected
+ * state (its fill/outline is the visual confirmation — no snackbar per tap). Colours are theme roles.
  */
-private val TRACKER_CHIP_MIN_WIDTH = 92.dp
+@Composable
+private fun TrackerGridButton(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        selected = isSelected,
+        onClick = onClick,
+        shape = RoundedCornerShape(TRACKER_BUTTON_CORNER),
+        color = if (isSelected) cs.primaryContainer else cs.surfaceContainerHighest,
+        contentColor = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+        border = if (isSelected) null else BorderStroke(TRACKER_BUTTON_BORDER, cs.outlineVariant),
+        // heightIn is OUTER so it actually enforces the ≥48dp floor; the width floor is guaranteed by
+        // [gridColumns] capping the column count, so aspectRatio(1f) stays a real square in practice.
+        modifier = modifier
+            .heightIn(min = TRACKER_BUTTON_MIN_SIZE)
+            .aspectRatio(1f),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(TRACKER_BUTTON_PADDING)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = TRACKER_BUTTON_FONT,
+                lineHeight = TRACKER_BUTTON_LINE_HEIGHT,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+            )
+        }
+    }
+}
+
+/**
+ * Grid width (Task 5): up to 5 square buttons per row, but never so many that a cell would fall below the
+ * 48dp touch target — and fewer (bigger) squares as the accessibility font scale grows, so labels never
+ * truncate. Width-aware so an enlarged Display-size (density) setting, which narrows the effective width
+ * WITHOUT changing fontScale, still keeps cells ≥48dp. Pure UI-layout logic, not clinical.
+ */
+private fun gridColumns(availableWidth: Dp, fontScale: Float): Int {
+    val preferred = when {
+        fontScale <= 1.15f -> 5
+        fontScale <= 1.5f -> 4
+        else -> 3
+    }
+    // Most columns whose cells stay ≥ 48dp: N·48 + (N−1)·gap ≤ width  ⇒  N ≤ (width+gap)/(48+gap).
+    val widthMax = ((availableWidth + TRACKER_GRID_GAP) / (TRACKER_BUTTON_MIN_SIZE + TRACKER_GRID_GAP))
+        .toInt().coerceAtLeast(1)
+    return minOf(preferred, widthMax)
+}
+
+// Grid geometry (Task 5). UI-layout constants, not clinical values.
+private val TRACKER_GRID_GAP = 8.dp
+private val TRACKER_BUTTON_MIN_SIZE = 48.dp // the accessibility touch-target floor
+private val TRACKER_BUTTON_CORNER = 12.dp
+private val TRACKER_BUTTON_BORDER = 1.dp
+private val TRACKER_BUTTON_PADDING = 3.dp
+// Small type so multi-word labels ("Breast tenderness") wrap to ≤3 lines inside the square, no truncation.
+private val TRACKER_BUTTON_FONT = 10.sp
+private val TRACKER_BUTTON_LINE_HEIGHT = 12.sp
