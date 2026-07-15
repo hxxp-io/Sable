@@ -39,7 +39,7 @@ import com.hxxp.sable.ui.home.HomeMessage
 import com.hxxp.sable.ui.home.HomeScreen
 import com.hxxp.sable.ui.home.HomeViewModel
 import com.hxxp.sable.ui.health.TemperatureScreen
-import com.hxxp.sable.ui.insights.InsightsPlaceholderScreen
+import com.hxxp.sable.ui.insights.InsightsScreen
 import com.hxxp.sable.ui.settings.SettingsSection
 import com.hxxp.sable.ui.weight.WeightScreen
 
@@ -143,7 +143,7 @@ fun SableApp() {
                     modifier = contentModifier,
                 )
                 Destination.CALENDAR -> CalendarScreen(modifier = contentModifier)
-                Destination.INSIGHTS -> InsightsPlaceholderScreen(modifier = contentModifier)
+                Destination.INSIGHTS -> InsightsScreen(modifier = contentModifier)
             }
         }
     }

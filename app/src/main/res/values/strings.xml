@@ -264,9 +264,31 @@
     <string name="tracker_opt_fitness_hiit">HIIT</string>
     <string name="tracker_opt_fitness_hiking">Hiking</string>
 
-    <!-- Insights placeholder (Phase 6) -->
-    <string name="insights_placeholder_title">Insights</string>
-    <string name="insights_placeholder_body">Your cycle trends and gentle, non-diagnostic notes will live here in a later update. Nothing here ever leaves your phone.</string>
+    <!-- Insights page (INSIGHTS-PLAN.md Phase 0/1). Retrospective "typical cycle" summary. -->
+    <string name="insights_title">Your cycle</string>
+    <string name="insights_empty_body">Once you\'ve logged a couple of periods, your patterns show up here — all kept on this phone, nowhere else.</string>
+    <string name="insights_masking_note">You\'ve noted a hormonal method. Bleeding on it is usually a withdrawal bleed rather than a true period, so the cycle-length and regularity patterns below may not apply to you.</string>
+    <string name="insights_summary_title">Your typical cycle</string>
+    <string name="insights_cycle_length_label">Typical cycle length</string>
+    <string name="insights_period_length_label">Typical period length</string>
+    <string name="insights_regularity_label">Regularity</string>
+    <string name="insights_range">%1$d–%2$d days</string>
+    <plurals name="insights_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="insights_still_learning_cycle">Log another period to see this</string>
+    <string name="insights_still_learning_regularity">A few more cycles and this appears</string>
+    <string name="insights_still_learning_duration">Log a period\'s end date to see this</string>
+    <string name="insights_regular_identical">Very steady — your recent cycles have been the same length.</string>
+    <plurals name="insights_regular">
+        <item quantity="one">Steady — your cycles have varied by about %1$d day, within the typical range.</item>
+        <item quantity="other">Steady — your cycles have varied by about %1$d days, within the typical range.</item>
+    </plurals>
+    <plurals name="insights_variable">
+        <item quantity="one">Your cycles have varied by about %1$d day — predictions show a wider range.</item>
+        <item quantity="other">Your cycles have varied by about %1$d days — predictions show a wider range.</item>
+    </plurals>
 
     <!-- ==================== Weight tracking (Task 5) ====================
          Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral

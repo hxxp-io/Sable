@@ -80,6 +80,19 @@ enum class ContraceptionType(val code: Int) {
     RING(9),
     OTHER(99);
 
+    /**
+     * True for hormonal methods whose bleeding is a withdrawal/absent bleed rather than true
+     * menstruation (CLAUDE.md §B.2; DATA-INTERCONNECTIONS.md E6 "masking gate"). Cycle-length,
+     * regularity and ovulation insights don't apply on these, so the Insights surface relabels/suppresses
+     * them. NONE and the non-hormonal COPPER_IUD leave the natural cycle intact; OTHER is unknown and is
+     * treated as NON-masking (conservative — we never suppress a real cycle on a guess).
+     */
+    val masksMenstruation: Boolean
+        get() = when (this) {
+            COMBINED_PILL, PROGESTIN_ONLY_PILL, HORMONAL_IUD, IMPLANT, INJECTION, PATCH, RING -> true
+            NONE, COPPER_IUD, OTHER -> false
+        }
+
     companion object {
         fun fromCode(code: Int?): ContraceptionType? = code?.let { c -> entries.firstOrNull { it.code == c } }
     }
