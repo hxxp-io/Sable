@@ -12,6 +12,8 @@ import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.TimeProvider
 import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
+import com.hxxp.sable.domain.cycle.FlowHistory
+import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -19,16 +21,18 @@ import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 
 /**
- * State for the Insights page (INSIGHTS-PLAN.md Phase 0.2). [history] is the retrospective cycle-history
- * summary (the four FIGO vital signs' math, aggregated); [maskingActive] is the contraception masking
- * gate (E6) — true on a hormonal method, where bleeding reflects the method, not the ovary, so cycle
- * patterns are relabelled. Null/empty [history] → the honest "still learning" empty state.
+ * State for the Insights page (INSIGHTS-PLAN.md Phase 0.2 / 1.5). [history] is the retrospective
+ * cycle-history summary (three of the four FIGO vital signs — frequency/regularity/duration);
+ * [flowHistory] is the fourth, VOLUME, derived from the per-day flow log; [maskingActive] is the
+ * contraception masking gate (E6) — true on a hormonal method, where bleeding reflects the method, not
+ * the ovary, so cycle patterns are relabelled. Null/empty [history] → the honest "still learning" state.
  */
 data class InsightsUiState(
     val loading: Boolean,
     val hasAnyData: Boolean,
     val history: CycleHistory?,
     val maskingActive: Boolean,
+    val flowHistory: FlowHistory = FlowHistory.EMPTY,
 ) {
     companion object {
         val Loading = InsightsUiState(loading = true, hasAnyData = false, history = null, maskingActive = false)
@@ -46,15 +50,21 @@ class InsightsViewModel(
     private val currentYear: Int = LocalDate.ofEpochDay(today).year
 
     val uiState: StateFlow<InsightsUiState> =
-        combine(repository.observePeriods(), settings.observeProfile()) { periods, profile ->
+        combine(
+            repository.observePeriods(),
+            settings.observeProfile(),
+            repository.observeFlowLogs(),
+        ) { periods, profile, flowLogs ->
             val ageYears = profile?.birthYear?.let { currentYear - it }
             val history = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = ageYears)
+            val flowHistory = FlowHistoryCalculator.compute(flowLogs, periods)
             val masking = ContraceptionType.fromCode(profile?.contraceptionTypeCode)?.masksMenstruation == true
             InsightsUiState(
                 loading = false,
                 hasAnyData = history.hasAnyData,
                 history = history,
                 maskingActive = masking,
+                flowHistory = flowHistory,
             )
         }.stateIn(
             scope = viewModelScope,

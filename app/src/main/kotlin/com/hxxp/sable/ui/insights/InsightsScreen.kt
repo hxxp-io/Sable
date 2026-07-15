@@ -24,18 +24,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 import com.hxxp.sable.data.clinical.ClinicalConstants
+import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.domain.cycle.CycleHistory
+import com.hxxp.sable.domain.cycle.FlowHistory
+import com.hxxp.sable.ui.common.flowLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * Insights — the "understand my body" payoff (UX-UI-GUIDE.md §5). This first increment (INSIGHTS-PLAN.md
- * Phase 0/1.1) shows the retrospective **"your typical cycle"** summary of the FIGO vital signs Sable can
- * already compute (frequency/regularity/duration), with honest data-sufficiency gating ("log a little more
- * to see this"), the contraception masking note, and a first-run empty state. Trend charts, flags, and
- * forecasts land in later phases. Colours from theme roles; the summary is stats, NOT a duplicate of the
- * Cycle tab's live countdown. All LOGS-derived; nothing here diagnoses.
+ * Insights — the "understand my body" payoff (UX-UI-GUIDE.md §5). This increment (INSIGHTS-PLAN.md Phase
+ * 0/1) shows the retrospective **"your typical cycle"** summary of all four FIGO vital signs Sable can
+ * compute (frequency/regularity/duration from period dates, plus VOLUME/flow from the flow log), each with
+ * honest data-sufficiency gating ("log a little more to see this"), then the four trend charts, the
+ * contraception masking note, and a first-run empty state. Colours from theme roles; the summary is stats,
+ * NOT a duplicate of the Cycle tab's live countdown. All LOGS-derived; nothing here diagnoses.
  */
 @Composable
 fun InsightsScreen(
@@ -78,10 +81,11 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             )
         } else {
             if (state.maskingActive) MaskingNote()
-            TypicalCycleCard(history)
-            // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4): each needs ≥2 points to be an honest series.
+            TypicalCycleCard(history, state.flowHistory)
+            // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
             if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history)
+            if (state.flowHistory.perCyclePeaks.size >= MIN_CHART_POINTS) FlowTrendChartCard(state.flowHistory)
         }
     }
 }
@@ -99,7 +103,7 @@ private fun MaskingNote() {
 }
 
 @Composable
-private fun TypicalCycleCard(h: CycleHistory) {
+private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
@@ -120,6 +124,12 @@ private fun TypicalCycleCard(h: CycleHistory) {
                 label = stringResource(R.string.insights_period_length_label),
                 value = durationValue(h),
                 sub = rangeText(h.bleedingDurationMinDays, h.bleedingDurationMaxDays),
+            )
+            // The fourth FIGO vital sign, VOLUME — the user's own ordinal flow tier, never a mL figure.
+            StatTile(
+                label = stringResource(R.string.insights_flow_label),
+                value = flowValue(flow),
+                sub = flowRangeText(flow),
             )
         }
     }
@@ -142,7 +152,7 @@ private fun StatTile(label: String, value: String, sub: String? = null) {
     }
 }
 
-// ── Value builders (composable, because they resolve plural string resources) ───────────────────────
+// ── Value builders (composable, because they resolve plural/label string resources) ──────────────────
 
 @Composable
 private fun cycleLengthValue(h: CycleHistory): String =
@@ -151,6 +161,22 @@ private fun cycleLengthValue(h: CycleHistory): String =
 @Composable
 private fun durationValue(h: CycleHistory): String =
     h.typicalBleedingDurationDays?.let { days(it) } ?: stringResource(R.string.insights_still_learning_duration)
+
+@Composable
+private fun flowValue(flow: FlowHistory): String =
+    flow.typicalPeak?.let { flowLabel(it) } ?: stringResource(R.string.insights_still_learning_flow)
+
+/** "Light–Heavy" spread of the per-cycle peaks, or null when every cycle peaked at the same tier. */
+@Composable
+private fun flowRangeText(flow: FlowHistory): String? {
+    val lo = flow.lightestPeak
+    val hi = flow.heaviestPeak
+    return if (lo != null && hi != null && lo != hi) {
+        stringResource(R.string.insights_flow_range, flowLabel(lo), flowLabel(hi))
+    } else {
+        null
+    }
+}
 
 @Composable
 private fun regularityValue(h: CycleHistory): String {
@@ -177,7 +203,7 @@ private fun rangeText(min: Int?, max: Int?): String? =
 @Composable
 private fun days(n: Int): String = pluralStringResource(R.plurals.insights_days, n, n)
 
-// ── Trend charts (Phase 1.2/1.4) ────────────────────────────────────────────────────────────────────
+// ── Trend charts (Phase 1.2/1.4/1.5) ──────────────────────────────────────────────────────────────────
 
 /** Cycle-length over time, with the FIGO 24–38-day normal band as fixed context. */
 @Composable
@@ -197,14 +223,19 @@ private fun CycleLengthChartCard(h: CycleHistory) {
         title = stringResource(R.string.insights_cycle_chart_title),
         takeaway = takeaway,
         chartA11y = stringResource(R.string.insights_cycle_a11y, values.size, min, max, median, bandLow, bandHigh),
-        bandCaption = stringResource(R.string.insights_cycle_band_caption),
+        caption = stringResource(R.string.insights_cycle_band_caption),
         tableHeaderValue = stringResource(R.string.insights_table_length),
         tableRows = h.cycleLengths.map { formatShortDate(it.startEpochDay) to days(it.lengthDays) },
-        points = h.cycleLengths.map { TrendPoint(it.startEpochDay, it.lengthDays.toFloat()) },
-        yMin = (minOf(bandLow, min) - Y_PAD).toFloat(),
-        yMax = (maxOf(bandHigh, max) + Y_PAD).toFloat(),
-        bandLow = bandLow.toFloat(),
-        bandHigh = bandHigh.toFloat(),
+        chart = {
+            TrendChart(
+                points = h.cycleLengths.map { TrendPoint(it.startEpochDay, it.lengthDays.toFloat()) },
+                yMin = (minOf(bandLow, min) - Y_PAD).toFloat(),
+                yMax = (maxOf(bandHigh, max) + Y_PAD).toFloat(),
+                bandLow = bandLow.toFloat(),
+                bandHigh = bandHigh.toFloat(),
+                referenceLine = null,
+            )
+        },
     )
 }
 
@@ -225,13 +256,61 @@ private fun DurationChartCard(h: CycleHistory) {
         title = stringResource(R.string.insights_duration_chart_title),
         takeaway = takeaway,
         chartA11y = stringResource(R.string.insights_duration_a11y, values.size, min, max, median, ref),
-        bandCaption = stringResource(R.string.insights_duration_ref_caption),
+        caption = stringResource(R.string.insights_duration_ref_caption),
         tableHeaderValue = stringResource(R.string.insights_table_length),
         tableRows = h.periodDurations.map { formatShortDate(it.startEpochDay) to days(it.durationDays) },
-        points = h.periodDurations.map { TrendPoint(it.startEpochDay, it.durationDays.toFloat()) },
-        yMin = 0f,
-        yMax = (maxOf(ref, max) + Y_PAD).toFloat(),
-        referenceLine = ref.toFloat(),
+        chart = {
+            TrendChart(
+                points = h.periodDurations.map { TrendPoint(it.startEpochDay, it.durationDays.toFloat()) },
+                yMin = 0f,
+                yMax = (maxOf(ref, max) + Y_PAD).toFloat(),
+                bandLow = null,
+                bandHigh = null,
+                referenceLine = ref.toFloat(),
+            )
+        },
+    )
+}
+
+/**
+ * Flow (VOLUME) over time — the fourth vital sign. Ordinal per-cycle PEAK on a fixed tier ladder; no mL,
+ * no normal-range band (heaviness has no honest ordinal threshold — that is the later mL/PBAC screen's
+ * job), and deliberately NO "trending heavier" claim (weak-evidence; INSIGHTS-PLAN.md 1.5 / Phase 2.4).
+ */
+@Composable
+private fun FlowTrendChartCard(flow: FlowHistory) {
+    val peaks = flow.perCyclePeaks
+    val lightest = flow.lightestPeak ?: return
+    val heaviest = flow.heaviestPeak ?: return
+    val typical = flow.typicalPeak ?: lightest
+    val lightestLabel = flowLabel(lightest)
+    val heaviestLabel = flowLabel(heaviest)
+    val typicalLabel = flowLabel(typical)
+    val count = peaks.size
+    val sameTier = lightest == heaviest
+    val takeaway = if (sameTier) {
+        stringResource(R.string.insights_flow_takeaway_same, typicalLabel)
+    } else {
+        stringResource(R.string.insights_flow_takeaway_range, lightestLabel, heaviestLabel, typicalLabel)
+    }
+    val chartA11y = if (sameTier) {
+        stringResource(R.string.insights_flow_a11y_same, count, typicalLabel)
+    } else {
+        stringResource(R.string.insights_flow_a11y_range, count, lightestLabel, heaviestLabel, typicalLabel)
+    }
+    InsightChartCard(
+        title = stringResource(R.string.insights_flow_chart_title),
+        takeaway = takeaway,
+        chartA11y = chartA11y,
+        caption = stringResource(R.string.insights_flow_scale_caption),
+        tableHeaderValue = stringResource(R.string.insights_table_flow),
+        tableRows = peaks.map { formatShortDate(it.startEpochDay) to flowLabel(it.peak) },
+        chart = {
+            FlowBarChart(
+                barCodes = peaks.map { it.peak.code },
+                tierLabels = FlowIntensity.entries.map { flowLabel(it) },
+            )
+        },
     )
 }
 

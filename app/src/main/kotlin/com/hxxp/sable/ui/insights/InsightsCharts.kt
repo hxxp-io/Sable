@@ -2,8 +2,10 @@ package com.hxxp.sable.ui.insights
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,25 +40,22 @@ data class TrendPoint(val epochDay: Long, val value: Float)
 
 /**
  * An accessible chart card (INSIGHTS-PLAN.md §1 four-layer stack). Every chart carries: (1) a visible
- * plain-language **takeaway** (the primary spoken carrier), (2) the [TrendChart] with a **rich data
- * `contentDescription`** ([chartA11y]) since the Canvas is invisible to screen readers, and (3) a
- * **data-table equivalent** behind a "view as table" toggle. Callers pass already-formatted strings
- * (localised in the caller) and the numeric chart model. No colour is a lone cue.
+ * plain-language **takeaway** (the primary spoken carrier), (2) the [chart] slot collapsed to a single
+ * TalkBack node with a rich data **`contentDescription`** ([chartA11y]) — since a Canvas is invisible to
+ * screen readers, the card owns this collapse so every chart type gets it uniformly — and (3) a
+ * **data-table equivalent** behind a "view as table" toggle. Callers pass already-formatted, localised
+ * strings and a chart-body slot ([TrendChart] for numeric series, [FlowBarChart] for ordinal). No colour
+ * is ever a lone cue.
  */
 @Composable
 fun InsightChartCard(
     title: String,
     takeaway: String,
     chartA11y: String,
-    bandCaption: String?,
+    caption: String?,
     tableHeaderValue: String,
     tableRows: List<Pair<String, String>>,
-    points: List<TrendPoint>,
-    yMin: Float,
-    yMax: Float,
-    bandLow: Float? = null,
-    bandHigh: Float? = null,
-    referenceLine: Float? = null,
+    chart: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showTable by rememberSaveable(title) { mutableStateOf(false) }
@@ -73,18 +72,14 @@ fun InsightChartCard(
             if (showTable) {
                 DataTable(headerValue = tableHeaderValue, rows = tableRows)
             } else {
-                // Layer 2: the chart, decorative-but-described (a screen reader gets the stats via [chartA11y]).
-                TrendChart(
-                    points = points,
-                    yMin = yMin,
-                    yMax = yMax,
-                    bandLow = bandLow,
-                    bandHigh = bandHigh,
-                    referenceLine = referenceLine,
-                    a11yDescription = chartA11y,
-                )
-                if (bandCaption != null) {
-                    Text(text = bandCaption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Layer 2: the chart, decorative-but-described — collapse the whole chart region to ONE
+                // TalkBack node whose description ([chartA11y]) carries the stats (the Canvas + any visual
+                // axis labels inside are redundant scaffolding for a screen reader).
+                Box(modifier = Modifier.clearAndSetSemantics { contentDescription = chartA11y }) {
+                    chart()
+                }
+                if (caption != null) {
+                    Text(text = caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -121,21 +116,20 @@ private fun DataTable(headerValue: String, rows: List<Pair<String, String>>) {
 }
 
 /**
- * A small, honest trend chart. Y is a FIXED [yMin]..[yMax] window (never auto-scaled to the data) so an
- * optional normal-range **band** ([bandLow]..[bandHigh]) and/or a **reference line** always give clinical
- * context — a 2-day swing near a boundary can't be exaggerated. X is real calendar time (epoch-day), so
- * gaps are truthful. The Canvas collapses to one TalkBack node; the meaning lives in the card's takeaway +
- * [a11yDescription] + the data table. All colour from theme roles. Expects ≥1 point.
+ * A small, honest NUMERIC trend chart. Y is a FIXED [yMin]..[yMax] window (never auto-scaled to the data)
+ * so an optional normal-range **band** ([bandLow]..[bandHigh]) and/or a **reference line** always give
+ * clinical context — a 2-day swing near a boundary can't be exaggerated. X is real calendar time
+ * (epoch-day), so gaps are truthful. All colour from theme roles. Expects ≥1 point. The card wraps this in
+ * the single a11y node, so this draws only.
  */
 @Composable
-private fun TrendChart(
+internal fun TrendChart(
     points: List<TrendPoint>,
     yMin: Float,
     yMax: Float,
     bandLow: Float?,
     bandHigh: Float?,
     referenceLine: Float?,
-    a11yDescription: String,
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val bandColor = MaterialTheme.colorScheme.primary.copy(alpha = BAND_ALPHA)
@@ -146,8 +140,7 @@ private fun TrendChart(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(CHART_HEIGHT_DP.dp)
-            .clearAndSetSemantics { contentDescription = a11yDescription },
+            .height(CHART_HEIGHT_DP.dp),
     ) {
         if (points.isEmpty()) return@Canvas
         val padX = 12.dp.toPx()
@@ -200,5 +193,66 @@ private fun TrendChart(
     }
 }
 
+/**
+ * A small, honest ORDINAL flow chart (VOLUME axis). Flow has no measured millilitres, so this plots the
+ * user's own tier pattern on a FIXED ladder of named tiers ([tierLabels], lightest→heaviest) — bar
+ * **height** encodes heaviness (never colour, never a fabricated mL line), one bar per cycle. There is no
+ * normal-range band: heaviness has no honest ordinal threshold (that judgement is the mL/PBAC screen's
+ * job), so the chart is purely descriptive. Tier labels are real composable [Text] (they scale with the
+ * font and stay legible); the card collapses the whole region to one a11y node, so the labels are visual
+ * scaffolding only. [barCodes] are 1-based tier codes (1 = lightest). Colour from theme roles.
+ */
+@Composable
+internal fun FlowBarChart(
+    barCodes: List<Int>,
+    tierLabels: List<String>,
+) {
+    val barColor = MaterialTheme.colorScheme.primary
+    // Tier gridlines are meaningful reference levels (they mark each named tier), so `outline` (≥3:1).
+    val gridColor = MaterialTheme.colorScheme.outline
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val tierCount = tierLabels.size.coerceAtLeast(1)
+
+    Row(modifier = Modifier.fillMaxWidth().height(CHART_HEIGHT_DP.dp)) {
+        // Y-axis tier labels, heaviest at the top → lightest at the bottom, each centred in its band so it
+        // lines up with that tier's gridline (same band maths as the Canvas below).
+        Column(modifier = Modifier.fillMaxHeight().padding(end = 8.dp)) {
+            tierLabels.asReversed().forEach { label ->
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    Text(text = label, style = MaterialTheme.typography.bodySmall, color = labelColor, maxLines = 1)
+                }
+            }
+        }
+        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            val bandH = size.height / tierCount
+            // Centre of tier `code`'s band, measured from the top; code 1 sits near the bottom.
+            fun yCenter(code: Int): Float = size.height - (code - 0.5f) * bandH
+
+            // One faint level line per tier — aligns with the text labels on the left.
+            val gridStroke = 1.dp.toPx()
+            for (c in 1..tierCount) {
+                val y = yCenter(c)
+                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), gridStroke)
+            }
+
+            val n = barCodes.size
+            if (n == 0) return@Canvas
+            val slotW = size.width / n
+            val barW = slotW * BAR_WIDTH_FRACTION
+            barCodes.forEachIndexed { i, code ->
+                val clamped = code.coerceIn(1, tierCount)
+                val cx = (i + 0.5f) * slotW
+                val top = yCenter(clamped)
+                drawRect(
+                    color = barColor,
+                    topLeft = Offset(cx - barW / 2f, top),
+                    size = Size(barW, size.height - top),
+                )
+            }
+        }
+    }
+}
+
 private const val CHART_HEIGHT_DP = 168
 private const val BAND_ALPHA = 0.12f
+private const val BAR_WIDTH_FRACTION = 0.55f

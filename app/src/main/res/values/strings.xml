@@ -313,6 +313,20 @@
     </plurals>
     <string name="insights_duration_a11y">Period-length trend. %1$d periods, lasting %2$d to %3$d days, typically %4$d. Up to %5$d days is typical.</string>
     <string name="insights_duration_ref_caption">The dashed line marks that point.</string>
+    <!-- Flow / VOLUME trend (Phase 1.5). Flow is ORDINAL (no measured mL), so the copy names TIERS (passed
+         in as %s, resolved from the shared flowLabel) and never a millilitre figure. No "trending heavier"
+         claim (weak-evidence). The a11y strings' cycle count is only ever rendered when ≥2 cycles exist
+         (the chart's data-sufficiency gate), so the plural "cycles" is always correct. -->
+    <string name="insights_flow_label">Typical flow</string>
+    <string name="insights_still_learning_flow">Log your flow during a period to see this</string>
+    <string name="insights_flow_range">%1$s–%2$s</string>
+    <string name="insights_flow_chart_title">Flow over time</string>
+    <string name="insights_table_flow">Peak flow</string>
+    <string name="insights_flow_takeaway_range">Your heaviest days have ranged from %1$s to %2$s, usually %3$s.</string>
+    <string name="insights_flow_takeaway_same">Your periods have each peaked at %1$s.</string>
+    <string name="insights_flow_scale_caption">Bar height shows how heavy each period got, from Spotting up to Flooding.</string>
+    <string name="insights_flow_a11y_range">Flow-intensity trend across %1$d cycles. Heaviest days ranged from %2$s to %3$s, usually %4$s.</string>
+    <string name="insights_flow_a11y_same">Flow-intensity trend across %1$d cycles. Each period peaked at %2$s.</string>
 
     <!-- ==================== Weight tracking (Task 5) ====================
          Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral
