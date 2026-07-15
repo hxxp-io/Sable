@@ -289,6 +289,30 @@
         <item quantity="one">Your cycles have varied by about %1$d day — predictions show a wider range.</item>
         <item quantity="other">Your cycles have varied by about %1$d days — predictions show a wider range.</item>
     </plurals>
+    <!-- Insights trend charts (Phase 1.2/1.4): accessible chart cards. The normal-range numbers in the
+         takeaway/a11y strings are passed in from ClinicalConstants (the same values that draw the band /
+         reference line) as %d args, so the spoken/visible copy can never drift from the drawn band. The
+         normal range is folded into the always-visible TAKEAWAY so it survives "view as table" mode. -->
+    <string name="insights_view_as_table">View as table</string>
+    <string name="insights_show_chart">Show chart</string>
+    <string name="insights_table_when">When</string>
+    <string name="insights_table_length">Length</string>
+    <string name="insights_cycle_chart_title">Cycle length over time</string>
+    <string name="insights_duration_chart_title">Period length over time</string>
+    <string name="insights_cycle_takeaway_range">Your recent cycles have run %1$d–%2$d days, typically %3$d. The usual range is %4$d–%5$d days.</string>
+    <plurals name="insights_cycle_takeaway_same">
+        <item quantity="one">Your recent cycles have each been about %1$d day. The usual range is %2$d–%3$d days.</item>
+        <item quantity="other">Your recent cycles have each been about %1$d days. The usual range is %2$d–%3$d days.</item>
+    </plurals>
+    <string name="insights_cycle_a11y">Cycle-length trend. %1$d cycles, ranging %2$d to %3$d days, typically %4$d. The usual range is %5$d to %6$d days.</string>
+    <string name="insights_cycle_band_caption">The shaded band shows that usual range.</string>
+    <string name="insights_duration_takeaway_range">Your periods have lasted %1$d–%2$d days, typically %3$d. Up to %4$d days is typical.</string>
+    <plurals name="insights_duration_takeaway_same">
+        <item quantity="one">Your periods have each lasted about %1$d day. Up to %2$d days is typical.</item>
+        <item quantity="other">Your periods have each lasted about %1$d days. Up to %2$d days is typical.</item>
+    </plurals>
+    <string name="insights_duration_a11y">Period-length trend. %1$d periods, lasting %2$d to %3$d days, typically %4$d. Up to %5$d days is typical.</string>
+    <string name="insights_duration_ref_caption">The dashed line marks that point.</string>
 
     <!-- ==================== Weight tracking (Task 5) ====================
          Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral

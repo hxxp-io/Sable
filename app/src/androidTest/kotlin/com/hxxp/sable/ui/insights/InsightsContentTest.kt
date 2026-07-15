@@ -1,7 +1,10 @@
 package com.hxxp.sable.ui.insights
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
@@ -52,6 +55,27 @@ class InsightsContentTest {
         rule.setContent { SableTheme { InsightsContent(state(listOf(p(0), p(28), p(58)))) } }
         rule.onNodeWithText("Your typical cycle").assertExists()
         rule.onNodeWithText("A few more cycles", substring = true).assertExists()
+    }
+
+    @Test
+    fun enoughData_showsTrendChartTakeaways() {
+        // 4 starts (lengths 28,32,28) + 4 end-dated periods → both trend charts render with a spread.
+        val h = CycleHistoryCalculator.compute(
+            listOf(p(0, 4), p(28, 33), p(60, 65), p(88, 93)), todayEpochDay = 130L, ageYears = 30,
+        )
+        rule.setContent { SableTheme { InsightsContent(InsightsUiState(false, h.hasAnyData, h, false)) } }
+        rule.onNodeWithText("Your recent cycles have run", substring = true).assertExists()
+        rule.onNodeWithText("Your periods have lasted", substring = true).assertExists()
+    }
+
+    @Test
+    fun viewAsTable_revealsTheDataTable() {
+        val h = CycleHistoryCalculator.compute(
+            listOf(p(0, 4), p(28, 33), p(60, 65), p(88, 93)), todayEpochDay = 130L, ageYears = 30,
+        )
+        rule.setContent { SableTheme { InsightsContent(InsightsUiState(false, h.hasAnyData, h, false)) } }
+        rule.onAllNodesWithText("View as table").onFirst().performClick()
+        rule.onNodeWithText("When").assertExists() // the table's date-column header
     }
 
     @Test

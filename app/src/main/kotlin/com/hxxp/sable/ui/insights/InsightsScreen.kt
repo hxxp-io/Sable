@@ -23,7 +23,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
+import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.domain.cycle.CycleHistory
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /**
  * Insights — the "understand my body" payoff (UX-UI-GUIDE.md §5). This first increment (INSIGHTS-PLAN.md
@@ -75,6 +79,9 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
         } else {
             if (state.maskingActive) MaskingNote()
             TypicalCycleCard(history)
+            // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4): each needs ≥2 points to be an honest series.
+            if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
+            if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history)
         }
     }
 }
@@ -169,3 +176,67 @@ private fun rangeText(min: Int?, max: Int?): String? =
 
 @Composable
 private fun days(n: Int): String = pluralStringResource(R.plurals.insights_days, n, n)
+
+// ── Trend charts (Phase 1.2/1.4) ────────────────────────────────────────────────────────────────────
+
+/** Cycle-length over time, with the FIGO 24–38-day normal band as fixed context. */
+@Composable
+private fun CycleLengthChartCard(h: CycleHistory) {
+    val values = h.cycleLengths.map { it.lengthDays }
+    val min = values.min()
+    val max = values.max()
+    val median = h.typicalCycleLengthDays ?: min
+    val bandLow = ClinicalConstants.CYCLE_LENGTH_NORMAL_MIN_DAYS
+    val bandHigh = ClinicalConstants.CYCLE_LENGTH_NORMAL_MAX_DAYS
+    val takeaway = if (min == max) {
+        pluralStringResource(R.plurals.insights_cycle_takeaway_same, min, min, bandLow, bandHigh)
+    } else {
+        stringResource(R.string.insights_cycle_takeaway_range, min, max, median, bandLow, bandHigh)
+    }
+    InsightChartCard(
+        title = stringResource(R.string.insights_cycle_chart_title),
+        takeaway = takeaway,
+        chartA11y = stringResource(R.string.insights_cycle_a11y, values.size, min, max, median, bandLow, bandHigh),
+        bandCaption = stringResource(R.string.insights_cycle_band_caption),
+        tableHeaderValue = stringResource(R.string.insights_table_length),
+        tableRows = h.cycleLengths.map { formatShortDate(it.startEpochDay) to days(it.lengthDays) },
+        points = h.cycleLengths.map { TrendPoint(it.startEpochDay, it.lengthDays.toFloat()) },
+        yMin = (minOf(bandLow, min) - Y_PAD).toFloat(),
+        yMax = (maxOf(bandHigh, max) + Y_PAD).toFloat(),
+        bandLow = bandLow.toFloat(),
+        bandHigh = bandHigh.toFloat(),
+    )
+}
+
+/** Period (bleeding) length over time, with a dashed reference line at the ≤8-day "prolonged" threshold. */
+@Composable
+private fun DurationChartCard(h: CycleHistory) {
+    val values = h.periodDurations.map { it.durationDays }
+    val min = values.min()
+    val max = values.max()
+    val median = h.typicalBleedingDurationDays ?: min
+    val ref = ClinicalConstants.BLEEDING_DURATION_NORMAL_MAX_DAYS
+    val takeaway = if (min == max) {
+        pluralStringResource(R.plurals.insights_duration_takeaway_same, min, min, ref)
+    } else {
+        stringResource(R.string.insights_duration_takeaway_range, min, max, median, ref)
+    }
+    InsightChartCard(
+        title = stringResource(R.string.insights_duration_chart_title),
+        takeaway = takeaway,
+        chartA11y = stringResource(R.string.insights_duration_a11y, values.size, min, max, median, ref),
+        bandCaption = stringResource(R.string.insights_duration_ref_caption),
+        tableHeaderValue = stringResource(R.string.insights_table_length),
+        tableRows = h.periodDurations.map { formatShortDate(it.startEpochDay) to days(it.durationDays) },
+        points = h.periodDurations.map { TrendPoint(it.startEpochDay, it.durationDays.toFloat()) },
+        yMin = 0f,
+        yMax = (maxOf(ref, max) + Y_PAD).toFloat(),
+        referenceLine = ref.toFloat(),
+    )
+}
+
+private const val MIN_CHART_POINTS = 2
+private const val Y_PAD = 2 // days of vertical headroom around the band/data
+
+private val insightsDateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+private fun formatShortDate(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(insightsDateFormatter)
