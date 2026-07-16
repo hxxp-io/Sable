@@ -2,6 +2,7 @@ package com.hxxp.sable.domain.cycle
 
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Pure, deterministic cycle math for the four FIGO "menstrual vital sign" axes — FREQUENCY,
@@ -84,6 +85,26 @@ object CycleCalculations {
         val tolerance = ClinicalConstants.PREDICTION_SKIP_MULTIPLE_TOLERANCE_DAYS
         return (ClinicalConstants.PREDICTION_SKIP_MULTIPLE_MIN..ClinicalConstants.PREDICTION_SKIP_MULTIPLE_MAX)
             .any { multiple -> abs(cycleLengthDays - multiple * medianCycleLengthDays) <= tolerance }
+    }
+
+    /**
+     * RE-CENTRING (INSIGHTS-PLAN 3.2 / F3a): of the user's own measured cycle lengths, how many — in
+     * tenths (0..10) — saw their NEXT period begin within [daysSinceLastStart] days of their start?
+     * A cycle of length L begins its next period L days after its own start, so it counts iff
+     * L <= daysSinceLastStart. Null when nothing is measured.
+     *
+     * This powers the honest late state: "in about X in 10 of the cycles Sable could measure, your next
+     * period had begun by this point" — her own empirical odds, stated calmly, replacing the accusatory
+     * "you're late" framing §B.3 forbids. Presentation math over her own data; no clinical constant.
+     */
+    fun tenthsOfCyclesStartedWithin(cycleLengthsDays: List<Int>, daysSinceLastStart: Int): Int? {
+        if (cycleLengthsDays.isEmpty()) return null
+        val started = cycleLengthsDays.count { it <= daysSinceLastStart }
+        // 10/10 is reserved for LITERALLY all: the UI renders it as "every time", a categorical claim
+        // that rounding must never manufacture (19/20 → 9.5 would otherwise round up to a false "every
+        // time"). Anything short of all caps at 9 — "about 9 in 10" stays honest.
+        if (started == cycleLengthsDays.size) return 10
+        return minOf(9, (10.0 * started / cycleLengthsDays.size).roundToInt())
     }
 
     /** VOLUME: is a per-cycle estimated volume (mL) within the normal band [5, 80]? */

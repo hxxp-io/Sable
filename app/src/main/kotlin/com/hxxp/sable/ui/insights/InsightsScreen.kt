@@ -34,6 +34,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.domain.cycle.CycleCalculations
 import com.hxxp.sable.domain.cycle.CycleFlag
 import com.hxxp.sable.domain.cycle.CycleFlagCode
 import com.hxxp.sable.domain.cycle.CycleHistory
@@ -104,9 +105,11 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive)
             // Forward look (INSIGHTS-PLAN.md 3.1). Sits below the flags — a "worth mentioning" pattern
             // outranks planning — and above the trends, since "what's next" is why most people open this.
-            state.prediction?.let {
+            state.prediction?.let { prediction ->
+                val daysSince = history.ongoingCycleStartEpochDay
+                    ?.let { start -> (state.todayEpochDay - start).toInt() }
                 ForecastCard(
-                    prediction = it,
+                    prediction = prediction,
                     todayEpochDay = state.todayEpochDay,
                     maskingActive = state.maskingActive,
                     // Only the number the summary tile actually SHOWS (same ≥2-sample floor): the shift
@@ -114,6 +117,13 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
                     // where the tile says "still learning" — there is no shown number to contradict.
                     ownTypicalCycleLengthDays = history.typicalCycleLengthDays
                         .takeIf { _ -> history.completedCycleCount >= MIN_TYPICAL_SAMPLES },
+                    daysSinceLastStart = daysSince,
+                    startedByNowTenths = daysSince?.let {
+                        CycleCalculations.tenthsOfCyclesStartedWithin(
+                            history.cycleLengths.map { c -> c.lengthDays },
+                            it,
+                        )
+                    },
                 )
             }
             // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
@@ -193,9 +203,15 @@ private fun ForecastCard(
     todayEpochDay: Long,
     maskingActive: Boolean,
     ownTypicalCycleLengthDays: Int?,
+    daysSinceLastStart: Int?,
+    startedByNowTenths: Int?,
 ) {
     var showHow by rememberSaveable { mutableStateOf(false) }
+    // Three window states, flipping at the same instants as the Cycle wheel: UPCOMING, OPEN ("any day
+    // now" — entered at the LIKELY day, exactly like the wheel's "Any day" state, so the two surfaces
+    // can never disagree mid-window), PASSED (past tense + honest re-centring).
     val windowHasPassed = prediction.latestStartEpochDay < todayEpochDay
+    val windowIsOpen = !windowHasPassed && todayEpochDay >= prediction.likelyStartEpochDay
 
     // The one disclosure the band cannot make itself: when the window sits at odds with the "typical
     // cycle length" number shown in the summary card directly above (the engine leans on the RECENT
@@ -224,23 +240,46 @@ private fun ForecastCard(
                 modifier = Modifier.semantics(mergeDescendants = true) {},
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // A window in the past is stated in the PAST TENSE — "is likely to start between" two
-                // elapsed dates is simply false. "You're late" is never the framing (the documented
-                // self-blame harm, §B.3). Full late re-centring is 3.2.
+                // Tense follows the state: future for an upcoming window, "any day now" while it is open
+                // (mirroring the wheel's straddle state), PAST tense once it has elapsed — "is likely to
+                // start between" two elapsed dates is simply false. "You're late" is never the framing
+                // (the documented self-blame harm, §B.3).
                 Text(
-                    text = stringResource(
-                        when {
-                            windowHasPassed && maskingActive -> R.string.insights_forecast_range_past_masked
-                            windowHasPassed -> R.string.insights_forecast_range_past
-                            maskingActive -> R.string.insights_forecast_range_masked
-                            else -> R.string.insights_forecast_range
-                        },
-                        formatShortDate(prediction.earliestStartEpochDay),
-                        formatShortDate(prediction.latestStartEpochDay),
-                    ),
+                    text = if (windowIsOpen) {
+                        stringResource(
+                            if (maskingActive) R.string.insights_forecast_window_open_masked
+                            else R.string.insights_forecast_window_open,
+                            formatShortDate(prediction.latestStartEpochDay),
+                        )
+                    } else {
+                        stringResource(
+                            when {
+                                windowHasPassed && maskingActive -> R.string.insights_forecast_range_past_masked
+                                windowHasPassed -> R.string.insights_forecast_range_past
+                                maskingActive -> R.string.insights_forecast_range_masked
+                                else -> R.string.insights_forecast_range
+                            },
+                            formatShortDate(prediction.earliestStartEpochDay),
+                            formatShortDate(prediction.latestStartEpochDay),
+                        )
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 if (windowHasPassed) {
+                    // Re-centre with her OWN empirical odds — calm, factual, never "late". Suppressed
+                    // under masking ("your cycles" odds are a cycle-pattern read, E1/E6) and at 0 tenths,
+                    // where "running longer than your usual" would contradict her own history.
+                    if (!maskingActive && startedByNowTenths != null && startedByNowTenths >= 1) {
+                        Text(
+                            text = if (startedByNowTenths >= TENTHS_ALL) {
+                                stringResource(R.string.insights_forecast_recentre_all)
+                            } else {
+                                stringResource(R.string.insights_forecast_recentre, startedByNowTenths)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         text = stringResource(
                             if (maskingActive) R.string.insights_forecast_passed_masked
@@ -249,6 +288,21 @@ private fun ForecastCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // Far past the window — at the engine's own missed-log boundary — gently offer the
+                    // most likely explanation as housekeeping, never as an accusation.
+                    val farPast = daysSinceLastStart != null &&
+                        daysSinceLastStart >=
+                        ClinicalConstants.PREDICTION_SKIP_MIN_FACTOR * prediction.expectedCycleLengthDays
+                    if (farPast) {
+                        Text(
+                            text = stringResource(
+                                if (maskingActive) R.string.insights_forecast_unlogged_prompt_masked
+                                else R.string.insights_forecast_unlogged_prompt,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Text(
                     text = forecastWhy(prediction, maskingActive),
@@ -659,6 +713,9 @@ private fun FlowTrendChartCard(flow: FlowHistory) {
 }
 
 private const val MIN_CHART_POINTS = 2
+
+/** tenthsOfCyclesStartedWithin tops out at 10/10 — "every time" reads better than "about 10 in 10". */
+private const val TENTHS_ALL = 10
 private const val Y_PAD = 2 // days of vertical headroom around the band/data
 
 private val insightsDateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)

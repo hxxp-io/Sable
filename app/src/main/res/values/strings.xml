@@ -388,6 +388,17 @@
     <string name="insights_forecast_range_past_masked">Sable expected your bleeding between %1$s and %2$s.</string>
     <string name="insights_forecast_passed">That window has passed. If your period has started, logging it will sharpen the next estimate.</string>
     <string name="insights_forecast_passed_masked">That window has passed. If your bleeding has started, logging it will sharpen the next estimate.</string>
+    <!-- 3.2/F3a: the three-state window. OPEN (likely <= today <= latest) mirrors the Cycle wheel's
+         "any day" state so the two surfaces flip together. The LATE line re-centres with the user's OWN
+         empirical odds — never "you're late" (§B.3's documented self-blame harm); suppressed under
+         masking (it is a cycle-pattern read). The unlogged prompt appears only when far past (the
+         engine's own skip boundary), phrased as housekeeping, not accusation. -->
+    <string name="insights_forecast_window_open">Your period could start any day now — this window runs through %1$s.</string>
+    <string name="insights_forecast_window_open_masked">Your next bleed could start any day now — this window runs through %1$s.</string>
+    <string name="insights_forecast_recentre">It\'s running a little longer than your usual. In about %1$d in 10 of the cycles Sable could measure, your next period had begun by this point.</string>
+    <string name="insights_forecast_recentre_all">It\'s running a little longer than your usual — in the cycles Sable could measure, your next period had begun by this point every time.</string>
+    <string name="insights_forecast_unlogged_prompt">If a period came and went unlogged, adding it will keep your estimates on track.</string>
+    <string name="insights_forecast_unlogged_prompt_masked">If a bleed came and went unlogged, adding it will keep your estimates on track.</string>
     <!-- The confidence TIER is mandatory, not decorative: SCIENCE-FRAMEWORK.md §1 requires "a visible
          confidence level" alongside the range, and Part D #4 says "ranges + confidence". The reason is
          NOT a substitute — the engine can rate a REGULAR-reason user only MODERATE, so showing the reason

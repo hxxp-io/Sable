@@ -147,6 +147,37 @@ class CycleCalculationsTest {
         assertFalse(CycleCalculations.isLikelyUnloggedSkip(95, 90.0))
     }
 
+    // ── tenthsOfCyclesStartedWithin — the honest late-state odds (F3a) ──────────────────────────────
+
+    @Test
+    fun tenths_boundarySemantics_nextStartIsExactlyLengthDaysAfterStart() {
+        // A 28-day cycle begins its next period exactly 28 days after its own start: at 27 days none
+        // have, at 28 all have. The off-by-one here would misstate her own odds, so it is pinned.
+        assertEquals(0, CycleCalculations.tenthsOfCyclesStartedWithin(listOf(28, 28, 28), 27))
+        assertEquals(10, CycleCalculations.tenthsOfCyclesStartedWithin(listOf(28, 28, 28), 28))
+    }
+
+    @Test
+    fun tenths_mixedLengths_roundToNearest() {
+        // lengths 26,28,30,32 at day 29 → 2 of 4 started → 5 in 10; at day 30 → 3 of 4 → 7.5 → 8 in 10.
+        assertEquals(5, CycleCalculations.tenthsOfCyclesStartedWithin(listOf(26, 28, 30, 32), 29))
+        assertEquals(8, CycleCalculations.tenthsOfCyclesStartedWithin(listOf(26, 28, 30, 32), 30))
+    }
+
+    @Test
+    fun tenths_noMeasuredCycles_isNull() {
+        assertNull(CycleCalculations.tenthsOfCyclesStartedWithin(emptyList(), 30))
+    }
+
+    @Test
+    fun tenths_tenOfTen_isReservedForLiterallyAll() {
+        // 19 of 20 started → 9.5 must NOT round up to 10: the UI renders 10 as "every time", a
+        // categorical claim rounding may never manufacture (§B.3). Caps at 9 unless literally all.
+        val nineteenOfTwenty = List(19) { 28 } + listOf(40)
+        assertEquals(9, CycleCalculations.tenthsOfCyclesStartedWithin(nineteenOfTwenty, 28))
+        assertEquals(10, CycleCalculations.tenthsOfCyclesStartedWithin(List(20) { 28 }, 28))
+    }
+
     @Test
     fun skip_isDisabledWithoutAUsableMedian() {
         assertFalse(CycleCalculations.isLikelyUnloggedSkip(56, 0.0))

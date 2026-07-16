@@ -427,12 +427,68 @@ class InsightsContentTest {
     }
 
     @Test
-    fun forecast_onTheLastDayOfTheWindow_isStillLive() {
-        // Boundary: today == latest must still count as live (the window is inclusive). This is the case
-        // most likely to regress, and it matches the Cycle wheel's own comparator exactly.
+    fun forecast_beforeTheLikelyDay_staysUpcoming_matchingTheWheel() {
+        // today = 99 sits inside the band (earliest 98) but BEFORE the likely day (100). The wheel still
+        // shows a days-range there, so the card must too — the "any day now" flip happens at likely.
+        rule.setContent { SableTheme { InsightsContent(forecastState(pred(), today = 99L)) } }
+        rule.onNodeWithText("is likely to start between", substring = true).assertExists()
+        rule.onNodeWithText("could start any day now", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun forecast_insideTheWindow_saysAnyDayNow() {
+        // 3.2: while today sits INSIDE the window (earliest ≤ today ≤ latest) the honest tense is "could
+        // start any day now" — mirroring the Cycle wheel's straddle state, flipping at the same instants.
+        rule.setContent { SableTheme { InsightsContent(forecastState(pred(), today = 100L)) } }
+        rule.onNodeWithText("could start any day now", substring = true).assertExists()
+        rule.onNodeWithText("is likely to start between", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("That window has passed", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun forecast_onTheLastDayOfTheWindow_isStillOpen_notPassed() {
+        // Boundary: today == latest is still inside the window (inclusive) — same comparator as the wheel.
         rule.setContent { SableTheme { InsightsContent(forecastState(pred(), today = 102L)) } }
         rule.onNodeWithText("That window has passed", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("is likely to start between", substring = true).assertExists()
+        rule.onNodeWithText("could start any day now", substring = true).assertExists()
+    }
+
+    @Test
+    fun forecast_mildlyLate_recentresWithHerOwnOdds_withoutTheUnloggedPrompt() {
+        // Lengths 30, 26; today is 27 days since the last start, past a hand-built window ending at 81.
+        // 1 of her 2 measured cycles had begun by day 27 → "about 5 in 10". 27 days is well under the
+        // missed-log boundary (1.5 × 28 = 42), so the unlogged prompt must NOT appear yet.
+        val periods = listOf(p(0), p(30), p(56))
+        rule.setContent {
+            SableTheme {
+                InsightsContent(
+                    forecastState(pred(earliest = 78L, likely = 80L, latest = 81L), today = 83L, periods = periods),
+                )
+            }
+        }
+        rule.onNodeWithText("5 in 10", substring = true).assertExists()
+        rule.onNodeWithText("running a little longer than your usual", substring = true).assertExists()
+        rule.onNodeWithText("late", substring = true).assertDoesNotExist() // never "you're late"
+        rule.onNodeWithText("came and went unlogged", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun forecast_farPast_offersTheUnloggedPromptAsHousekeeping() {
+        // today = 200 → 144 days since the last start (56): every measured cycle had begun by now
+        // ("every time" wording), and 144 ≥ 1.5 × 28 — the engine's own missed-log boundary — so the
+        // gentle unlogged-period prompt appears.
+        rule.setContent { SableTheme { InsightsContent(forecastState(pred(), today = 200L)) } }
+        rule.onNodeWithText("had begun by this point every time", substring = true).assertExists()
+        rule.onNodeWithText("came and went unlogged", substring = true).assertExists()
+    }
+
+    @Test
+    fun forecast_farPastOnAHormonalMethod_hidesTheOddsButKeepsTheMaskedPrompt() {
+        // The odds line is a cycle-pattern read → suppressed under masking; the housekeeping prompt
+        // survives, relabelled ("a bleed").
+        rule.setContent { SableTheme { InsightsContent(forecastState(pred(), today = 200L, masking = true)) } }
+        rule.onNodeWithText("had begun by this point", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("If a bleed came and went unlogged", substring = true).assertExists()
     }
 
     @Test
