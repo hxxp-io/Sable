@@ -2,24 +2,47 @@ package com.hxxp.sable.ui.calendar
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
+import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.data.db.entity.ProductType
 import com.hxxp.sable.ui.common.FlowIntensitySelector
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -41,6 +64,7 @@ fun LogDaySheet(
     onEndPeriod: (periodId: Long, epochDay: Long) -> Unit,
     onSetFlow: (Long, FlowIntensity) -> Unit,
     onClearFlow: (Long) -> Unit,
+    onSetFlowDetail: (epochDay: Long, clotSize: ClotSize?, productType: ProductType?, productCount: Int?, floodingCount: Int?) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateLabel = remember(detail.epochDay) {
@@ -96,6 +120,12 @@ fun LogDaySheet(
                 onClear = { onClearFlow(detail.epochDay) },
             )
 
+            // Optional PBAC-style detail (decision A): only offered once a flow intensity exists (detail
+            // can't exist without one), behind a single toggle — never required, never nagged about.
+            if (detail.flow != null) {
+                FlowDetailSection(detail = detail, onSetFlowDetail = onSetFlowDetail)
+            }
+
             OutlinedButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -105,3 +135,154 @@ fun LogDaySheet(
         }
     }
 }
+
+/**
+ * The optional PBAC-style detail (product / counts / clots), collapsed by default. Every change writes
+ * the FULL current detail set through one callback, so a single field edit can never clobber the others.
+ * All chips/buttons ≥48dp; steppers announce their action + target; theme roles only.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlowDetailSection(
+    detail: DayDetail,
+    onSetFlowDetail: (Long, ClotSize?, ProductType?, Int?, Int?) -> Unit,
+) {
+    var expanded by rememberSaveable(detail.epochDay) {
+        // Auto-open when detail already exists: the user came back to edit, not to re-discover the toggle.
+        mutableStateOf(
+            detail.clotSize != null || detail.productType != null ||
+                detail.productCount != null || detail.floodingCount != null,
+        )
+    }
+    val toggleState = stringResource(
+        if (expanded) R.string.insights_state_expanded else R.string.insights_state_collapsed,
+    )
+    TextButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.semantics { stateDescription = toggleState },
+    ) {
+        Text(stringResource(if (expanded) R.string.sheet_detail_hide else R.string.sheet_detail_toggle))
+    }
+    if (!expanded) return
+
+    // Local draft, source of truth while the sheet is open: writing through the StateFlow snapshot
+    // would let taps faster than the DB round-trip clobber each other (a `+`,`+` yielding 1). The draft
+    // updates instantly, every change persists the FULL set, and a reopen re-seeds from the DB.
+    var clot by remember(detail.epochDay) { mutableStateOf(detail.clotSize) }
+    var product by remember(detail.epochDay) { mutableStateOf(detail.productType) }
+    var products by remember(detail.epochDay) { mutableStateOf(detail.productCount) }
+    var flooding by remember(detail.epochDay) { mutableStateOf(detail.floodingCount) }
+
+    fun write() = onSetFlowDetail(detail.epochDay, clot, product, products, flooding)
+
+    Text(
+        text = stringResource(R.string.sheet_detail_why),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Text(text = stringResource(R.string.sheet_product_label), style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProductType.entries.forEach { option ->
+            val selected = product == option
+            FilterChip(
+                selected = selected,
+                onClick = { product = if (selected) null else option; write() }, // tap-again clears
+                label = { Text(productLabel(option)) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+
+    CountStepper(
+        label = stringResource(R.string.sheet_products_used),
+        count = products,
+        onCount = { products = it; write() },
+    )
+    CountStepper(
+        label = stringResource(R.string.sheet_flooding_count),
+        count = flooding,
+        onCount = { flooding = it; write() },
+    )
+
+    Text(text = stringResource(R.string.sheet_clots_label), style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ClotSize.entries.forEach { option ->
+            val selected = clot == option
+            FilterChip(
+                selected = selected,
+                onClick = { clot = if (selected) null else option; write() },
+                label = { Text(clotLabel(option)) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A −/value/+ row. Null shows as 0 ("not recorded"); the first + writes 1, and decrementing back to
+ * zero stores NULL again — the display can't distinguish 0 from not-recorded, so persisting the
+ * distinction would silently pin the expander open forever. Buttons ≥48dp; the value node carries its
+ * label + a polite live region so TalkBack never announces a bare, orphaned number.
+ */
+@Composable
+private fun CountStepper(label: String, count: Int?, onCount: (Int?) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        val current = count ?: 0
+        IconButton(
+            onClick = { if (current > 0) onCount((current - 1).takeIf { it > 0 }) },
+            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.sheet_count_decrease, label),
+            )
+        }
+        val valueDescription = "$label: $current"
+        Text(
+            text = current.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics {
+                contentDescription = valueDescription
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
+        IconButton(
+            onClick = { if (current < MAX_DETAIL_COUNT) onCount(current + 1) },
+            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.sheet_count_increase, label),
+            )
+        }
+    }
+}
+
+@Composable
+private fun productLabel(product: ProductType): String = stringResource(
+    when (product) {
+        ProductType.PAD -> R.string.product_pad
+        ProductType.TAMPON -> R.string.product_tampon
+        ProductType.CUP -> R.string.product_cup
+        ProductType.PERIOD_UNDERWEAR -> R.string.product_underwear
+        ProductType.DISC -> R.string.product_disc
+        ProductType.OTHER -> R.string.product_other
+    },
+)
+
+@Composable
+private fun clotLabel(clot: ClotSize): String = stringResource(
+    when (clot) {
+        ClotSize.NONE -> R.string.clot_none
+        ClotSize.SMALL -> R.string.clot_small
+        ClotSize.LARGE -> R.string.clot_large
+    },
+)
+
+/** Sanity ceiling on the steppers (layout guard, not a clinical value — nothing clinical caps counts). */
+private const val MAX_DETAIL_COUNT = 30

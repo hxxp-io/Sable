@@ -123,6 +123,27 @@
     <string name="sheet_period_start_remove">Remove period start</string>
     <string name="sheet_period_end_here">Period ended this day</string>
     <string name="sheet_flow_label">Flow</string>
+    <!-- Optional PBAC-style detail (decision A / Phase 2.4 substrate). Progressive disclosure: hidden
+         behind one toggle, NEVER required, no reminders and no completeness pressure (DE-safe). The
+         "why" names the benefit once, without urgency. -->
+    <string name="sheet_detail_toggle">Add detail (optional)</string>
+    <string name="sheet_detail_hide">Hide detail</string>
+    <string name="sheet_detail_why">Optional — products, leaks and clots will help Sable notice heavier-than-typical patterns. Skip it whenever you like.</string>
+    <string name="sheet_product_label">Product used</string>
+    <string name="product_pad">Pad</string>
+    <string name="product_tampon">Tampon</string>
+    <string name="product_cup">Cup</string>
+    <string name="product_underwear">Period underwear</string>
+    <string name="product_disc">Disc</string>
+    <string name="product_other">Other</string>
+    <string name="sheet_products_used">Products used this day</string>
+    <string name="sheet_flooding_count">Flooding or leak moments</string>
+    <string name="sheet_count_increase">Increase %1$s</string>
+    <string name="sheet_count_decrease">Decrease %1$s</string>
+    <string name="sheet_clots_label">Clots</string>
+    <string name="clot_none">None</string>
+    <string name="clot_small">Small (under 1 cm)</string>
+    <string name="clot_large">Large (1 cm or more)</string>
     <string name="sheet_close">Close</string>
 
     <!-- ==================== Daily trackers (Tasks 2–4) ====================

@@ -105,6 +105,7 @@ fun CalendarScreen(
             onEndPeriod = viewModel::endPeriodOn,
             onSetFlow = viewModel::setFlowOn,
             onClearFlow = viewModel::clearFlowOn,
+            onSetFlowDetail = viewModel::setFlowDetailOn,
         )
     }
 }

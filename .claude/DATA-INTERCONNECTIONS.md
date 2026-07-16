@@ -325,7 +325,7 @@ Every surface obeys: ≤2 taps from Home, all color via `MaterialTheme.colorSche
 
 Several connections need fields not yet in the DB. **Every one is additive (nullable columns / new tables) — the Part F–preferred shape** — and each needs an explicit Room `Migration`, a version bump, committed schema JSON, and a `MigrationTestHelper` test proving rows survive (per `CLAUDE.md` Part F). None is health-data-exempt: all live in the SQLCipher-encrypted DB.
 
-- **Wire existing-but-unused columns:** `flow_logs.product_count`, `flow_logs.flooding_count` → write them in `setFlow()` (enables C1, PBAC weighting, objective-vs-subjective).
+- **Wire existing-but-unused columns:** `flow_logs.product_count`, `flow_logs.flooding_count` → write them via `setFlowDetail()` (enables C1, PBAC weighting, objective-vs-subjective).
 - **Consume the stored-but-unused field:** `user_profile.contraception_type` → the R4 router (A5/E1/E2/E3/E6, C-contraception, D-contraception) — currently **zero consumers**.
 - **New:** cycle annotations — a `cycle_notes` table (cycle anchor date, free text) + a `cycle_tags` table or bitmask (stress/illness/travel/meds/sleep/weight/exercise) → R5, F1/F2, outlier fusion.
 - **New (optional, minimised):** `menarche_year` (Int?) on profile → sharper gyn-age (E5); method-start date → time-since-start branches (E2/E3); QoL self-flag (Boolean) → FIGO HMB QoL half.

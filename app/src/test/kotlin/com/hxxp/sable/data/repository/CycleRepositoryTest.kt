@@ -155,6 +155,42 @@ class CycleRepositoryTest {
     }
 
     @Test
+    fun setFlowDetail_writesPbacFields_andSurvivesAnIntensityRetap() = runTest {
+        // The PBAC substrate (Phase 2.4): detail attaches to an existing flow log, and re-tapping an
+        // intensity chip must NEVER wipe it (the old setFlow overwrote clot/product with null).
+        val (r, _, fDao) = repo()
+        r.setFlow(100L, FlowIntensity.HEAVY.code)
+        r.setFlowDetail(
+            epochDay = 100L,
+            clotSizeCode = 3, // ClotSize.LARGE
+            productTypeCode = 1, // ProductType.PAD
+            productCount = 6,
+            floodingCount = 2,
+        )
+        var row = fDao.current().single()
+        assertEquals(6, row.productCount)
+        assertEquals(2, row.floodingCount)
+        assertEquals(3, row.clotSizeCode)
+        assertEquals(1, row.productTypeCode)
+
+        r.setFlow(100L, FlowIntensity.FLOODING.code) // intensity re-tap
+        row = fDao.current().single()
+        assertEquals(FlowIntensity.FLOODING.code, row.intensityCode)
+        assertEquals("detail must survive an intensity change", 6, row.productCount)
+        assertEquals(2, row.floodingCount)
+        assertEquals(3, row.clotSizeCode)
+        assertEquals(1, row.productTypeCode)
+    }
+
+    @Test
+    fun setFlowDetail_withoutAFlowLog_isANoOp() = runTest {
+        // Detail can't exist without an intensity (FlowLogEntity.intensityCode is non-null).
+        val (r, _, fDao) = repo()
+        r.setFlowDetail(100L, clotSizeCode = 2, productTypeCode = 1, productCount = 3, floodingCount = 0)
+        assertTrue(fDao.current().isEmpty())
+    }
+
+    @Test
     fun setFlow_usesInjectedTimestamps() = runTest {
         val time = FakeTime(now = 4_242L)
         val (r, _, fDao) = repo(time = time)

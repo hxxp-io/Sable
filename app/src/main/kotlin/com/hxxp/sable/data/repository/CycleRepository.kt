@@ -44,14 +44,23 @@ interface CycleRepository {
     suspend fun removePeriodStartingOn(epochDay: Long)
 
     /**
-     * Upsert the flow log for a single day: updates the existing row (preserving its id/createdAt) or
-     * inserts a new one. Optional clot/product detail is progressive (UX §3) — pass null to omit.
+     * Upsert the flow INTENSITY for a single day: updates the existing row (preserving its id/createdAt
+     * — and any logged detail: re-tapping an intensity chip must never wipe clots/products) or inserts
+     * a new one.
      */
-    suspend fun setFlow(
+    suspend fun setFlow(epochDay: Long, intensityCode: Int)
+
+    /**
+     * Set the optional PBAC-style DETAIL for a day that already has a flow log (progressive disclosure,
+     * UX §3; enables the Phase-2.4 HMB/anemia screen). Nulls clear the corresponding field. No-op if no
+     * flow log exists for the day — detail can't exist without an intensity (the UI enforces this too).
+     */
+    suspend fun setFlowDetail(
         epochDay: Long,
-        intensityCode: Int,
-        clotSizeCode: Int? = null,
-        productTypeCode: Int? = null,
+        clotSizeCode: Int?,
+        productTypeCode: Int?,
+        productCount: Int?,
+        floodingCount: Int?,
     )
 
     /** Remove the flow log for a day (undo). No-op if none. */

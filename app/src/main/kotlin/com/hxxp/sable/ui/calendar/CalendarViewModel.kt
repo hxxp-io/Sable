@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hxxp.sable.SableApplication
+import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.data.db.entity.ProductType
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.repository.CycleRepository
@@ -46,6 +48,11 @@ data class DayDetail(
     val isPeriodStart: Boolean,
     val flow: FlowIntensity?,
     val endablePeriodId: Long?,
+    // Optional PBAC-style detail (Phase 2.4 substrate) — round-tripped so the sheet edits, not clobbers.
+    val clotSize: ClotSize? = null,
+    val productType: ProductType? = null,
+    val productCount: Int? = null,
+    val floodingCount: Int? = null,
 )
 
 class CalendarViewModel(
@@ -102,11 +109,16 @@ class CalendarViewModel(
     ): DayDetail {
         val openPeriod = periods.filter { it.endDate == null }.maxByOrNull { it.startDate }
         val endableId = openPeriod?.takeIf { it.startDate <= date }?.id
+        val flowRow = flows.firstOrNull { it.date == date }
         return DayDetail(
             epochDay = date,
             isPeriodStart = periods.any { it.startDate == date },
-            flow = FlowIntensity.fromCode(flows.firstOrNull { it.date == date }?.intensityCode),
+            flow = FlowIntensity.fromCode(flowRow?.intensityCode),
             endablePeriodId = endableId,
+            clotSize = ClotSize.fromCode(flowRow?.clotSizeCode),
+            productType = ProductType.fromCode(flowRow?.productTypeCode),
+            productCount = flowRow?.productCount,
+            floodingCount = flowRow?.floodingCount,
         )
     }
 
@@ -124,6 +136,23 @@ class CalendarViewModel(
     fun endPeriodOn(periodId: Long, epochDay: Long) = viewModelScope.launch { repository.setPeriodEnd(periodId, epochDay) }
     fun setFlowOn(epochDay: Long, intensity: FlowIntensity) = viewModelScope.launch { repository.setFlow(epochDay, intensity.code) }
     fun clearFlowOn(epochDay: Long) = viewModelScope.launch { repository.clearFlow(epochDay) }
+
+    /** Persist the optional PBAC-style detail for a day that has a flow log (no-op otherwise). */
+    fun setFlowDetailOn(
+        epochDay: Long,
+        clotSize: ClotSize?,
+        productType: ProductType?,
+        productCount: Int?,
+        floodingCount: Int?,
+    ) = viewModelScope.launch {
+        repository.setFlowDetail(
+            epochDay = epochDay,
+            clotSizeCode = clotSize?.code,
+            productTypeCode = productType?.code,
+            productCount = productCount,
+            floodingCount = floodingCount,
+        )
+    }
 
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L

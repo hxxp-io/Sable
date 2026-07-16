@@ -106,38 +106,49 @@ class CycleRepositoryImpl(
             }
         }
 
-    override suspend fun setFlow(
-        epochDay: Long,
-        intensityCode: Int,
-        clotSizeCode: Int?,
-        productTypeCode: Int?,
-    ) {
+    override suspend fun setFlow(epochDay: Long, intensityCode: Int) {
         writeMutex.withLock {
             withContext(io) {
                 val dao = flowLogDaoProvider()
                 val now = time.nowEpochMillis()
                 val existing = dao.getForDate(epochDay)
                 if (existing != null) {
-                    dao.update(
-                        existing.copy(
-                            intensityCode = intensityCode,
-                            clotSizeCode = clotSizeCode,
-                            productTypeCode = productTypeCode,
-                            updatedAt = now,
-                        ),
-                    )
+                    // Intensity only — logged detail (clots/products/flooding) must survive a re-tap.
+                    dao.update(existing.copy(intensityCode = intensityCode, updatedAt = now))
                 } else {
                     dao.insert(
                         FlowLogEntity(
                             date = epochDay,
                             intensityCode = intensityCode,
-                            clotSizeCode = clotSizeCode,
-                            productTypeCode = productTypeCode,
                             createdAt = now,
                             updatedAt = now,
                         ),
                     )
                 }
+            }
+        }
+    }
+
+    override suspend fun setFlowDetail(
+        epochDay: Long,
+        clotSizeCode: Int?,
+        productTypeCode: Int?,
+        productCount: Int?,
+        floodingCount: Int?,
+    ) {
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = flowLogDaoProvider()
+                val existing = dao.getForDate(epochDay) ?: return@withContext // detail needs an intensity
+                dao.update(
+                    existing.copy(
+                        clotSizeCode = clotSizeCode,
+                        productTypeCode = productTypeCode,
+                        productCount = productCount,
+                        floodingCount = floodingCount,
+                        updatedAt = time.nowEpochMillis(),
+                    ),
+                )
             }
         }
     }
