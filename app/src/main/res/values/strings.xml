@@ -397,6 +397,17 @@
     <!-- Duration is the one flag that still fires on a hormonal method (E2). Bleeding on a method is a
          withdrawal bleed, so calling it a "period" here would contradict the masking note sitting
          directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
+    <!-- HMB/anemia SCREEN (Phase 2.4, SCIENCE-FRAMEWORK.md §5). A screen, never a verdict: the score is
+         shown with the threshold it crossed (both from ClinicalConstants), "at least" when unweighted
+         products make it a lower bound, an explicit rough-screen disclaimer (the cutoff varies 50–185 in
+         the literature), and always the clinician nudge. Never quotes mL or an odds ratio (C1: say
+         "linked with", never 3.56x). -->
+    <string name="insights_hmb_title">Your flow has been on the heavy side</string>
+    <string name="insights_hmb_why">Your most recent well-logged cycle adds up to a flow score of %1$s%2$d. Scores above %3$d are linked with heavier-than-typical periods.</string>
+    <string name="insights_hmb_why_masked">Your most recent well-logged cycle adds up to a flow score of %1$s%2$d. Scores above %3$d are linked with heavier-than-typical bleeding.</string>
+    <string name="insights_hmb_at_least">at least </string>
+    <string name="insights_hmb_iron">Flow this heavy can run iron down over time — worth keeping an eye on.</string>
+    <string name="insights_hmb_screen_note">This is a rough screen from what you logged, not a measurement — and the exact cutoff varies between studies.</string>
     <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
     <string name="insights_flag_prolonged_why_masked">%1$d of the last %2$d bleeds Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
 

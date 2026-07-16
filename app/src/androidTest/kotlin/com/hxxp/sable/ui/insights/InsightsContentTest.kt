@@ -140,6 +140,51 @@ class InsightsContentTest {
         rule.onNodeWithText("Your heaviest days have ranged from", substring = true).assertExists()
     }
 
+    // ── HMB / anemia screen (Phase 2.4) — built through the REAL PbacCalculator ─────────────────────
+
+    private fun hmbState(padCount: Int, masking: Boolean = false): InsightsUiState {
+        val periods = listOf(p(0), p(28), p(56))
+        val flow = listOf(
+            FlowLogEntity(
+                date = 2, intensityCode = FlowIntensity.HEAVY.code, productTypeCode = 1, // PAD
+                productCount = padCount, createdAt = 0L, updatedAt = 0L,
+            ),
+        )
+        val h = CycleHistoryCalculator.compute(periods, todayEpochDay = 60L, ageYears = 30)
+        return InsightsUiState(
+            loading = false, hasAnyData = h.hasAnyData, history = h, maskingActive = masking,
+            hmbScore = com.hxxp.sable.domain.cycle.PbacCalculator.compute(flow, periods).lastOrNull(),
+            todayEpochDay = 60L,
+        )
+    }
+
+    @Test
+    fun heavyCycle_showsTheHmbScreen_withScoreAndNudge() {
+        // 6 fully-soaked pads on a HEAVY day = 120 > 100 → the gentle screen tier.
+        rule.setContent { SableTheme { InsightsContent(hmbState(padCount = 6)) } }
+        rule.onNodeWithText("Your flow has been on the heavy side").assertExists()
+        rule.onNodeWithText("flow score of 120", substring = true).assertExists() // no "at least": fully weighted
+        rule.onNodeWithText("rough screen", substring = true).assertExists() // never a verdict
+        rule.onNodeWithText("Consider mentioning this to a clinician.").assertExists()
+        rule.onNodeWithText("run iron down", substring = true).assertDoesNotExist() // < 150: no iron line yet
+    }
+
+    @Test
+    fun typicalCycle_showsNoHmbScreen() {
+        // 4 soaked pads = 80 ≤ 100 → quiet (the common, healthy outcome).
+        rule.setContent { SableTheme { InsightsContent(hmbState(padCount = 4)) } }
+        rule.onNodeWithText("Your flow has been on the heavy side").assertDoesNotExist()
+    }
+
+    @Test
+    fun anemiaTierOnAHormonalMethod_addsIronLine_andSaysBleeding() {
+        // 8 soaked pads = 160 ≥ 150 → the stronger iron nudge; masked wording says "bleeding".
+        rule.setContent { SableTheme { InsightsContent(hmbState(padCount = 8, masking = true)) } }
+        rule.onNodeWithText("run iron down", substring = true).assertExists()
+        rule.onNodeWithText("heavier-than-typical bleeding", substring = true).assertExists()
+        rule.onNodeWithText("heavier-than-typical periods", substring = true).assertDoesNotExist()
+    }
+
     /** Builds state through the REAL flag engine so the rendered copy matches what actually trips. */
     private fun flagState(periods: List<PeriodEntity>, masking: Boolean = false, age: Int? = 30): InsightsUiState {
         val h = CycleHistoryCalculator.compute(periods, todayEpochDay = 200L, ageYears = age)

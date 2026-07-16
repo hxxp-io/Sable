@@ -39,6 +39,8 @@ import com.hxxp.sable.domain.cycle.CycleFlag
 import com.hxxp.sable.domain.cycle.CycleFlagCode
 import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.FlowHistory
+import com.hxxp.sable.domain.cycle.HmbTier
+import com.hxxp.sable.domain.cycle.PbacCycleScore
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
@@ -103,6 +105,11 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             // charts would cost the user two screens of scrolling. They are rare and take no space when
             // nothing trips (deliberate deviation from INSIGHTS-PLAN.md §1's Summary→Trends→Flags order).
             if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive)
+            // The HMB/anemia SCREEN (Phase 2.4, SCIENCE §5) — per-cycle, so it sits with the flags but is
+            // deliberately its own card: a screen with a stated score, not a FIGO majority-window pattern.
+            state.hmbScore?.takeIf { it.tier != HmbTier.BELOW_SCREEN }?.let {
+                HmbScreenCard(it, state.maskingActive)
+            }
             // Forward look (INSIGHTS-PLAN.md 3.1). Sits below the flags — a "worth mentioning" pattern
             // outranks planning — and above the trends, since "what's next" is why most people open this.
             // R4/A5: on a progestin-only-class method no window can honestly exist — say why, once,
@@ -520,6 +527,59 @@ private fun flagWhy(flag: CycleFlag, maskingActive: Boolean): String = when (fla
         if (maskingActive) R.string.insights_flag_prolonged_why_masked else R.string.insights_flag_prolonged_why,
         flag.affectedCount, flag.consideredCount, flag.thresholdDays,
     )
+}
+
+/**
+ * The HMB/anemia screen card (SCIENCE §5): score + the threshold it crossed (both straight from
+ * [ClinicalConstants]), "at least" when unweighted products make it a lower bound, the stronger iron
+ * line only at the anemia-associated tier, an explicit rough-screen disclaimer, and — always — the
+ * clinician nudge. One merged TalkBack node so the nudge is never heard apart from its context.
+ */
+@Composable
+private fun HmbScreenCard(score: PbacCycleScore, maskingActive: Boolean) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .padding(16.dp)
+                .semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = stringResource(R.string.insights_hmb_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = stringResource(
+                        if (maskingActive) R.string.insights_hmb_why_masked else R.string.insights_hmb_why,
+                        if (score.isLowerBound) stringResource(R.string.insights_hmb_at_least) else "",
+                        score.score,
+                        ClinicalConstants.PBAC_HMB_SCREEN_THRESHOLD,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (score.tier == HmbTier.ANEMIA_ASSOCIATED) {
+                    Text(
+                        text = stringResource(R.string.insights_hmb_iron),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.insights_hmb_screen_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.insights_flag_clinician_nudge),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
 }
 
 /** One stat: label + value (+ optional range sub-line), announced together as one TalkBack node. */

@@ -109,6 +109,20 @@ object ClinicalConstants {
     const val PBAC_LITERATURE_CUTOFF_MIN: Int = 50
     const val PBAC_LITERATURE_CUTOFF_MAX: Int = 185
 
+    // Standard PBAC item weights (Higham 1990): points per pad/tampon by saturation, per clot, per
+    // flooding episode. Only PADS and TAMPONS carry validated weights — cups/discs/underwear have none
+    // (DATA-INTERCONNECTIONS §4: never synthesise), so days using them make a cycle's score a stated
+    // LOWER BOUND, never a guess. Provenance: Higham et al. 1990 (via PMC11665629) [T1] 🟢.
+    const val PBAC_PAD_LIGHT: Int = 1
+    const val PBAC_PAD_MODERATE: Int = 5
+    const val PBAC_PAD_SOAKED: Int = 20
+    const val PBAC_TAMPON_LIGHT: Int = 1
+    const val PBAC_TAMPON_MODERATE: Int = 5
+    const val PBAC_TAMPON_SOAKED: Int = 10
+    const val PBAC_CLOT_SMALL: Int = 1
+    const val PBAC_CLOT_LARGE: Int = 5
+    const val PBAC_FLOODING_EACH: Int = 5
+
     // ─────────────────────────────────────────────────────────────────────────
     // Ovulation & fertile window. THE HONESTY RULE lives here (CLAUDE.md §B.3).
     // Ovulation is NOT fixed at day 14: Wilcox 2000 found ovulation spanned days 10–22,

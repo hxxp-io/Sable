@@ -17,6 +17,8 @@ import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistory
 import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
+import com.hxxp.sable.domain.cycle.PbacCalculator
+import com.hxxp.sable.domain.cycle.PbacCycleScore
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +42,8 @@ data class InsightsUiState(
     val flowHistory: FlowHistory = FlowHistory.EMPTY,
     /** Non-diagnostic "worth mentioning to a clinician" patterns; empty is the common, healthy case. */
     val flags: List<CycleFlag> = emptyList(),
+    /** Latest scorable PBAC-style cycle score (SCIENCE §5 HMB screen), or null. UI gates on its tier. */
+    val hmbScore: PbacCycleScore? = null,
     /** R4/A5: progestin-only-class method - no window can honestly exist; the card shows WHY instead. */
     val predictionSuppressedByMethod: Boolean = false,
     /** The honest next-period forecast: always a RANGE + confidence + reason. Null until predictable. */
@@ -87,6 +91,7 @@ class InsightsViewModel(
             val ageYears = profile?.birthYear?.let { currentYear - it }
             val history = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = ageYears)
             val flowHistory = FlowHistoryCalculator.compute(flowLogs, periods)
+            val hmbScore = PbacCalculator.compute(flowLogs, periods).lastOrNull()
             val method = ContraceptionType.fromCode(profile?.contraceptionTypeCode)
             val masking = method?.masksMenstruation == true
             val flags = CycleFlagEngine.evaluate(
@@ -115,6 +120,7 @@ class InsightsViewModel(
                 history = history,
                 maskingActive = masking,
                 flowHistory = flowHistory,
+                hmbScore = hmbScore,
                 flags = flags,
                 predictionSuppressedByMethod = suppressedByMethod,
                 prediction = prediction,
