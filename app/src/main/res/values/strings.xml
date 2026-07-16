@@ -267,10 +267,14 @@
     <!-- Insights page (INSIGHTS-PLAN.md Phase 0/1). Retrospective "typical cycle" summary. -->
     <string name="insights_title">Your cycle</string>
     <string name="insights_empty_body">Once you\'ve logged a couple of periods, your patterns show up here — all kept on this phone, nowhere else.</string>
-    <string name="insights_masking_note">You\'ve noted a hormonal method. Bleeding on it is usually a withdrawal bleed rather than a true period, so the cycle-length and regularity patterns below may not apply to you.</string>
+    <string name="insights_masking_note">You\'ve noted a hormonal method. Bleeding on it is usually a withdrawal or breakthrough bleed rather than a true period, so the cycle-length and regularity patterns below may not apply to you.</string>
     <string name="insights_summary_title">Your typical cycle</string>
     <string name="insights_cycle_length_label">Typical cycle length</string>
     <string name="insights_period_length_label">Typical period length</string>
+    <!-- E1 relabel: on a hormonal method the bleed is withdrawal/breakthrough, so masked-visible duration
+         surfaces must not call it a "period" — the masking note directly above says it isn't one. Same
+         args/order as their unmasked twins. -->
+    <string name="insights_period_length_label_masked">Typical bleeding length</string>
     <string name="insights_regularity_label">Regularity</string>
     <string name="insights_range">%1$d–%2$d days</string>
     <plurals name="insights_days">
@@ -279,8 +283,10 @@
     </plurals>
     <string name="insights_still_learning_cycle">Log another period to see this</string>
     <string name="insights_still_learning_regularity">A few more cycles and this appears</string>
-    <string name="insights_still_learning_duration">Log a period\'s end date to see this</string>
-    <string name="insights_regular_identical">Very steady — your recent cycles have been the same length.</string>
+    <!-- Shown while fewer than two samples exist (0 or 1), so it must read correctly for both. -->
+    <string name="insights_still_learning_duration">A couple of end-dated periods and this appears</string>
+    <string name="insights_still_learning_duration_masked">A couple of end-dated bleeds and this appears</string>
+    <string name="insights_regular_identical">Very steady — your cycles have been the same length.</string>
     <plurals name="insights_regular">
         <item quantity="one">Steady — your cycles have varied by about %1$d day, within the typical range.</item>
         <item quantity="other">Steady — your cycles have varied by about %1$d days, within the typical range.</item>
@@ -299,10 +305,10 @@
     <string name="insights_table_length">Length</string>
     <string name="insights_cycle_chart_title">Cycle length over time</string>
     <string name="insights_duration_chart_title">Period length over time</string>
-    <string name="insights_cycle_takeaway_range">Your recent cycles have run %1$d–%2$d days, typically %3$d. The usual range is %4$d–%5$d days.</string>
+    <string name="insights_cycle_takeaway_range">Your cycles have run %1$d–%2$d days, typically %3$d. The usual range is %4$d–%5$d days.</string>
     <plurals name="insights_cycle_takeaway_same">
-        <item quantity="one">Your recent cycles have each been about %1$d day. The usual range is %2$d–%3$d days.</item>
-        <item quantity="other">Your recent cycles have each been about %1$d days. The usual range is %2$d–%3$d days.</item>
+        <item quantity="one">Your cycles have each been about %1$d day. The usual range is %2$d–%3$d days.</item>
+        <item quantity="other">Your cycles have each been about %1$d days. The usual range is %2$d–%3$d days.</item>
     </plurals>
     <string name="insights_cycle_a11y">Cycle-length trend. %1$d cycles, ranging %2$d to %3$d days, typically %4$d. The usual range is %5$d to %6$d days.</string>
     <string name="insights_cycle_band_caption">The shaded band shows that usual range.</string>
@@ -313,6 +319,14 @@
     </plurals>
     <string name="insights_duration_a11y">Period-length trend. %1$d periods, lasting %2$d to %3$d days, typically %4$d. Up to %5$d days is typical.</string>
     <string name="insights_duration_ref_caption">The dashed line marks that point.</string>
+    <!-- Masked (E1) twins of the duration chart copy — identical args/order. -->
+    <string name="insights_duration_chart_title_masked">Bleeding length over time</string>
+    <string name="insights_duration_takeaway_range_masked">Your bleeds have lasted %1$d–%2$d days, typically %3$d. Up to %4$d days is typical.</string>
+    <plurals name="insights_duration_takeaway_same_masked">
+        <item quantity="one">Your bleeds have each lasted about %1$d day. Up to %2$d days is typical.</item>
+        <item quantity="other">Your bleeds have each lasted about %1$d days. Up to %2$d days is typical.</item>
+    </plurals>
+    <string name="insights_duration_a11y_masked">Bleeding-length trend. %1$d bleeds, lasting %2$d to %3$d days, typically %4$d. Up to %5$d days is typical.</string>
     <!-- Flow / VOLUME trend (Phase 1.5). Flow is ORDINAL (no measured mL), so the copy names TIERS (passed
          in as %s, resolved from the shared flowLabel) and never a millilitre figure. No "trending heavier"
          claim (weak-evidence). The a11y strings' cycle count is only ever rendered when ≥2 cycles exist
@@ -322,11 +336,18 @@
     <string name="insights_flow_range">%1$s–%2$s</string>
     <string name="insights_flow_chart_title">Flow over time</string>
     <string name="insights_table_flow">Peak flow</string>
+    <!-- The peak is the heaviest day in the whole CYCLE window (a mid-cycle bleed can be it), and only
+         cycles with flow logged appear — so the copy says "cycle"/"heaviest day", never "your period
+         peaked", and carries the logged-cycle count. Tier names arrive as args from the shared
+         flowLabel() so the copy can never drift from the chart's own tier ladder. -->
     <string name="insights_flow_takeaway_range">Your heaviest days have ranged from %1$s to %2$s, usually %3$s.</string>
-    <string name="insights_flow_takeaway_same">Your periods have each peaked at %1$s.</string>
-    <string name="insights_flow_scale_caption">Bar height shows how heavy each period got, from Spotting up to Flooding.</string>
-    <string name="insights_flow_a11y_range">Flow-intensity trend across %1$d cycles. Heaviest days ranged from %2$s to %3$s, usually %4$s.</string>
-    <string name="insights_flow_a11y_same">Flow-intensity trend across %1$d cycles. Each period peaked at %2$s.</string>
+    <plurals name="insights_flow_takeaway_same">
+        <item quantity="one">In the %1$d cycle with flow logged, your heaviest day was %2$s.</item>
+        <item quantity="other">Across the %1$d cycles with flow logged, your heaviest day has been %2$s each time.</item>
+    </plurals>
+    <string name="insights_flow_scale_caption">Bar height shows each cycle\'s heaviest logged flow, from %1$s up to %2$s.</string>
+    <string name="insights_flow_a11y_range">Flow-intensity trend across %1$d cycles with flow logged. Heaviest days ranged from %2$s to %3$s, usually %4$s.</string>
+    <string name="insights_flow_a11y_same">Flow-intensity trend across %1$d cycles with flow logged. The heaviest day was %2$s each time.</string>
     <!-- Non-diagnostic "worth mentioning" flags (Phase 2, SCIENCE-FRAMEWORK.md §4). Language discipline:
          warm and descriptive, NEVER "abnormal"; state the observation, then the "why" from the very
          numbers that tripped it, then ALWAYS the clinician nudge (guardrail #5). Sable names the PATTERN
@@ -340,18 +361,18 @@
     <string name="insights_flags_subtitle">Patterns Sable noticed in what you\'ve logged. These aren\'t a diagnosis.</string>
     <string name="insights_flag_clinician_nudge">Consider mentioning this to a clinician.</string>
     <string name="insights_flag_cycle_short_title">Your cycles have been coming closer together</string>
-    <string name="insights_flag_cycle_short_why">%1$d of your last %2$d cycles were shorter than %3$d days, which is the low end of the typical range.</string>
+    <string name="insights_flag_cycle_short_why">%1$d of the last %2$d cycles Sable could measure were shorter than %3$d days, which is the low end of the typical range.</string>
     <string name="insights_flag_cycle_long_title">Your cycles have been coming further apart</string>
-    <string name="insights_flag_cycle_long_why">%1$d of your last %2$d cycles were longer than %3$d days, which is the top of the typical range.</string>
+    <string name="insights_flag_cycle_long_why">%1$d of the last %2$d cycles Sable could measure were longer than %3$d days, which is the top of the typical range.</string>
     <string name="insights_flag_irregular_title">Your cycle length has been varying quite a bit</string>
-    <string name="insights_flag_irregular_why">Across your last %1$d cycles, the shortest and longest were about %2$d days apart. Up to %3$d days apart is typical.</string>
+    <string name="insights_flag_irregular_why">Across the last %1$d cycles Sable could measure, the shortest and longest were about %2$d days apart. Up to %3$d days apart is typical.</string>
     <string name="insights_flag_prolonged_title">Your periods have been lasting a while</string>
-    <string name="insights_flag_prolonged_why">%1$d of your last %2$d periods lasted more than %3$d days, which is the top of the typical range.</string>
+    <string name="insights_flag_prolonged_why">%1$d of the last %2$d periods Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
     <!-- Duration is the one flag that still fires on a hormonal method (E2). Bleeding on a method is a
          withdrawal bleed, so calling it a "period" here would contradict the masking note sitting
          directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
     <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
-    <string name="insights_flag_prolonged_why_masked">%1$d of your last %2$d bleeds lasted more than %3$d days, which is the top of the typical range.</string>
+    <string name="insights_flag_prolonged_why_masked">%1$d of the last %2$d bleeds Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
 
     <!-- Forward forecast (Phase 3.1, SCIENCE-FRAMEWORK.md §1). THE HONESTY RULE lives here: this is
          ALWAYS a date RANGE, never "your period is on the 14th" (§1 "Honesty / display"). The Cycle tab's
@@ -380,50 +401,36 @@
     <!-- The "why" — one per PredictionReason. Each explains the band WIDTH in the user's own terms, and
          never blames them for a wide one. -->
     <plurals name="insights_forecast_why_still_learning">
-        <item quantity="one">Sable is still learning your pattern. Based on your last %1$d cycle, this window is wide on purpose — it narrows as you log more.</item>
-        <item quantity="other">Sable is still learning your pattern. Based on your last %1$d cycles, this window is wide on purpose — it narrows as you log more.</item>
+        <item quantity="one">Sable is still learning your pattern. Based on the last %1$d cycle Sable could measure, this window is wide on purpose — it narrows as you log more.</item>
+        <item quantity="other">Sable is still learning your pattern. Based on the last %1$d cycles Sable could measure, this window is wide on purpose — it narrows as you log more.</item>
     </plurals>
     <plurals name="insights_forecast_why_regular">
-        <item quantity="one">Based on your last %1$d cycle, which has been very consistent — so the window is a narrow one.</item>
-        <item quantity="other">Based on your last %1$d cycles, which have been very consistent — so the window is a narrow one.</item>
+        <item quantity="one">Based on the last %1$d cycle Sable could measure, which has been very consistent — so the window is a narrow one.</item>
+        <item quantity="other">Based on the last %1$d cycles Sable could measure, which have been very consistent — so the window is a narrow one.</item>
     </plurals>
-    <!-- The shrinkage disclosure. The band's width is derived from VARIANCE only, so it cannot express the
-         systematic pull the population prior exerts on the window's CENTRE: expectedLength =
-         w*(your median) + (1-w)*29.3, with w = n/(n+PREDICTION_SHRINKAGE_KAPPA). The prior therefore holds
-         half or more of the answer whenever n <= kappa — and at those counts a user whose own cycles are
-         consistently long or short can be handed a narrow, confident window that the prior has dragged
-         off her actual date. The band cannot show that, so the copy must say it. Shown for n <= kappa
-         regardless of reason, since REGULAR fires from n=3 while the prior still holds 57%. -->
-    <plurals name="insights_forecast_prior_note">
-        <item quantity="one">With just %1$d cycle logged, Sable is still leaning at least as much on a typical cycle length as on yours, so the window may sit a few days off your own pattern. It shifts toward you as you log more.</item>
-        <item quantity="other">With only %1$d cycles logged, Sable is still leaning at least as much on a typical cycle length as on yours, so the window may sit a few days off your own pattern. It shifts toward you as you log more.</item>
-    </plurals>
-    <!-- The same disclosure for the case the count-based one misses. The prior keeps pulling the window's
-         centre well past n=4 — and HIGH confidence unlocks at n=6, so the count gate would switch OFF one
-         cycle before the strongest claim switches ON. A woman with six consistent 36-day cycles would then
-         read "very consistent / Confidence: high" over a window that never contains her date, while the
-         summary card directly above says "Typical cycle length: 36 days" — the contradiction sits on one
-         screen. So this fires on the OBSERVABLE gap instead of on n: whenever her own typical length falls
-         at or beyond the edge of the window being shown.
-         It must NOT reuse the prior note: at n=6 the prior holds only ~40%, so "leaning at least as much
-         on a typical cycle length as on yours" would itself be an overclaim. This names the number she can
-         already see and claims nothing about the split. Self-retires if PREDICTION_SHRINKAGE_KAPPA is
-         corrected (the shift collapses to under a day at every n). -->
+    <!-- Fires on the OBSERVABLE gap between the two numbers this screen shows: the summary card's
+         "typical cycle length" (a median of ALL logged history) and this window (the engine leans on the
+         most RECENT cycles and skip-filters). When her typical length sits at/beyond the window's edge —
+         mostly a user whose pattern has genuinely drifted — the screen would otherwise contradict itself
+         with no explanation. The wording names recency as the cause because, with the EB-derived
+         PREDICTION_SHRINKAGE_KAPPA_MEAN, recency IS the dominant cause (the population prior holds ≤20%
+         from the very first logged cycle) — and it makes no promise that the window will move back toward
+         the all-history number, because in a drift case it correctly won't. -->
     <plurals name="insights_forecast_shift_note">
-        <item quantity="one">Your cycles have typically run %1$d day, but Sable hasn\'t leaned fully onto your own pattern yet, so this window may sit a little off it. It keeps shifting toward you as you log more.</item>
-        <item quantity="other">Your cycles have typically run %1$d days, but Sable hasn\'t leaned fully onto your own pattern yet, so this window may sit a little off it. It keeps shifting toward you as you log more.</item>
+        <item quantity="one">Your cycles overall have typically run %1$d day, but this window leans on your most recent ones, so it can sit noticeably off that number.</item>
+        <item quantity="other">Your cycles overall have typically run %1$d days, but this window leans on your most recent ones, so it can sit noticeably off that number.</item>
     </plurals>
     <plurals name="insights_forecast_why_somewhat_variable">
-        <item quantity="one">Based on your last %1$d cycle, which varies by a few days — so the window spans a few days too.</item>
-        <item quantity="other">Based on your last %1$d cycles, which vary by a few days — so the window spans a few days too.</item>
+        <item quantity="one">Based on the last %1$d cycle Sable could measure, which varies by a few days — so the window spans a few days too.</item>
+        <item quantity="other">Based on the last %1$d cycles Sable could measure, which vary by a few days — so the window spans a few days too.</item>
     </plurals>
     <plurals name="insights_forecast_why_irregular">
-        <item quantity="one">Based on your last %1$d cycle, which varies quite a bit — so this window is deliberately wide. That\'s the honest range, not something you did wrong.</item>
-        <item quantity="other">Based on your last %1$d cycles, which vary quite a bit — so this window is deliberately wide. That\'s the honest range, not something you did wrong.</item>
+        <item quantity="one">Based on the last %1$d cycle Sable could measure, which varies quite a bit — so this window is deliberately wide. That\'s the honest range, not something you did wrong.</item>
+        <item quantity="other">Based on the last %1$d cycles Sable could measure, which vary quite a bit — so this window is deliberately wide. That\'s the honest range, not something you did wrong.</item>
     </plurals>
     <plurals name="insights_forecast_why_lifestage">
-        <item quantity="one">Based on your last %1$d cycle. Cycles are commonly more variable at your stage of life, so this window is deliberately wider.</item>
-        <item quantity="other">Based on your last %1$d cycles. Cycles are commonly more variable at your stage of life, so this window is deliberately wider.</item>
+        <item quantity="one">Based on the last %1$d cycle Sable could measure. Cycles are commonly more variable at your stage of life, so this window is deliberately wider.</item>
+        <item quantity="other">Based on the last %1$d cycles Sable could measure. Cycles are commonly more variable at your stage of life, so this window is deliberately wider.</item>
     </plurals>
     <!-- Masked reasons. On a hormonal method the bleed's timing is set by the method, so Sable must not
          narrate a regularity/cycle verdict from it — CycleFlagEngine already SUPPRESSES those very axes
@@ -432,12 +439,12 @@
          gates life-stage reads off method-driven bleeding, so LIFESTAGE_VARIABLE collapses into the
          neutral string too — leaving only a count and an honest statement of what Sable is doing. -->
     <plurals name="insights_forecast_why_masked">
-        <item quantity="one">Based on the last %1$d bleed you\'ve logged. A hormonal method sets the timing, so Sable doesn\'t read a cycle pattern from it — it simply projects from what you\'ve logged.</item>
-        <item quantity="other">Based on the last %1$d bleeds you\'ve logged. A hormonal method sets the timing, so Sable doesn\'t read a cycle pattern from them — it simply projects from what you\'ve logged.</item>
+        <item quantity="one">Based on the last %1$d bleed Sable could measure. A hormonal method sets the timing, so Sable doesn\'t read a cycle pattern from it — it simply projects from what you\'ve logged.</item>
+        <item quantity="other">Based on the last %1$d bleeds Sable could measure. A hormonal method sets the timing, so Sable doesn\'t read a cycle pattern from them — it simply projects from what you\'ve logged.</item>
     </plurals>
     <plurals name="insights_forecast_why_still_learning_masked">
-        <item quantity="one">Sable is still learning your pattern — based on the last %1$d bleed you\'ve logged, this window is wide on purpose. It narrows as you log more.</item>
-        <item quantity="other">Sable is still learning your pattern — based on the last %1$d bleeds you\'ve logged, this window is wide on purpose. It narrows as you log more.</item>
+        <item quantity="one">Sable is still learning your pattern — based on the last %1$d bleed Sable could measure, this window is wide on purpose. It narrows as you log more.</item>
+        <item quantity="other">Sable is still learning your pattern — based on the last %1$d bleeds Sable could measure, this window is wide on purpose. It narrows as you log more.</item>
     </plurals>
     <string name="insights_forecast_how_action">How Sable predicts this</string>
     <string name="insights_forecast_how_hide">Hide</string>

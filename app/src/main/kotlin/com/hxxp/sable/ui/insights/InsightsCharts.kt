@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
 
@@ -83,7 +84,15 @@ fun InsightChartCard(
                 }
             }
 
-            TextButton(onClick = { showTable = !showTable }) {
+            // stateDescription so TalkBack announces the toggle's state — the swapped content sits ABOVE
+            // the button (same rationale, and same strings, as the forecast card's disclosure toggle).
+            val tableState = stringResource(
+                if (showTable) R.string.insights_state_expanded else R.string.insights_state_collapsed,
+            )
+            TextButton(
+                onClick = { showTable = !showTable },
+                modifier = Modifier.semantics { stateDescription = tableState },
+            ) {
                 Text(stringResource(if (showTable) R.string.insights_show_chart else R.string.insights_view_as_table))
             }
         }
@@ -95,11 +104,14 @@ fun InsightChartCard(
 private fun DataTable(headerValue: String, rows: List<Pair<String, String>>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Deliberately NOT heading(): a column label is not a section heading, and marking it would
+            // inject a stop into TalkBack's heading-jump navigation whenever a table is open. (This was
+            // fixed once before and regressed in a file rewrite — hence the guard comment.)
             Text(
                 text = stringResource(R.string.insights_table_when),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).semantics { heading() },
+                modifier = Modifier.weight(1f),
             )
             Text(text = headerValue, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

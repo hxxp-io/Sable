@@ -174,8 +174,32 @@ object ClinicalConstants {
     const val PREDICTION_MIN_CYCLES_TO_PREDICT: Int = 1
     /** Cycles needed before the engine may claim HIGH confidence ("full personalization", SCIENCE §1). */
     const val PREDICTION_MIN_CYCLES_FOR_FULL_CONFIDENCE: Int = 6
-    /** Empirical-Bayes shrinkage weight on the personal estimate = n / (n + κ). Higher κ = trust data slower. */
-    const val PREDICTION_SHRINKAGE_KAPPA: Double = 4.0
+    /**
+     * Empirical-Bayes shrinkage for the expected-length (MEAN) estimate: personal weight = n / (n + κ).
+     *
+     * κ is NOT a free tuning knob. Under the standard normal–normal empirical-Bayes model the posterior
+     * mean is (n·ȳ + (σ²/τ²)·μ)/(n + σ²/τ²), so κ ≡ σ²_within / σ²_between — computable directly from
+     * the two SD priors declared below: 2.6² / 5.2² = 0.25. Because between-woman spread is TWICE
+     * within-woman spread, a user's own cycles are highly informative about her own mean, and the weight
+     * on her data should rise fast (n=1 → 80%). The previous value of 4.0 (n=1 → 20%) treated the
+     * population as ~16× more homogeneous than the cited evidence and systematically dragged every
+     * estimate toward 29.3 — a woman with twelve flawless 40-day cycles was predicted at 37, outside her
+     * own band, while labelled "very consistent / high confidence". Verified independently three times
+     * (two validators + a hand derivation) before changing; INSIGHTS-PLAN.md §5c F3-0 records the audit.
+     * Provenance: Bull/Natural Cycles npj Digit Med 2019 (the SD priors) [T1] 🟢; Efron–Morris EB canon.
+     */
+    const val PREDICTION_SHRINKAGE_KAPPA_MEAN: Double = 0.25
+
+    /**
+     * Separate, deliberately SLOWER shrinkage schedule for the band-width (SD) estimate. The EB κ above
+     * is optimal for the mean, but a sample SD from 2–3 cycles is far noisier than a sample mean (its
+     * sampling error shrinks with degrees of freedom, and a 2-sample SD of two similar cycles can be ~0
+     * by luck) — trusting it at the mean's schedule would collapse the band to the floor at n=2 and
+     * under-cover exactly the users we know least about. Keeping the personal-SD weight slow means band
+     * WIDTHS and confidence tiers are unchanged by the κ_mean correction; only the window's CENTRE moved.
+     * [JUDGMENT] — retained pending a proper df-based weighting; conservative direction (wider early).
+     */
+    const val PREDICTION_SHRINKAGE_KAPPA_SD: Double = 4.0
     /** Within-woman cycle-length SD prior (days) — the cold-start band-width prior (NOT the between-woman SD). */
     const val POP_WITHIN_WOMAN_SD_DAYS: Double = 2.6
     /** Between-woman cycle-length SD (days) — the wider first-cycle band floor before personal SD exists. */

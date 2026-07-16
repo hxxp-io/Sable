@@ -88,7 +88,7 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
         )
 
         val history = state.history
-        if (history == null || !history.hasAnyData) {
+        if (history == null || !state.hasAnyData) {
             Text(
                 text = stringResource(R.string.insights_empty_body),
                 style = MaterialTheme.typography.bodyLarge,
@@ -96,7 +96,7 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             )
         } else {
             if (state.maskingActive) MaskingNote()
-            TypicalCycleCard(history, state.flowHistory)
+            TypicalCycleCard(history, state.flowHistory, state.maskingActive)
             // Flags sit directly under the summary, ABOVE the trends: a "worth mentioning to a clinician"
             // pattern is the most actionable thing on this page when it fires, and burying it below three
             // charts would cost the user two screens of scrolling. They are rare and take no space when
@@ -105,11 +105,20 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             // Forward look (INSIGHTS-PLAN.md 3.1). Sits below the flags — a "worth mentioning" pattern
             // outranks planning — and above the trends, since "what's next" is why most people open this.
             state.prediction?.let {
-                ForecastCard(it, state.todayEpochDay, state.maskingActive, history.typicalCycleLengthDays)
+                ForecastCard(
+                    prediction = it,
+                    todayEpochDay = state.todayEpochDay,
+                    maskingActive = state.maskingActive,
+                    // Only the number the summary tile actually SHOWS (same ≥2-sample floor): the shift
+                    // note exists to explain a visible on-screen contradiction, so below the floor —
+                    // where the tile says "still learning" — there is no shown number to contradict.
+                    ownTypicalCycleLengthDays = history.typicalCycleLengthDays
+                        .takeIf { _ -> history.completedCycleCount >= MIN_TYPICAL_SAMPLES },
+                )
             }
             // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
             if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
-            if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history)
+            if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history, state.maskingActive)
             if (state.flowHistory.perCyclePeaks.size >= MIN_CHART_POINTS) FlowTrendChartCard(state.flowHistory)
         }
     }
@@ -128,7 +137,7 @@ private fun MaskingNote() {
 }
 
 @Composable
-private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory) {
+private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory, maskingActive: Boolean) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
@@ -146,8 +155,13 @@ private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory) {
                 value = regularityValue(h),
             )
             StatTile(
-                label = stringResource(R.string.insights_period_length_label),
-                value = durationValue(h),
+                // E1: on a hormonal method the bleed is withdrawal/breakthrough — the masking note
+                // directly above says it isn't a true period, so this tile must not call it one.
+                label = stringResource(
+                    if (maskingActive) R.string.insights_period_length_label_masked
+                    else R.string.insights_period_length_label,
+                ),
+                value = durationValue(h, maskingActive),
                 sub = rangeText(h.bleedingDurationMinDays, h.bleedingDurationMaxDays),
             )
             // The fourth FIGO vital sign, VOLUME — the user's own ordinal flow tier, never a mL figure.
@@ -183,19 +197,20 @@ private fun ForecastCard(
     var showHow by rememberSaveable { mutableStateOf(false) }
     val windowHasPassed = prediction.latestStartEpochDay < todayEpochDay
 
-    // Two disclosures for one defect, because the band can only express VARIANCE while the population
-    // prior also pulls the window's CENTRE (see INSIGHTS-PLAN.md §5c F3-0/F3-a):
-    //  • while the prior holds half or more of the estimate (n ≤ κ), say so outright;
-    //  • past that the count gate goes quiet, but the pull does not — and HIGH confidence unlocks at n=6,
-    //    so the strongest claim would arrive with no caveat at all. Fall back to the OBSERVABLE gap: if
-    //    the user's own typical length lies at or beyond the edge of the window being shown, the summary
-    //    card above already contradicts this one on the same screen, so it must be named.
-    val priorDominates = prediction.basedOnCycleCount <= ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA
+    // The one disclosure the band cannot make itself: when the window sits at odds with the "typical
+    // cycle length" number shown in the summary card directly above (the engine leans on the RECENT
+    // cycles and skip-filters; the summary medians all history — INSIGHTS-PLAN.md §5c F3-d), the same
+    // screen would otherwise show two contradicting numbers with no explanation. Gate on the OBSERVABLE
+    // gap: her displayed typical length lying at or beyond the edge of the displayed window. (The old
+    // second gate — "prior holds half the estimate", n ≤ κ — retired itself when κ_mean was corrected
+    // to its EB-derived 0.25: no cycle count is ≤ 0.25, and the prior now holds ≤20% from the first log.)
     val halfWidthDays = (prediction.latestStartEpochDay - prediction.likelyStartEpochDay).toInt()
     val ownPatternShiftDays = ownTypicalCycleLengthDays
         ?.let { abs(it - prediction.expectedCycleLengthDays) }
         ?: 0
-    val windowSitsOffOwnPattern = !priorDominates &&
+    // Suppressed under masking: "your cycles have typically run N days" is a cycle-pattern read, and the
+    // masked reason line directly above says Sable doesn't make one from method-driven bleeding (E1/E6).
+    val windowSitsOffOwnPattern = !maskingActive &&
         ownTypicalCycleLengthDays != null &&
         ownPatternShiftDays >= halfWidthDays
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -240,22 +255,7 @@ private fun ForecastCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // The band is built from variance alone, so it cannot express how far the population
-                // prior has pulled the window's CENTRE while the user's history is short. At n <= kappa
-                // the prior holds half or more of the estimate, and a consistently long- or short-cycled
-                // user can otherwise be shown a narrow, confident window that is simply in the wrong
-                // place. The band can't show that; this line says it out loud.
-                if (priorDominates) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.insights_forecast_prior_note,
-                            prediction.basedOnCycleCount,
-                            prediction.basedOnCycleCount,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (windowSitsOffOwnPattern && ownTypicalCycleLengthDays != null) {
+                if (windowSitsOffOwnPattern && ownTypicalCycleLengthDays != null) {
                     Text(
                         text = pluralStringResource(
                             R.plurals.insights_forecast_shift_note,
@@ -455,17 +455,35 @@ private fun StatTile(label: String, value: String, sub: String? = null) {
 
 // ── Value builders (composable, because they resolve plural/label string resources) ──────────────────
 
-@Composable
-private fun cycleLengthValue(h: CycleHistory): String =
-    h.typicalCycleLengthDays?.let { days(it) } ?: stringResource(R.string.insights_still_learning_cycle)
+// A "typical" tile needs at least two samples: a single cycle/period/peak is a data point, not a
+// pattern, and labelling it "typical" is quiet false precision (guardrail #4). Below the floor the
+// tiles keep their honest "still learning" invitations. (Display sufficiency, not a clinical value.)
+private const val MIN_TYPICAL_SAMPLES = 2
 
 @Composable
-private fun durationValue(h: CycleHistory): String =
-    h.typicalBleedingDurationDays?.let { days(it) } ?: stringResource(R.string.insights_still_learning_duration)
+private fun cycleLengthValue(h: CycleHistory): String =
+    h.typicalCycleLengthDays
+        ?.takeIf { h.completedCycleCount >= MIN_TYPICAL_SAMPLES }
+        ?.let { days(it) }
+        ?: stringResource(R.string.insights_still_learning_cycle)
+
+@Composable
+private fun durationValue(h: CycleHistory, maskingActive: Boolean): String =
+    h.typicalBleedingDurationDays
+        ?.takeIf { h.durationSampleCount >= MIN_TYPICAL_SAMPLES }
+        ?.let { days(it) }
+        ?: stringResource(
+            // The invitation names the thing to log; under masking that thing is a bleed, not a period.
+            if (maskingActive) R.string.insights_still_learning_duration_masked
+            else R.string.insights_still_learning_duration,
+        )
 
 @Composable
 private fun flowValue(flow: FlowHistory): String =
-    flow.typicalPeak?.let { flowLabel(it) } ?: stringResource(R.string.insights_still_learning_flow)
+    flow.typicalPeak
+        ?.takeIf { flow.cyclesWithFlowCount >= MIN_TYPICAL_SAMPLES }
+        ?.let { flowLabel(it) }
+        ?: stringResource(R.string.insights_still_learning_flow)
 
 /** "Light–Heavy" spread of the per-cycle peaks, or null when every cycle peaked at the same tier. */
 @Composable
@@ -540,23 +558,41 @@ private fun CycleLengthChartCard(h: CycleHistory) {
     )
 }
 
-/** Period (bleeding) length over time, with a dashed reference line at the ≤8-day "prolonged" threshold. */
+/**
+ * Period (bleeding) length over time, with a dashed reference line at the ≤8-day "prolonged" threshold.
+ * Under a hormonal method every "period(s)" is relabelled "bleed(s)" (E1) — the masking note on the same
+ * screen says the bleeding isn't a true period, so this card must not call it one.
+ */
 @Composable
-private fun DurationChartCard(h: CycleHistory) {
+private fun DurationChartCard(h: CycleHistory, maskingActive: Boolean) {
     val values = h.periodDurations.map { it.durationDays }
     val min = values.min()
     val max = values.max()
     val median = h.typicalBleedingDurationDays ?: min
     val ref = ClinicalConstants.BLEEDING_DURATION_NORMAL_MAX_DAYS
     val takeaway = if (min == max) {
-        pluralStringResource(R.plurals.insights_duration_takeaway_same, min, min, ref)
+        pluralStringResource(
+            if (maskingActive) R.plurals.insights_duration_takeaway_same_masked
+            else R.plurals.insights_duration_takeaway_same,
+            min, min, ref,
+        )
     } else {
-        stringResource(R.string.insights_duration_takeaway_range, min, max, median, ref)
+        stringResource(
+            if (maskingActive) R.string.insights_duration_takeaway_range_masked
+            else R.string.insights_duration_takeaway_range,
+            min, max, median, ref,
+        )
     }
     InsightChartCard(
-        title = stringResource(R.string.insights_duration_chart_title),
+        title = stringResource(
+            if (maskingActive) R.string.insights_duration_chart_title_masked
+            else R.string.insights_duration_chart_title,
+        ),
         takeaway = takeaway,
-        chartA11y = stringResource(R.string.insights_duration_a11y, values.size, min, max, median, ref),
+        chartA11y = stringResource(
+            if (maskingActive) R.string.insights_duration_a11y_masked else R.string.insights_duration_a11y,
+            values.size, min, max, median, ref,
+        ),
         caption = stringResource(R.string.insights_duration_ref_caption),
         tableHeaderValue = stringResource(R.string.insights_table_length),
         tableRows = h.periodDurations.map { formatShortDate(it.startEpochDay) to days(it.durationDays) },
@@ -589,8 +625,11 @@ private fun FlowTrendChartCard(flow: FlowHistory) {
     val typicalLabel = flowLabel(typical)
     val count = peaks.size
     val sameTier = lightest == heaviest
+    // "Cycle's heaviest day", never "your period peaked": the peak is the max over the whole cycle
+    // window (a mid-cycle bleed can be it), and only cycles WITH flow logged appear — the copy carries
+    // that count so "each" can never over-claim cycles that logged nothing.
     val takeaway = if (sameTier) {
-        stringResource(R.string.insights_flow_takeaway_same, typicalLabel)
+        pluralStringResource(R.plurals.insights_flow_takeaway_same, count, count, typicalLabel)
     } else {
         stringResource(R.string.insights_flow_takeaway_range, lightestLabel, heaviestLabel, typicalLabel)
     }
@@ -603,7 +642,11 @@ private fun FlowTrendChartCard(flow: FlowHistory) {
         title = stringResource(R.string.insights_flow_chart_title),
         takeaway = takeaway,
         chartA11y = chartA11y,
-        caption = stringResource(R.string.insights_flow_scale_caption),
+        caption = stringResource(
+            R.string.insights_flow_scale_caption,
+            flowLabel(FlowIntensity.SPOTTING),
+            flowLabel(FlowIntensity.FLOODING),
+        ),
         tableHeaderValue = stringResource(R.string.insights_table_flow),
         tableRows = peaks.map { formatShortDate(it.startEpochDay) to flowLabel(it.peak) },
         chart = {

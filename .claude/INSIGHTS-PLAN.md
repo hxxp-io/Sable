@@ -317,8 +317,18 @@ increment; these are the agreed *next* refinements to that surface, not defects 
 
 ## 5c. Phase 3 follow-ups raised by dual validation (logged, not yet built)
 
-- **F3-0 · `PREDICTION_SHRINKAGE_KAPPA = 4.0` contradicts the project's own priors by ~16× — the ROOT
-  cause of F3-a, and the highest-value fix on this list. [NEEDS HUMAN + SCIENCE §1 SIGN-OFF]**
+- **F3-0 · ✅ FIXED (repair pass, 2026-07-16, human-authorized "fix any mistakes").** Implemented as a
+  SPLIT, not a blind swap: `PREDICTION_SHRINKAGE_KAPPA_MEAN = 0.25` (the EB-derived σ²within/σ²between)
+  for the expected-length blend, while the band/SD blend keeps a deliberately slower schedule
+  (`PREDICTION_SHRINKAGE_KAPPA_SD = 4.0`) because a sample SD from 2–3 cycles is mostly noise and the
+  mean-optimal weight would collapse early bands to the floor. Net effect: window CENTRES move to the
+  evidence-correct place (12×40d user: 37→40 ✅, locked by `consistentLongCycledUser_windowContainsHerActualDate`);
+  band widths and confidence tiers are byte-identical to before. The forecast card's prior-dominance
+  disclosure retired itself as designed (removed, with its string and tests); the shift note remains for
+  the drift case (F3-d) with corrected wording. F3-a is thereby dissolved except for the drift residual.
+  Original finding preserved below for the audit trail:
+  **`PREDICTION_SHRINKAGE_KAPPA = 4.0` contradicts the project's own priors by ~16× — the ROOT
+  cause of F3-a, and the highest-value fix on this list.**
   Both validators converged on this independently (one via the symptom, one via the maths), and it was
   re-derived a third time before logging. Under the standard normal–normal empirical-Bayes model the
   shrinkage weight is `w = n/(n + σ²_within/σ²_between)` — so κ is not a free parameter, it *is*
@@ -342,7 +352,13 @@ increment; these are the agreed *next* refinements to that surface, not defects 
   it as a side effect of a UI task**: it moves the centre of every prediction in the product, so it wants
   its own checkpoint, a `SCIENCE-FRAMEWORK.md` §1 cross-check against the cited papers, and the human's
   sign-off. Fixing it would also dissolve most of F3-a.
-- **F3-a · The band expresses variance but not shrinkage BIAS — engine-level, needs a §1 cross-check.**
+- **F3-a · ✅ DISSOLVED by F3-0 (repair pass, 2026-07-16), except the drift residual now covered under
+  F3-d.** With κ_mean = 0.25 the prior's pull on the centre is ≤ ~2 days at n=1 and under a day from n=2,
+  well inside the ±2-day band floor — so the bias the band couldn't express no longer materially exists,
+  and the count-gated `insights_forecast_prior_note` described below was REMOVED as dead honesty-UI (its
+  gate `n ≤ κ` is unreachable at κ=0.25). The observable-gap shift note remains for the drift case.
+  Original finding for the audit trail:
+  **The band expresses variance but not shrinkage BIAS — engine-level, needs a §1 cross-check.**
   `expectedLength = w·(personal median) + (1−w)·POP_MEAN_CYCLE_LENGTH_DAYS`, `w = n/(n+κ)`, but the band's
   half-width derives from `effectiveSd` — *variance only*. The prior's systematic pull on the window's
   CENTRE, `(1−w)·(personalCenter − 29.3)`, is never added to the width. Executed consequences: a user with
@@ -361,7 +377,14 @@ increment; these are the agreed *next* refinements to that surface, not defects 
   still shrunk toward `POP_MEAN_CYCLE_LENGTH_DAYS`, an **ovulatory** population mean that R4 says does not
   apply to withdrawal bleeds. Pre-existing on Home; the forecast card is the second surface, so build R4
   rather than let it accrete.
-- **F3-d · The two cards disagree about what "typical" means — a drifted user gets a misattributed note.**
+- **F3-d · ⚠ PARTIALLY FIXED (repair pass, 2026-07-16).** The misattributed sentence is corrected: the
+  shift note now names recency as the cause ("this window leans on your most recent ones") — true in the
+  drift case — and no longer promises the window will move back toward the all-history number. The chart
+  takeaway's false "recent" ("Your recent cycles have run…" over ALL history) was also fixed ("Your
+  cycles have run…"). REMAINING: the two cards still *compute* "typical" differently (all-history median
+  vs recency-windowed engine estimate); aligning them is a UX/product decision (windowing the summary
+  changes displayed values app-wide). Original finding for the audit trail:
+  **The two cards disagree about what "typical" means — a drifted user gets a misattributed note.**
   `CycleHistoryCalculator.typicalCycleLengthDays` medians **all** logged cycles (no recency window, no skip
   filter), while the prediction engine windows to `PREDICTION_RECENCY_WINDOW_CYCLES` (12) and drops skips.
   They usually agree, but when an old regime outnumbers the new one *and* falls outside the engine's

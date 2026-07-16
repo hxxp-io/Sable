@@ -56,4 +56,14 @@ class ClinicalConstantsTest {
         // Guardrail (SCIENCE-FRAMEWORK.md §0/§9): do NOT assume a 14-day luteal phase.
         assertEquals(12.4, ClinicalConstants.POP_MEAN_LUTEAL_DAYS, 0.0001)
     }
+
+    @Test
+    fun meanShrinkage_isTheEbDerivation_notAFreeKnob() {
+        // κ_mean ≡ σ²within/σ²between under normal–normal empirical Bayes. Pinning the DERIVATION (not
+        // just the value) means an edit to either SD prior that forgets κ_mean desyncs loudly here —
+        // the old free-knob 4.0 (~16× off) is how every prediction centre got dragged toward 29.3.
+        val derived = (ClinicalConstants.POP_WITHIN_WOMAN_SD_DAYS * ClinicalConstants.POP_WITHIN_WOMAN_SD_DAYS) /
+            (ClinicalConstants.POP_BETWEEN_WOMAN_SD_DAYS * ClinicalConstants.POP_BETWEEN_WOMAN_SD_DAYS)
+        assertEquals(derived, ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA_MEAN, 1e-9)
+    }
 }

@@ -66,7 +66,7 @@ class InsightsContentTest {
         rule.onNodeWithText("Your typical cycle").assertExists()
         rule.onNodeWithText("28 days", substring = true).assertExists()
         rule.onNodeWithText("Steady", substring = true).assertExists()
-        rule.onNodeWithText("Log a period", substring = true).assertExists() // duration still-learning
+        rule.onNodeWithText("end-dated periods", substring = true).assertExists() // duration still-learning
     }
 
     @Test
@@ -84,7 +84,7 @@ class InsightsContentTest {
             listOf(p(0, 4), p(28, 33), p(60, 65), p(88, 93)), todayEpochDay = 130L, ageYears = 30,
         )
         rule.setContent { SableTheme { InsightsContent(InsightsUiState(false, h.hasAnyData, h, false, todayEpochDay = 130L)) } }
-        rule.onNodeWithText("Your recent cycles have run", substring = true).assertExists()
+        rule.onNodeWithText("Your cycles have run", substring = true).assertExists()
         rule.onNodeWithText("Your periods have lasted", substring = true).assertExists()
     }
 
@@ -102,6 +102,27 @@ class InsightsContentTest {
     fun hormonalMethod_showsMaskingNote() {
         rule.setContent { SableTheme { InsightsContent(state(listOf(p(0), p(28), p(58), p(86)), masking = true)) } }
         rule.onNodeWithText("hormonal method", substring = true).assertExists()
+    }
+
+    @Test
+    fun hormonalMethod_relabelsDurationSurfaces_asBleedingNotPeriods() {
+        // E1: the masking note says the bleeding isn't a true period, so the duration tile + chart on the
+        // same screen must not call it one.
+        val periods = listOf(p(0, 9), p(28, 37), p(58, 67), p(86, 95))
+        rule.setContent { SableTheme { InsightsContent(state(periods, masking = true)) } }
+        rule.onNodeWithText("Typical bleeding length").assertExists()
+        rule.onNodeWithText("Typical period length").assertDoesNotExist()
+        rule.onNodeWithText("Bleeding length over time").assertExists()
+        rule.onNodeWithText("Period length over time").assertDoesNotExist()
+    }
+
+    @Test
+    fun singleCompletedCycle_holdsTheTypicalTiles_asStillLearning() {
+        // One completed cycle is a data point, not a pattern — "Typical cycle length: 28 days" off n=1
+        // would be quiet false precision. The tile keeps its invitation until two samples exist.
+        rule.setContent { SableTheme { InsightsContent(state(listOf(p(0), p(28)))) } }
+        rule.onNodeWithText("Log another period to see this").assertExists()
+        rule.onNodeWithText("28 days", substring = true).assertDoesNotExist()
     }
 
     // Flow peaks: cycle 1 [0,28) MEDIUM, cycle 2 [28,58) HEAVY, cycle 3 [58,86) MEDIUM → typical MEDIUM.
@@ -329,44 +350,47 @@ class InsightsContentTest {
                 InsightsContent(forecastState(pred(basedOn = 1, reason = PredictionReason.STILL_LEARNING, confidence = PredictionConfidence.LOW)))
             }
         }
-        rule.onNodeWithText("last 1 cycle,", substring = true).assertExists() // not "1 cycles"
+        rule.onNodeWithText("1 cycle Sable could measure", substring = true).assertExists() // not "1 cycles"
     }
 
     @Test
-    fun forecast_whilePriorDominates_warnsTheWindowMaySitOffYourPattern() {
-        // n=3 fires reason=REGULAR, but the population prior still holds ~57% of the estimate — enough to
-        // drag the window several days off a consistently long- or short-cycled user. The band is built
-        // from variance and cannot express that, so the card must say it.
+    fun forecast_onAHormonalMethod_suppressesTheShiftNote() {
+        // "Your cycles overall have typically run N days" is a cycle-pattern read; under masking the
+        // reason line above says Sable doesn't make one from method-driven bleeding, so it must not.
+        val sixLongCycles = listOf(p(0), p(36), p(72), p(108), p(144), p(180), p(216))
         rule.setContent {
-            SableTheme { InsightsContent(forecastState(pred(basedOn = 3, reason = PredictionReason.REGULAR))) }
+            SableTheme {
+                InsightsContent(
+                    forecastState(pred(earliest = 249L, likely = 251L, latest = 253L, basedOn = 6), today = 220L, masking = true, periods = sixLongCycles),
+                )
+            }
         }
-        rule.onNodeWithText("may sit a few days off your own pattern", substring = true).assertExists()
+        rule.onNodeWithText("doesn't read a cycle pattern", substring = true).assertExists()
+        rule.onNodeWithText("leans on your most recent ones", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun forecast_withEnoughHistory_dropsThePriorWarning() {
-        // Past the shrinkage constant the user's own history leads, so the count-based caveat must not
-        // linger — the window here sits ON her own 28-day pattern, so nothing needs disclosing.
+    fun forecast_onPatternWindow_showsNoShiftNote() {
+        // The window sits ON her own 28-day pattern (pred() default expectedCycleLengthDays = 28 matches
+        // the 28-day fixture history), so there is no contradiction to disclose and no note may render.
         rule.setContent {
             SableTheme { InsightsContent(forecastState(pred(basedOn = 8, reason = PredictionReason.REGULAR))) }
         }
-        rule.onNodeWithText("may sit a few days off your own pattern", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("hasn't leaned fully onto your own pattern", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("leans on your most recent ones", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun forecast_regularLongCycledUser_isToldTheWindowSitsOffHerPattern() {
-        // THE case the count gate misses: six consistent 36-day cycles. The prior drags the estimate to
-        // ~33, so the window (±2) never contains her real date — while reason=REGULAR and confidence=HIGH
-        // claim the opposite, and the summary card directly above says "Typical cycle length: 36 days".
-        // She did nothing unusual; without this note the screen contradicts itself in her field of view.
+    fun forecast_windowOffHerTypicalLength_namesTheGapSheCanSee() {
+        // The summary card says "Typical cycle length: 36 days" (median of all history) while the window
+        // is centred off it — e.g. her pattern drifted and the engine correctly leans on recent cycles.
+        // Without this note the same screen shows two contradicting numbers with no explanation.
         val sixLongCycles = listOf(p(0), p(36), p(72), p(108), p(144), p(180), p(216))
         rule.setContent {
             SableTheme {
                 InsightsContent(
                     forecastState(
                         pred(
-                            earliest = 249L, likely = 251L, latest = 253L, // engine centre ~33d, not her 36
+                            earliest = 249L, likely = 251L, latest = 253L, // gate input: expectedCycleLengthDays=28 vs her 36-day typical
                             basedOn = 6,
                             reason = PredictionReason.REGULAR,
                             confidence = PredictionConfidence.HIGH,
@@ -378,9 +402,10 @@ class InsightsContentTest {
             }
         }
         rule.onNodeWithText("typically run 36 days", substring = true).assertExists()
-        rule.onNodeWithText("hasn't leaned fully onto your own pattern", substring = true).assertExists()
-        // And it must NOT borrow the prior-note wording, which would overclaim at n=6 (prior is ~40%).
-        rule.onNodeWithText("leaning at least as much", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("leans on your most recent ones", substring = true).assertExists()
+        // The note must not promise the window will move back toward the all-history number — in a
+        // genuine drift case it correctly won't.
+        rule.onNodeWithText("shifting toward you", substring = true).assertDoesNotExist()
     }
 
     @Test

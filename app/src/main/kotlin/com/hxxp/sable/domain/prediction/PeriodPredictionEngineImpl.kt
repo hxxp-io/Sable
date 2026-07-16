@@ -19,12 +19,15 @@ import kotlin.math.sqrt
  *     un-logged period) is excluded from the estimate, so one missed log can't inflate the forecast;
  *     a genuine long cycle (not near a 2×/3× multiple) is kept.
  *  3. **Empirical-Bayes shrinkage** (`empirical-bayes-shrinkage-cold-start`) — the expected length is a
- *     weight-blend of the user's own estimate and the population prior (29.3 d), where the personal
- *     weight w = n/(n+κ) GROWS with the number of cycles. New users get an honest wide prior-dominated
- *     estimate; the model personalizes itself automatically as data accumulates.
+ *     weight-blend of the user's own estimate and the population prior (29.3 d), with the personal
+ *     weight w = n/(n+κ_mean) where κ_mean = σ²within/σ²between (EB-derived, 0.25). Because women differ
+ *     from each other far more than a woman's own cycles differ from themselves, even ONE logged cycle
+ *     earns 80% weight — the prediction leans on HER from the start, and the honest uncertainty lives in
+ *     the BAND, not in dragging the centre toward the population mean.
  *  4. **Personal-SD calibrated band** (`calibrated-confidence-tiers-coverage`) — the band width comes
- *     from the user's OWN SD (shrunk toward a population SD prior when data is thin), so it tightens as
- *     the user proves regular and widens when they're irregular. Never tighter than ±1 day (honesty rule).
+ *     from the user's OWN SD, shrunk toward a population SD prior on a deliberately SLOWER schedule
+ *     (κ_sd): a variance estimated from 2–3 cycles is mostly noise, so early bands stay honestly wide.
+ *     Never tighter than ±[ClinicalConstants.PREDICTION_BAND_MIN_HALF_WIDTH_DAYS] days (honesty rule).
  *  5. **Age widening** (`lifestage-gynage-band-widening`) — teens / perimenopause (U-shaped variability)
  *     get a wider band + confidence capped at MODERATE; this is life-stage-normal, not "irregular".
  *
@@ -53,9 +56,14 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
         val personalCenter = median(used)
         val personalSd = if (used.size >= 2) sampleSd(used) else null
 
-        // (3) Empirical-Bayes shrinkage — blend personal ↔ population prior, weighted by n.
-        val w = n / (n + ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA)
-        val expectedLength = w * personalCenter + (1 - w) * ClinicalConstants.POP_MEAN_CYCLE_LENGTH_DAYS
+        // (3) Empirical-Bayes shrinkage — blend personal ↔ population prior. The MEAN and the SD use
+        // DIFFERENT schedules on purpose: κ_mean is the EB-derived σ²within/σ²between (a mean from even
+        // one cycle is quite informative, because women differ from each other far more than a woman's
+        // own cycles differ from themselves), while the SD keeps a slower schedule because a variance
+        // estimated from 2–3 cycles is mostly noise (see the two constants' KDoc).
+        val wMean = n / (n + ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA_MEAN)
+        val expectedLength =
+            wMean * personalCenter + (1 - wMean) * ClinicalConstants.POP_MEAN_CYCLE_LENGTH_DAYS
         val expectedLengthDays = expectedLength.roundToInt()
 
         // (4) Band width from the user's OWN SD, shrunk toward an SD prior. Age extremes (teens /
@@ -68,7 +76,8 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
             n >= ClinicalConstants.PREDICTION_MIN_CYCLES_FOR_CONFIDENCE -> ClinicalConstants.POP_WITHIN_WOMAN_SD_DAYS
             else -> ClinicalConstants.POP_BETWEEN_WOMAN_SD_DAYS
         }
-        val effectiveSd = w * (personalSd ?: priorSd) + (1 - w) * priorSd
+        val wSd = n / (n + ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA_SD)
+        val effectiveSd = wSd * (personalSd ?: priorSd) + (1 - wSd) * priorSd
 
         val halfWidth = max(
             (ClinicalConstants.PREDICTION_BAND_COVERAGE_MULTIPLIER * effectiveSd).roundToInt(),

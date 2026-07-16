@@ -15,7 +15,12 @@ enum class PredictionConfidence { LOW, MODERATE, HIGH }
  * The reason is the honesty rule made visible: it always explains WHY the band is tight or wide.
  */
 enum class PredictionReason {
-    /** Fewer than [ClinicalConstants.PREDICTION_MIN_CYCLES_FOR_CONFIDENCE] cycles — prior-dominated, wide, "still learning". */
+    /**
+     * Fewer than [ClinicalConstants.PREDICTION_MIN_CYCLES_FOR_CONFIDENCE] cycles — the BAND stays wide
+     * (population-SD prior) and confidence LOW. The centre already leans on the user's own cycles
+     * (EB-derived κ_mean: 80% personal weight from n=1), so "still learning" describes width, not the
+     * centre being population-dominated.
+     */
     STILL_LEARNING,
     /** Low personal SD → the user's cycles are very regular → a tight band. */
     REGULAR,

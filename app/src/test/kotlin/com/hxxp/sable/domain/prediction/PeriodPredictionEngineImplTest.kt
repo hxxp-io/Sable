@@ -53,17 +53,31 @@ class PeriodPredictionEngineImplTest {
         assertNull(predict(listOf(anchor))) // one period start = 0 completed cycles
     }
 
-    @Test fun oneCycle_predicts_priorDominated_lowConfidence() {
-        // One 40-day cycle: shrinkage pulls the estimate heavily toward the 29.3-day population prior.
+    @Test fun oneCycle_leansOnHerOwnCycle_notThePopulation_yetStaysWideAndLow() {
+        // One 40-day cycle. κ_mean is EB-derived (σ²within/σ²between = 0.25), so even a single cycle
+        // earns 80% weight: 0.8×40 + 0.2×29.3 ≈ 38 — the estimate leans on HER, not on 29.3. (The old
+        // κ=4.0 predicted 31 here, which is how a consistently long-cycled user ended up with confident
+        // windows that never contained her date.) The honest uncertainty lives in the BAND instead:
+        // cold-start width comes from the between-woman SD prior, and confidence stays LOW.
         val p = predict(starts(40))!!
         assertBandInvariants(p)
         assertEquals(PredictionConfidence.LOW, p.confidence)
         assertEquals(PredictionReason.STILL_LEARNING, p.reason)
         assertEquals(1, p.basedOnCycleCount)
-        // Prior-dominated: expected length is well below the observed 40 (blended toward ~29).
-        assertTrue("prior-dominated (< 34)", p.expectedCycleLengthDays < 34)
-        // Cold-start band is wide (uses the between-woman SD prior).
+        assertEquals(38, p.expectedCycleLengthDays)
         assertTrue("wide cold-start band", p.latestStartEpochDay - p.earliestStartEpochDay >= 10)
+    }
+
+    @Test fun consistentLongCycledUser_windowContainsHerActualDate() {
+        // THE case that motivated the κ_mean fix: 12 flawless 40-day cycles. Her true next start is
+        // lastStart + 40; the window must contain it (it previously centred on 37 and missed, forever).
+        val s = starts(*IntArray(12) { 40 })
+        val p = predict(s)!!
+        val trueNext = s.last() + 40
+        assertTrue(
+            "window [${p.earliestStartEpochDay}..${p.latestStartEpochDay}] must contain her real date $trueNext",
+            trueNext in p.earliestStartEpochDay..p.latestStartEpochDay,
+        )
     }
 
     // ── Regular user: adapts + earns confidence ────────────────────────────────
