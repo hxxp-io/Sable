@@ -1,28 +1,37 @@
 package com.hxxp.sable.ui.insights
 
+import android.provider.DocumentsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -33,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 import com.hxxp.sable.data.clinical.ClinicalConstants
+import com.hxxp.sable.data.export.DoctorSummaryContent
+import com.hxxp.sable.data.export.DoctorSummaryPdfWriter
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.domain.cycle.CycleCalculations
 import com.hxxp.sable.domain.cycle.CycleFlag
@@ -49,6 +60,9 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Insights — the "understand my body" payoff (UX-UI-GUIDE.md §5). This increment (INSIGHTS-PLAN.md Phase
@@ -100,6 +114,9 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
         } else {
             if (state.maskingActive) MaskingNote()
             TypicalCycleCard(history, state.flowHistory, state.maskingActive)
+            // Doctor summary is a FIRST-CLASS action (Tier-2 #10 / UX §5): near the top, ≤2 taps, behind
+            // an explicit plaintext-honesty dialog — the one sanctioned unencrypted artifact (Part E).
+            DoctorSummaryAction(state)
             // Flags sit directly under the summary, ABOVE the trends: a "worth mentioning to a clinician"
             // pattern is the most actionable thing on this page when it fires, and burying it below three
             // charts would cost the user two screens of scrolling. They are rare and take no space when
@@ -143,6 +160,91 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history, state.maskingActive)
             if (state.flowHistory.perCyclePeaks.size >= MIN_CHART_POINTS) FlowTrendChartCard(state.flowHistory)
         }
+    }
+}
+
+/**
+ * "Create doctor summary" (Phase 5.2): an explicit honesty dialog first — the file is plain and leaves
+ * Sable's protection (Part E's sanctioned, user-initiated plaintext artifact; nothing is written until
+ * the user both confirms AND picks a destination via the system file picker, so no permission and no
+ * exported provider). Generation runs off the main thread; outcome lands as a discreet toast.
+ */
+@Composable
+private fun DoctorSummaryAction(state: InsightsUiState) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+
+    val createDocument = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val history = state.history
+        if (history == null) {
+            // SAF already created the document; a silent bail would leave a stray empty "summary".
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            Toast.makeText(context, context.getString(R.string.export_failed), Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val content = DoctorSummaryContent.from(
+            history = history,
+            flowHistory = state.flowHistory,
+            flags = state.flags,
+            pbacScores = state.pbacScores,
+            maskingActive = state.maskingActive,
+            todayEpochDay = state.todayEpochDay,
+        )
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        DoctorSummaryPdfWriter(context).write(content, out)
+                    } ?: error("stream")
+                    true
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel // never swallow cancellation
+                } catch (_: Exception) {
+                    // A failed write must not leave a partial/empty "summary" behind at the chosen
+                    // location — that file would look like real medical data and contain garbage.
+                    runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                    false
+                }
+            }
+            Toast.makeText(
+                context,
+                context.getString(if (ok) R.string.export_saved else R.string.export_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    OutlinedButton(
+        onClick = { showDialog = true },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(stringResource(R.string.export_button))
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(stringResource(R.string.export_dialog_title)) },
+            text = { Text(stringResource(R.string.export_dialog_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDialog = false
+                        val date = LocalDate.ofEpochDay(state.todayEpochDay)
+                        createDocument.launch("sable-summary-$date.pdf")
+                    },
+                ) { Text(stringResource(R.string.export_dialog_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(stringResource(R.string.export_dialog_cancel))
+                }
+            },
+        )
     }
 }
 

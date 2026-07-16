@@ -140,6 +140,26 @@ class InsightsContentTest {
         rule.onNodeWithText("Your heaviest days have ranged from", substring = true).assertExists()
     }
 
+    // ── Doctor summary (Phase 5) ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun doctorSummary_isFirstClass_andHonestAboutThePlaintextFile() {
+        rule.setContent { SableTheme { InsightsContent(state(listOf(p(0), p(28), p(58), p(86)))) } }
+        // ≤2 taps: the button is right on the page…
+        rule.onNodeWithText("Create doctor summary").assertExists().performClick()
+        // …and the FIRST thing shown is the plaintext-honesty dialog, before any file exists.
+        rule.onNodeWithText("UNENCRYPTED", substring = true).assertExists()
+        rule.onNodeWithText("leaves Sable's protection", substring = true).assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("UNENCRYPTED", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun doctorSummary_isNotOfferedBeforeAnyDataExists() {
+        rule.setContent { SableTheme { InsightsContent(state(emptyList())) } }
+        rule.onNodeWithText("Create doctor summary").assertDoesNotExist()
+    }
+
     // ── HMB / anemia screen (Phase 2.4) — built through the REAL PbacCalculator ─────────────────────
 
     private fun hmbState(padCount: Int, masking: Boolean = false): InsightsUiState {

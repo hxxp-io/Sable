@@ -394,9 +394,44 @@
     <string name="insights_flag_irregular_why">Across the last %1$d cycles Sable could measure, the shortest and longest were about %2$d days apart. Up to %3$d days apart is typical.</string>
     <string name="insights_flag_prolonged_title">Your periods have been lasting a while</string>
     <string name="insights_flag_prolonged_why">%1$d of the last %2$d periods Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
-    <!-- Duration is the one flag that still fires on a hormonal method (E2). Bleeding on a method is a
-         withdrawal bleed, so calling it a "period" here would contradict the masking note sitting
-         directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
+    <!-- Doctor summary export (Phase 5). A deliberately PLAIN, clinician-readable artifact: the same
+         numbers the Insights screen shows, the flags with their whys (same string ids — wording can't
+         diverge), and honest framing: self-reported data, non-diagnostic flags, unencrypted file. -->
+    <string name="export_button">Create doctor summary</string>
+    <string name="export_dialog_title">Doctor summary</string>
+    <string name="export_dialog_body">This creates a plain, UNENCRYPTED PDF of your cycle stats and anything worth mentioning — made to hand to a clinician. Once saved it leaves Sable\'s protection, so keep it somewhere you trust and delete it when you\'re done. Your encrypted backup is separate and stays protected.</string>
+    <string name="export_dialog_confirm">Create file</string>
+    <string name="export_dialog_cancel">Cancel</string>
+    <string name="export_saved">Summary saved</string>
+    <string name="export_failed">Couldn\'t save the summary</string>
+    <string name="export_title">Sable — cycle summary</string>
+    <string name="export_generated">Generated %1$s</string>
+    <string name="export_range">Covers logged data from %1$s to %2$s</string>
+    <string name="export_self_reported">All values are self-reported by the user in the Sable app. Sable is not a medical device.</string>
+    <string name="export_masking_note">The user has noted a hormonal contraceptive method: bleeding below is withdrawal/breakthrough bleeding, not natural menstruation.</string>
+    <string name="export_section_summary">Cycle overview (FIGO vital signs)</string>
+    <string name="export_cycle_length">Cycle length: typically %1$d days (range %2$d–%3$d). Typical reference range: %4$d–%5$d days.</string>
+    <string name="export_regular">Regularity: cycle-to-cycle variation about %1$d days — within the age-banded reference (≤%2$d days).</string>
+    <string name="export_irregular">Regularity: cycle-to-cycle variation about %1$d days — beyond the age-banded reference (≤%2$d days).</string>
+    <string name="export_duration">Period length: typically %1$d days (range %2$d–%3$d). Reference upper bound: %4$d days.</string>
+    <string name="export_duration_masked">Bleeding length: typically %1$d days (range %2$d–%3$d). Reference upper bound: %4$d days.</string>
+    <string name="export_flow">Flow: heaviest day per cycle has typically been %1$s (user-logged ordinal scale).</string>
+    <string name="export_label_cycle_length">cycle length</string>
+    <string name="export_label_regularity">regularity</string>
+    <string name="export_label_duration">period length</string>
+    <string name="export_label_flow">flow</string>
+    <string name="export_not_enough_data">Not enough logged data yet for %1$s.</string>
+    <string name="export_section_flags">Worth mentioning</string>
+    <string name="export_no_flags">No persistent out-of-range patterns in the logged data.</string>
+    <string name="export_flags_disclaimer">These are non-diagnostic patterns computed from self-logged data against FIGO reference ranges — not a diagnosis.</string>
+    <string name="export_table_cycles">Recent cycle lengths</string>
+    <string name="export_table_durations">Recent period lengths</string>
+    <string name="export_table_durations_masked">Recent bleeding lengths</string>
+    <string name="export_table_flow">Recent flow peaks (heaviest logged day per cycle)</string>
+    <string name="export_table_pbac">Recent flow scores (PBAC-style, from logged products/clots/flooding)</string>
+    <string name="export_footer_device">Sable keeps all data on the user\'s device only; nothing is collected or shared by the app.</string>
+    <string name="export_footer_unencrypted">This exported file itself is unencrypted — it left the app\'s protection when it was created.</string>
+
     <!-- HMB/anemia SCREEN (Phase 2.4, SCIENCE-FRAMEWORK.md §5). A screen, never a verdict: the score is
          shown with the threshold it crossed (both from ClinicalConstants), "at least" when unweighted
          products make it a lower bound, an explicit rough-screen disclaimer (the cutoff varies 50–185 in
@@ -408,6 +443,9 @@
     <string name="insights_hmb_at_least">at least </string>
     <string name="insights_hmb_iron">Flow this heavy can run iron down over time — worth keeping an eye on.</string>
     <string name="insights_hmb_screen_note">This is a rough screen from what you logged, not a measurement — and the exact cutoff varies between studies.</string>
+    <!-- Duration is the one flag that still fires on a hormonal method (E2). Bleeding on a method is a
+         withdrawal bleed, so calling it a "period" here would contradict the masking note sitting
+         directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
     <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
     <string name="insights_flag_prolonged_why_masked">%1$d of the last %2$d bleeds Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
 

@@ -42,6 +42,8 @@ data class InsightsUiState(
     val flowHistory: FlowHistory = FlowHistory.EMPTY,
     /** Non-diagnostic "worth mentioning to a clinician" patterns; empty is the common, healthy case. */
     val flags: List<CycleFlag> = emptyList(),
+    /** All scorable PBAC-style cycle scores (chronological) - the doctor export prints the recent ones. */
+    val pbacScores: List<PbacCycleScore> = emptyList(),
     /** Latest scorable PBAC-style cycle score (SCIENCE §5 HMB screen), or null. UI gates on its tier. */
     val hmbScore: PbacCycleScore? = null,
     /** R4/A5: progestin-only-class method - no window can honestly exist; the card shows WHY instead. */
@@ -91,7 +93,8 @@ class InsightsViewModel(
             val ageYears = profile?.birthYear?.let { currentYear - it }
             val history = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = ageYears)
             val flowHistory = FlowHistoryCalculator.compute(flowLogs, periods)
-            val hmbScore = PbacCalculator.compute(flowLogs, periods).lastOrNull()
+            val pbacScores = PbacCalculator.compute(flowLogs, periods)
+            val hmbScore = pbacScores.lastOrNull()
             val method = ContraceptionType.fromCode(profile?.contraceptionTypeCode)
             val masking = method?.masksMenstruation == true
             val flags = CycleFlagEngine.evaluate(
@@ -120,6 +123,7 @@ class InsightsViewModel(
                 history = history,
                 maskingActive = masking,
                 flowHistory = flowHistory,
+                pbacScores = pbacScores,
                 hmbScore = hmbScore,
                 flags = flags,
                 predictionSuppressedByMethod = suppressedByMethod,
