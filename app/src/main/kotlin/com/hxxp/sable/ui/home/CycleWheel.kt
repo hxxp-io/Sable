@@ -431,6 +431,15 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
             false,
             stringResource(R.string.home_a11y_period_now),
         )
+        // R4/A5: on a progestin-only-class method there is no window to count down to, and the generic
+        // "log a couple of cycles for an estimate" would be a false promise — logging more will never
+        // produce one. A dedicated, honest state instead.
+        state.predictionSuppressedByMethod -> WheelCenter(
+            stringResource(R.string.home_wheel_method),
+            stringResource(R.string.home_wheel_method_label),
+            false,
+            stringResource(R.string.home_a11y_method),
+        )
         prediction == null -> WheelCenter(
             stringResource(R.string.home_wheel_learning),
             stringResource(R.string.home_wheel_learning_label),

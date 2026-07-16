@@ -105,7 +105,12 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive)
             // Forward look (INSIGHTS-PLAN.md 3.1). Sits below the flags — a "worth mentioning" pattern
             // outranks planning — and above the trends, since "what's next" is why most people open this.
-            state.prediction?.let { prediction ->
+            // R4/A5: on a progestin-only-class method no window can honestly exist — say why, once,
+            // calmly. The descriptive charts below remain: they are her logged pattern, not a guess.
+            if (state.predictionSuppressedByMethod) MethodForecastNote()
+            // The VM forces prediction null when suppressed; the extra guard makes note+window mutually
+            // exclusive even against a future producer bug (they contradict each other on screen).
+            state.prediction?.takeIf { !state.predictionSuppressedByMethod }?.let { prediction ->
                 val daysSince = history.ongoingCycleStartEpochDay
                     ?.let { start -> (state.todayEpochDay - start).toInt() }
                 ForecastCard(
@@ -185,6 +190,33 @@ private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory, maskingActive: 
 }
 
 // ── Forward forecast (Phase 3.1, SCIENCE-FRAMEWORK.md §1) ───────────────────────────────────────────
+
+/**
+ * R4/A5's replacement for the forecast on progestin-only-class methods: breakthrough bleeding follows no
+ * schedule, so instead of a window Sable says so — reassurance, not a gap. One merged TalkBack node.
+ */
+@Composable
+private fun MethodForecastNote() {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.insights_forecast_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.insights_forecast_method_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 /**
  * The honest next-period forecast. §1 is categorical that this is a RANGE with a visible reason, never

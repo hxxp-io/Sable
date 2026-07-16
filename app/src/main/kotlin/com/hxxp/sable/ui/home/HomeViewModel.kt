@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hxxp.sable.SableApplication
 import com.hxxp.sable.data.clinical.ClinicalConstants
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.LogPeriodResult
@@ -45,6 +46,12 @@ data class HomeUiState(
     val todayEpochDay: Long,
     val prediction: NextPeriodPrediction?,
     val phase: CyclePhaseInfo?,
+    /**
+     * R4/A5: true on a progestin-only-class method, whose breakthrough bleeding no calendar can honestly
+     * predict — [prediction] is forced null and the wheel explains WHY (a dedicated state, so it never
+     * shows the misleading "log a couple of cycles for an estimate" learning copy).
+     */
+    val predictionSuppressedByMethod: Boolean = false,
 ) {
     companion object {
         fun loading(todayEpochDay: Long) = HomeUiState(
@@ -90,19 +97,32 @@ class HomeViewModel(
             val status = CycleStatus.compute(periods, today)
             // Age (from optional birth_year) tunes the prediction band at life-stage extremes (A4).
             val ageYears = profile?.birthYear?.let { currentYear - it }
-            val prediction = predictionEngine.predictNextPeriod(
-                periodStartEpochDays = periods.map { it.startDate },
-                ageYears = ageYears,
-                todayEpochDay = today,
-            )
+            // R4/A5: contraception routes the prediction MODE before any cycle math. Progestin-only-class
+            // methods produce breakthrough bleeding no calendar can honestly predict → no window at all.
+            // Combined methods keep their (relabelled) window: the withdrawal bleed is pack-scheduled, and
+            // her own logged bleed cadence tracks it. Only an EXPLICITLY set method routes (null ≠ NONE).
+            val method = ContraceptionType.fromCode(profile?.contraceptionTypeCode)
+            val suppressedByMethod = method?.suppressesCyclePrediction == true
+            val prediction = if (suppressedByMethod) {
+                null
+            } else {
+                predictionEngine.predictNextPeriod(
+                    periodStartEpochDays = periods.map { it.startDate },
+                    ageYears = ageYears,
+                    todayEpochDay = today,
+                )
+            }
             // The user's own median bleeding duration (from logged period end-dates) sizes the "period"
             // range on the wheel; falls back to the clinical average until enough end-dates exist.
             val durations = periods.mapNotNull { CycleCalculations.bleedingDurationDays(it.startDate, it.endDate) }
             val periodLen = durations.takeIf { it.isNotEmpty() }?.sorted()?.let { it[it.size / 2] }
                 ?: ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS
 
-            // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction.
-            val phase = if (status.cycleDay != null && prediction != null) {
+            // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction,
+            // and NEVER on a hormonal method (E6/`anovulatory-method-suppresses-fertility`): the method
+            // suppresses ovulation, so drawing follicular/fertile/luteal phases from a withdrawal bleed
+            // would chart an ovarian cycle that is not happening.
+            val phase = if (status.cycleDay != null && prediction != null && method?.masksMenstruation != true) {
                 CyclePhaseCalculator.estimate(
                     cycleDay = status.cycleDay,
                     isBleeding = status.isCurrentlyBleeding,
@@ -123,6 +143,7 @@ class HomeViewModel(
                 todayEpochDay = today,
                 prediction = prediction,
                 phase = phase,
+                predictionSuppressedByMethod = suppressedByMethod,
             )
         }.stateIn(
             scope = viewModelScope,

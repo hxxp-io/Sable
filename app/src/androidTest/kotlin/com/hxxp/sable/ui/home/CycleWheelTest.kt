@@ -58,6 +58,24 @@ class CycleWheelTest {
     }
 
     @Test
+    fun progestinOnlyMethod_showsTheHonestNoGuessState_neverTheLearningPromise() {
+        // R4/A5: on a progestin-only-class method no window can honestly exist. The wheel must show its
+        // dedicated state — and never "log a couple of cycles for an estimate", which would be a false
+        // promise (logging more will never produce a date on these methods). Phase is null (E6): no
+        // fertile/ovulation description, so no non-contraception caution is owed either.
+        val state = HomeUiState(
+            loading = false, hasAnyData = true, cycleDay = 20, isCurrentlyBleeding = false,
+            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            todayEpochDay = today, prediction = null, phase = null,
+            predictionSuppressedByMethod = true,
+        )
+        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        rule.onNodeWithContentDescription("doesn't guess dates on your method", substring = true).assertExists()
+        rule.onNodeWithContentDescription("log a couple of cycles", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("ovulation", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun historyLine_reflectsCycleCountAndConfidence() {
         // TASK 3 regression: the "based on N cycles + confidence" line is what makes logging more
         // history change the graphic. Two different histories must produce two different descriptions.

@@ -93,6 +93,21 @@ enum class ContraceptionType(val code: Int) {
             NONE, COPPER_IUD, OTHER -> false
         }
 
+    /**
+     * R4/A5 (`contraception-aware-prediction-mode`): methods with NO estrogen scheduling produce
+     * unpredictable breakthrough bleeding — no calendar can honestly guess a date, so the prediction
+     * surfaces suppress the countdown/window entirely and show a descriptive pattern instead.
+     * Combined methods (pill/patch/ring) are deliberately FALSE here: their withdrawal bleed is
+     * scheduled by the pack, so a (relabelled) window remains honest. OTHER stays false — an unknown
+     * method must not silently strip a feature the user may rely on (conservative, matches
+     * [masksMenstruation]'s treatment of OTHER).
+     */
+    val suppressesCyclePrediction: Boolean
+        get() = when (this) {
+            PROGESTIN_ONLY_PILL, HORMONAL_IUD, IMPLANT, INJECTION -> true
+            NONE, COMBINED_PILL, PATCH, RING, COPPER_IUD, OTHER -> false
+        }
+
     companion object {
         fun fromCode(code: Int?): ContraceptionType? = code?.let { c -> entries.firstOrNull { it.code == c } }
     }

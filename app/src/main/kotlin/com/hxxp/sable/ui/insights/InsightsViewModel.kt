@@ -40,6 +40,8 @@ data class InsightsUiState(
     val flowHistory: FlowHistory = FlowHistory.EMPTY,
     /** Non-diagnostic "worth mentioning to a clinician" patterns; empty is the common, healthy case. */
     val flags: List<CycleFlag> = emptyList(),
+    /** R4/A5: progestin-only-class method - no window can honestly exist; the card shows WHY instead. */
+    val predictionSuppressedByMethod: Boolean = false,
     /** The honest next-period forecast: always a RANGE + confidence + reason. Null until predictable. */
     val prediction: NextPeriodPrediction? = null,
     /**
@@ -85,20 +87,28 @@ class InsightsViewModel(
             val ageYears = profile?.birthYear?.let { currentYear - it }
             val history = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = ageYears)
             val flowHistory = FlowHistoryCalculator.compute(flowLogs, periods)
-            val masking = ContraceptionType.fromCode(profile?.contraceptionTypeCode)?.masksMenstruation == true
+            val method = ContraceptionType.fromCode(profile?.contraceptionTypeCode)
+            val masking = method?.masksMenstruation == true
             val flags = CycleFlagEngine.evaluate(
                 history = history,
                 windowStartEpochDay = aubWindowStart,
                 ageYears = ageYears,
                 maskingActive = masking,
             )
-            // The SAME engine Home's wheel uses — Insights adds the *explanation* (the reason the band is
-            // this wide, and how it is made), never a second, divergent forecast.
-            val prediction = predictionEngine.predictNextPeriod(
-                periodStartEpochDays = periods.map { it.startDate },
-                ageYears = ageYears,
-                todayEpochDay = today,
-            )
+            // R4/A5 routes the mode BEFORE the engine runs: a progestin-only-class method gets no window
+            // at all (its breakthrough bleeding follows no schedule) — the card explains why instead.
+            // Otherwise: the SAME engine Home's wheel uses — Insights adds the *explanation*, never a
+            // second, divergent forecast.
+            val suppressedByMethod = method?.suppressesCyclePrediction == true
+            val prediction = if (suppressedByMethod) {
+                null
+            } else {
+                predictionEngine.predictNextPeriod(
+                    periodStartEpochDays = periods.map { it.startDate },
+                    ageYears = ageYears,
+                    todayEpochDay = today,
+                )
+            }
             InsightsUiState(
                 loading = false,
                 hasAnyData = history.hasAnyData,
@@ -106,6 +116,7 @@ class InsightsViewModel(
                 maskingActive = masking,
                 flowHistory = flowHistory,
                 flags = flags,
+                predictionSuppressedByMethod = suppressedByMethod,
                 prediction = prediction,
                 todayEpochDay = today,
             )

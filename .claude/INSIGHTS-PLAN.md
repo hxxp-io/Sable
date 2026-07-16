@@ -369,7 +369,16 @@ increment; these are the agreed *next* refinements to that surface, not defects 
   the band is at its floor). **The real fix is engine-level** — add the bias term to the band width, or cap
   shrinkage when `|personalCenter − 29.3|` is large — and it changes a predictive algorithm, so it belongs
   against `SCIENCE-FRAMEWORK.md` §1 with the human, not as a UI patch.
-- **F3-b · R4: hormonal methods need their own prediction model, not a relabelled natural-cycle one.**
+- **F3-b · ⚠ PARTIALLY BUILT (R4 mode router shipped 2026-07-16, human-directed).** Progestin-only-class
+  methods (POP/hormonal IUD/implant/injection) now get NO date guess on Home's wheel or the Insights
+  forecast (dedicated honest states); ALL hormonal methods stop rendering the fertile/ovulation/phase ring
+  (E6 anovulatory); combined-class masked copy says "withdrawal bleed". REMAINING: (a) the true
+  pack-cadence model for combined methods needs pack settings (21/7 vs 24/4 vs continuous + pack anchor) —
+  new schema + UI, deferred; with κ_mean corrected, the personal-median window approximates the pack
+  cadence to within a day [JUDGMENT]. (b) A5's progestin-only "red-flag routing" (persistent heavy/
+  prolonged breakthrough bleeding on a method → clinician nudge) — the masked PROLONGED flag partially
+  covers this; a dedicated route is follow-up. Original finding below for the audit trail:
+  **R4: hormonal methods need their own prediction model, not a relabelled natural-cycle one.**
   DATA-INTERCONNECTIONS R4 is explicit: progestin-only methods → point prediction **disabled**, replaced by
   "bleeding is often unpredictable on this method"; combined pill → a **pack-cadence** model labelled
   "scheduled withdrawal bleed" (the natural-cycle band is "needlessly vague" for her). Today both Home and

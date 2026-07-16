@@ -35,6 +35,11 @@
     <string name="home_wheel_period_now_label">day %1$d</string>
     <string name="home_wheel_learning">Learning</string>
     <string name="home_wheel_learning_label">log a couple of cycles for an estimate</string>
+    <!-- R4/A5: progestin-only-class methods — breakthrough bleeding follows no schedule, so no date is
+         guessed, and the copy says why (calmly, without implying anything is wrong). Discreet by design. -->
+    <string name="home_wheel_method">No date guess</string>
+    <string name="home_wheel_method_label">bleeding on your method doesn\'t follow a set rhythm — log it as it comes</string>
+    <string name="home_a11y_method">Sable doesn\'t guess dates on your method: bleeding is often irregular or absent, and that\'s expected. Log bleeds as they come.</string>
     <!-- The required italic clarifier that the prediction is only an estimate (Task 4). -->
     <string name="home_wheel_estimate_note">This is an estimate — your cycle can vary.</string>
     <!-- Task 3: makes logged history visibly register (the count climbs and confidence firms as you log). -->
@@ -382,10 +387,17 @@
          better (§1.3). Under a hormonal method the bleed is a withdrawal bleed, so it is relabelled (E1). -->
     <string name="insights_forecast_title">What\'s likely next</string>
     <string name="insights_forecast_range">Your next period is likely to start between %1$s and %2$s.</string>
-    <string name="insights_forecast_range_masked">Your next bleed is likely to start between %1$s and %2$s.</string>
+    <!-- R4/A5: only combined-class methods (pill/patch/ring) reach the masked window now — progestin-only
+         methods suppress it entirely — so the masked copy names what it actually is: a pack-scheduled
+         withdrawal bleed, not a natural period. -->
+    <string name="insights_forecast_range_masked">Your next withdrawal bleed is likely to start between %1$s and %2$s.</string>
     <!-- Past tense once the window has elapsed: stating a past window as still-coming is simply false. -->
     <string name="insights_forecast_range_past">Sable expected your period between %1$s and %2$s.</string>
-    <string name="insights_forecast_range_past_masked">Sable expected your bleeding between %1$s and %2$s.</string>
+    <string name="insights_forecast_range_past_masked">Sable expected your withdrawal bleed between %1$s and %2$s.</string>
+    <!-- R4/A5: the forecast's replacement on progestin-only-class methods (POP, hormonal IUD, implant,
+         injection): breakthrough bleeding follows no schedule, so no date is guessed — and the copy makes
+         clear irregular or absent bleeding is EXPECTED there, not a problem to fix. -->
+    <string name="insights_forecast_method_note">Bleeding is often irregular — or absent — on your method, and that\'s expected. Sable won\'t guess a date it can\'t stand behind; your logged pattern is below.</string>
     <string name="insights_forecast_passed">That window has passed. If your period has started, logging it will sharpen the next estimate.</string>
     <string name="insights_forecast_passed_masked">That window has passed. If your bleeding has started, logging it will sharpen the next estimate.</string>
     <!-- 3.2/F3a: the three-state window. OPEN (likely <= today <= latest) mirrors the Cycle wheel's
@@ -394,7 +406,7 @@
          masking (it is a cycle-pattern read). The unlogged prompt appears only when far past (the
          engine's own skip boundary), phrased as housekeeping, not accusation. -->
     <string name="insights_forecast_window_open">Your period could start any day now — this window runs through %1$s.</string>
-    <string name="insights_forecast_window_open_masked">Your next bleed could start any day now — this window runs through %1$s.</string>
+    <string name="insights_forecast_window_open_masked">Your next withdrawal bleed could start any day now — this window runs through %1$s.</string>
     <string name="insights_forecast_recentre">It\'s running a little longer than your usual. In about %1$d in 10 of the cycles Sable could measure, your next period had begun by this point.</string>
     <string name="insights_forecast_recentre_all">It\'s running a little longer than your usual — in the cycles Sable could measure, your next period had begun by this point every time.</string>
     <string name="insights_forecast_unlogged_prompt">If a period came and went unlogged, adding it will keep your estimates on track.</string>

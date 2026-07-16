@@ -26,4 +26,29 @@ class ContraceptionTypeTest {
         listOf(ContraceptionType.NONE, ContraceptionType.COPPER_IUD, ContraceptionType.OTHER)
             .forEach { assertFalse(it.name, it.masksMenstruation) }
     }
+
+    @Test
+    fun progestinOnlyClass_suppressesPrediction_combinedClassKeepsItsWindow() {
+        // R4/A5: no estrogen scheduling → breakthrough bleeding no calendar can honestly predict.
+        listOf(
+            ContraceptionType.PROGESTIN_ONLY_PILL,
+            ContraceptionType.HORMONAL_IUD,
+            ContraceptionType.IMPLANT,
+            ContraceptionType.INJECTION,
+        ).forEach { assertTrue(it.name, it.suppressesCyclePrediction) }
+        // Combined methods have a pack-scheduled withdrawal bleed → the (relabelled) window stays honest.
+        // NONE/copper/OTHER predict the natural cycle.
+        listOf(
+            ContraceptionType.COMBINED_PILL, ContraceptionType.PATCH, ContraceptionType.RING,
+            ContraceptionType.NONE, ContraceptionType.COPPER_IUD, ContraceptionType.OTHER,
+        ).forEach { assertFalse(it.name, it.suppressesCyclePrediction) }
+    }
+
+    @Test
+    fun everySuppressingMethod_alsoMasks() {
+        // Routing sanity: suppression is strictly a subset of masking — a method that suppresses the
+        // window but wasn't relabelling bleeds would contradict itself on screen.
+        ContraceptionType.entries.filter { it.suppressesCyclePrediction }
+            .forEach { assertTrue(it.name, it.masksMenstruation) }
+    }
 }

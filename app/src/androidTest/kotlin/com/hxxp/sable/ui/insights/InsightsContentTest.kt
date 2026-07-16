@@ -282,7 +282,7 @@ class InsightsContentTest {
     @Test
     fun forecast_onAHormonalMethod_saysBleedNotPeriod() {
         rule.setContent { SableTheme { InsightsContent(forecastState(pred(), masking = true)) } }
-        rule.onNodeWithText("Your next bleed is likely", substring = true).assertExists()
+        rule.onNodeWithText("Your next withdrawal bleed is likely", substring = true).assertExists()
         rule.onNodeWithText("Your next period is likely", substring = true).assertDoesNotExist()
     }
 
@@ -427,6 +427,27 @@ class InsightsContentTest {
     }
 
     @Test
+    fun progestinOnlyMethod_replacesTheForecastWithTheHonestNote() {
+        // R4/A5: no window can honestly exist on a progestin-only-class method — the card says why, and
+        // makes clear irregular/absent bleeding is EXPECTED, not a problem. No dates, no countdown.
+        val h = CycleHistoryCalculator.compute(listOf(p(0), p(28), p(56)), todayEpochDay = 60L, ageYears = 30)
+        rule.setContent {
+            SableTheme {
+                InsightsContent(
+                    InsightsUiState(
+                        loading = false, hasAnyData = h.hasAnyData, history = h, maskingActive = true,
+                        predictionSuppressedByMethod = true, prediction = null, todayEpochDay = 60L,
+                    ),
+                )
+            }
+        }
+        rule.onNodeWithText("What's likely next").assertExists()
+        rule.onNodeWithText("won't guess a date", substring = true).assertExists()
+        rule.onNodeWithText("that's expected", substring = true).assertExists()
+        rule.onNodeWithText("likely to start between", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun forecast_beforeTheLikelyDay_staysUpcoming_matchingTheWheel() {
         // today = 99 sits inside the band (earliest 98) but BEFORE the likely day (100). The wheel still
         // shows a days-range there, so the card must too — the "any day now" flip happens at likely.
@@ -527,7 +548,7 @@ class InsightsContentTest {
     fun forecast_passedWindowOnAHormonalMethod_isBothPastTenseAndRelabelled() {
         // The 4th branch of the range `when` — passed AND masked — which no other test reaches.
         rule.setContent { SableTheme { InsightsContent(forecastState(pred(), today = 200L, masking = true)) } }
-        rule.onNodeWithText("Sable expected your bleeding between", substring = true).assertExists()
+        rule.onNodeWithText("Sable expected your withdrawal bleed between", substring = true).assertExists()
         rule.onNodeWithText("Sable expected your period between", substring = true).assertDoesNotExist()
     }
 
