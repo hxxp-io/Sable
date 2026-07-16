@@ -73,4 +73,35 @@ class CycleWheelRenderTest {
             }
         }
     }
+
+    @Test
+    fun wordiestCentreStates_layoutAndDrawWithBoundedCentreText() {
+        // Regression for the centre-text-over-the-ring defect: the two wordiest centre states ("due any
+        // day" and the R4 method state) must lay out and draw with the centre block width-bounded to the
+        // ring's inner hole (it wraps instead of reaching the stroke). A crash or measure error here is
+        // the failure signal; the bound itself is geometry inside the canvas, invisible to semantics.
+        var s by mutableStateOf(
+            state.copy(
+                cycleDay = 28,
+                prediction = state.prediction!!.copy(
+                    likelyStartEpochDay = today,
+                    earliestStartEpochDay = today - 2,
+                    latestStartEpochDay = today + 3,
+                ),
+                phase = CyclePhaseCalculator.estimate(28, false, 28),
+            ),
+        )
+        rule.setContent {
+            SableTheme { CycleWheelCard(s, modifier = Modifier.testTag("wheel").width(360.dp)) }
+        }
+        val anyDay = rule.onNodeWithTag("wheel").captureToImage().asAndroidBitmap()
+        assertTrue("empty render for the due-now state", anyDay.width > 0 && anyDay.height > 0)
+
+        rule.runOnUiThread {
+            s = state.copy(prediction = null, phase = null, predictionSuppressedByMethod = true)
+        }
+        rule.waitForIdle()
+        val method = rule.onNodeWithTag("wheel").captureToImage().asAndroidBitmap()
+        assertTrue("empty render for the method state", method.width > 0 && method.height > 0)
+    }
 }

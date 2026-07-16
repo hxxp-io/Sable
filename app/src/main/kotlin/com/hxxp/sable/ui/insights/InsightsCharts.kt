@@ -23,16 +23,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
 
@@ -131,8 +138,11 @@ private fun DataTable(headerValue: String, rows: List<Pair<String, String>>) {
  * A small, honest NUMERIC trend chart. Y is a FIXED [yMin]..[yMax] window (never auto-scaled to the data)
  * so an optional normal-range **band** ([bandLow]..[bandHigh]) and/or a **reference line** always give
  * clinical context — a 2-day swing near a boundary can't be exaggerated. X is real calendar time
- * (epoch-day), so gaps are truthful. All colour from theme roles. Expects ≥1 point. The card wraps this in
- * the single a11y node, so this draws only.
+ * (epoch-day), so gaps are truthful — and carries a visible **month frame of reference**:
+ * [xStartLabel]/[xEndLabel] (e.g. "Sep 2025") drawn under the first/last data point, collapsing to one
+ * centred label when the whole series sits in one month. All colour from theme roles. Expects ≥1 point.
+ * The card wraps this in the single a11y node (the span is spoken via the card's description), so this
+ * draws only.
  */
 @Composable
 internal fun TrendChart(
@@ -142,12 +152,15 @@ internal fun TrendChart(
     bandLow: Float?,
     bandHigh: Float?,
     referenceLine: Float?,
+    xStartLabel: String? = null,
+    xEndLabel: String? = null,
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val bandColor = MaterialTheme.colorScheme.primary.copy(alpha = BAND_ALPHA)
     // `outline` (not the fainter `outlineVariant`) so the band edges + reference line clear the ≥3:1
     // non-text-contrast floor across every palette; the soft 12% fill carries the region, the edges the bound.
     val edgeColor = MaterialTheme.colorScheme.outline
+    val axis = measureAxisLabels(xStartLabel, xEndLabel)
 
     Canvas(
         modifier = Modifier
@@ -157,8 +170,11 @@ internal fun TrendChart(
         if (points.isEmpty()) return@Canvas
         val padX = 12.dp.toPx()
         val padY = 14.dp.toPx()
+        // The axis strip is reserved BELOW the plot, so the plot keeps its top padding symmetric-ish and
+        // the labels never overlap data.
+        val bottomReserve = if (axis.heightPx > 0) axis.heightPx + AXIS_LABEL_GAP_DP.dp.toPx() else padY
         val w = size.width - padX * 2
-        val h = size.height - padY * 2
+        val h = size.height - padY - bottomReserve
         val yRange = (yMax - yMin).coerceAtLeast(1f)
 
         fun py(value: Float) = padY + (1f - ((value - yMin) / yRange)) * h
@@ -202,6 +218,57 @@ internal fun TrendChart(
         }
         val dotRadius = 3.5.dp.toPx()
         offsets.forEach { drawCircle(color = lineColor, radius = dotRadius, center = it) }
+
+        // The x-axis frame of reference, anchored under the first/last data point.
+        drawXAxisLabels(axis, leftAnchorX = pxx(minD), rightAnchorX = pxx(maxD))
+    }
+}
+
+/**
+ * Pre-measured x-axis month labels. Visual scaffolding only — the chart card collapses to one TalkBack
+ * node whose description already speaks the span, so these never need their own semantics.
+ */
+private data class AxisLabels(val start: TextLayoutResult?, val end: TextLayoutResult?, val color: Color) {
+    val heightPx: Int get() = maxOf(start?.size?.height ?: 0, end?.size?.height ?: 0)
+}
+
+@Composable
+private fun measureAxisLabels(startLabel: String?, endLabel: String?): AxisLabels {
+    val measurer = rememberTextMeasurer()
+    // bodySmall in the same muted role as the flow chart's tier labels: scales with the user's font size.
+    val style = MaterialTheme.typography.bodySmall
+    // The same month at both ends → ONE centred label (repeating it would fake a wider span).
+    val single = startLabel != null && startLabel == endLabel
+    return AxisLabels(
+        start = startLabel?.let { measurer.measure(AnnotatedString(it), style) },
+        end = endLabel?.takeIf { !single }?.let { measurer.measure(AnnotatedString(it), style) },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * Draws the measured axis labels along the canvas bottom, each CENTRED on its anchor x (the first/last
+ * data point or bar centre) and clamped inside the canvas. If the two would collide (narrow chart or a
+ * large font), only the more recent end label is kept — a truncated frame beats an unreadable one (the
+ * card's spoken description still carries the full span). A lone label — start OR end — is centred
+ * between the anchors, so the reserved axis strip is never left empty.
+ */
+private fun DrawScope.drawXAxisLabels(axis: AxisLabels, leftAnchorX: Float, rightAnchorX: Float) {
+    val y = size.height - axis.heightPx
+    fun clampedLeft(anchor: Float, layout: TextLayoutResult): Float =
+        (anchor - layout.size.width / 2f).coerceIn(0f, (size.width - layout.size.width).coerceAtLeast(0f))
+    val start = axis.start
+    val end = axis.end
+    if (start != null && end != null) {
+        val sx = clampedLeft(leftAnchorX, start)
+        val ex = clampedLeft(rightAnchorX, end)
+        if (sx + start.size.width + AXIS_LABEL_MIN_GAP_DP.dp.toPx() <= ex) {
+            drawText(start, color = axis.color, topLeft = Offset(sx, y))
+        }
+        drawText(end, color = axis.color, topLeft = Offset(ex, y))
+    } else {
+        val lone = start ?: end ?: return
+        drawText(lone, color = axis.color, topLeft = Offset(clampedLeft((leftAnchorX + rightAnchorX) / 2f, lone), y))
     }
 }
 
@@ -212,23 +279,34 @@ internal fun TrendChart(
  * normal-range band: heaviness has no honest ordinal threshold (that judgement is the mL/PBAC screen's
  * job), so the chart is purely descriptive. Tier labels are real composable [Text] (they scale with the
  * font and stay legible); the card collapses the whole region to one a11y node, so the labels are visual
- * scaffolding only. [barCodes] are 1-based tier codes (1 = lightest). Colour from theme roles.
+ * scaffolding only. [barCodes] are 1-based tier codes (1 = lightest). Bars are per-cycle slots in date
+ * order, so [xStartLabel]/[xEndLabel] (month, e.g. "Sep 2025") draw under the FIRST/LAST bar as the
+ * calendar frame of reference — one centred label when the series sits in a single month. Colour from
+ * theme roles.
  */
 @Composable
 internal fun FlowBarChart(
     barCodes: List<Int>,
     tierLabels: List<String>,
+    xStartLabel: String? = null,
+    xEndLabel: String? = null,
 ) {
     val barColor = MaterialTheme.colorScheme.primary
     // Tier gridlines are meaningful reference levels (they mark each named tier), so `outline` (≥3:1).
     val gridColor = MaterialTheme.colorScheme.outline
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val tierCount = tierLabels.size.coerceAtLeast(1)
+    val axis = measureAxisLabels(xStartLabel, xEndLabel)
+    // The tier-label column must keep lining up with the gridlines after the axis strip shrinks the
+    // plot, so BOTH children reserve the same bottom inset (px-measured, converted once).
+    val axisInsetDp = with(LocalDensity.current) {
+        if (axis.heightPx > 0) (axis.heightPx + AXIS_LABEL_GAP_DP.dp.toPx()).toDp() else 0.dp
+    }
 
     Row(modifier = Modifier.fillMaxWidth().height(CHART_HEIGHT_DP.dp)) {
         // Y-axis tier labels, heaviest at the top → lightest at the bottom, each centred in its band so it
         // lines up with that tier's gridline (same band maths as the Canvas below).
-        Column(modifier = Modifier.fillMaxHeight().padding(end = 8.dp)) {
+        Column(modifier = Modifier.fillMaxHeight().padding(end = 8.dp, bottom = axisInsetDp)) {
             tierLabels.asReversed().forEach { label ->
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     Text(text = label, style = MaterialTheme.typography.bodySmall, color = labelColor, maxLines = 1)
@@ -236,9 +314,11 @@ internal fun FlowBarChart(
             }
         }
         Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            val bandH = size.height / tierCount
-            // Centre of tier `code`'s band, measured from the top; code 1 sits near the bottom.
-            fun yCenter(code: Int): Float = size.height - (code - 0.5f) * bandH
+            val axisInsetPx = if (axis.heightPx > 0) axis.heightPx + AXIS_LABEL_GAP_DP.dp.toPx() else 0f
+            val plotBottom = size.height - axisInsetPx
+            val bandH = plotBottom / tierCount
+            // Centre of tier `code`'s band, measured from the top; code 1 sits near the plot bottom.
+            fun yCenter(code: Int): Float = plotBottom - (code - 0.5f) * bandH
 
             // One faint level line per tier — aligns with the text labels on the left.
             val gridStroke = 1.dp.toPx()
@@ -258,13 +338,19 @@ internal fun FlowBarChart(
                 drawRect(
                     color = barColor,
                     topLeft = Offset(cx - barW / 2f, top),
-                    size = Size(barW, size.height - top),
+                    size = Size(barW, plotBottom - top),
                 )
             }
+
+            // The x-axis frame of reference, centred under the first/last bar.
+            drawXAxisLabels(axis, leftAnchorX = 0.5f * slotW, rightAnchorX = (n - 0.5f) * slotW)
         }
     }
 }
 
-private const val CHART_HEIGHT_DP = 168
+// 188 = the previous 168 plus one bodySmall axis line + gap, so adding the x-axis kept the plot area.
+private const val CHART_HEIGHT_DP = 188
 private const val BAND_ALPHA = 0.12f
 private const val BAR_WIDTH_FRACTION = 0.55f
+private const val AXIS_LABEL_GAP_DP = 6 // gap between the plot bottom and the axis labels
+private const val AXIS_LABEL_MIN_GAP_DP = 8 // below this separation the two axis labels collapse to one

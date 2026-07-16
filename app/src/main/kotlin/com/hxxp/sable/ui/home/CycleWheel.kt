@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -50,10 +52,15 @@ import kotlin.math.sin
  * PERIOD (primary), estimated FERTILE window (a softer tone) with an OVULATION marker at its peak, and
  * the PRE-PERIOD run-up (softest) — plus a "you" marker for the current day and a TRANSITION tick at the
  * top marking where this cycle ends and a new one begins. Each marker carries its own on-ring LABEL
- * (Task 1) rather than a caption; the centre shows days-until-next-period AS A RANGE with a small italic
- * "estimate" clarifier (honesty rule §B.3 — never a false-precise date; the fertile window/ovulation are
- * estimates, never contraception). A "based on your last N cycles · confidence" line (Task 3) makes
- * added history visibly register, and tightens/labels as the user logs more.
+ * (Task 1) rather than a caption; the centre shows days-until-next-period AS A RANGE, its text bounded
+ * to the ring's inner hole so no state's copy can touch the stroke (it wraps, centred, first).
+ *
+ * Under the graphic the supporting text is ONE calm stack: the phase/day line, then a single italic
+ * fine-print line merging the honesty clarifier with provenance — "Based on your last N cycles ·
+ * confidence. This is an estimate — your cycle can vary." (§B.3 clarifier + Task 3 in one line, so
+ * added history still visibly registers without a wall of captions) — then the band legend, then the
+ * non-negotiable fertility caution. While bleeding there is no countdown, so the fine print carries
+ * provenance only, without the estimate claim.
  *
  * COLOUR (Task 4): all four bands/markers derive from `MaterialTheme.colorScheme` roles (no raw hex →
  * theme/contrast-safe) but are spread across distinct TONES so they stay distinguishable even on the
@@ -76,27 +83,19 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Ring(d, colors)
-            if (d.showEstimateNote) {
-                // The required small italic clarifier that the prediction is only an estimate.
-                Text(
-                    text = stringResource(R.string.home_wheel_estimate_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontStyle = FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
             Text(
                 text = d.phaseLine,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            if (d.historyLine != null) {
-                // TASK 3: makes accumulated history visibly register (count + confidence rise as you log).
+            if (d.finePrint != null) {
+                // ONE fine-print line: Task 3's provenance (count + confidence rise as you log) merged
+                // with §B.3's required estimate clarifier — same information, one calm caption.
                 Text(
-                    text = d.historyLine,
+                    text = d.finePrint,
                     style = MaterialTheme.typography.bodySmall,
+                    fontStyle = FontStyle.Italic,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -211,7 +210,15 @@ private fun Ring(d: WheelDisplay, colors: WheelColors, modifier: Modifier = Modi
 /** The ring canvas + centred headline/label. Measured at a fixed [WHEEL_SIZE_DP] inside [Ring]. */
 @Composable
 private fun RingCore(d: WheelDisplay, colors: WheelColors) {
-    Box(contentAlignment = Alignment.Center) {
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        // Bound the centre text to the square inscribed in the ring's INNER hole (diameter − 2×stroke,
+        // scaled by 1/√2): long copy wraps, centred, before it can reach the stroke sideways.
+        // WIDTH-only by design: a height cap would TRUNCATE at large font scales, which the §2 a11y
+        // floor forbids outright. Residual: at raised font scales the wordiest state's block can grow
+        // past the inscribed square and graze the stroke's inner edge — accepted (matches the
+        // MIN_RING_SCALE philosophy: degrade gracefully, never clip away information; the collapsed
+        // TalkBack summary carries everything regardless).
+        val centerMaxWidth = (maxWidth - (2 * STROKE_DP).dp) * CENTER_TEXT_WIDTH_FACTOR
         // fillMaxSize so the ring scales to the (possibly shrink-to-fit) size the parent Layout gives it.
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = STROKE_DP.dp.toPx()
@@ -270,7 +277,10 @@ private fun RingCore(d: WheelDisplay, colors: WheelColors) {
         }
 
         // Centre: the days-until headline + label (decorative for a11y; the summary is on the outer Column).
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.widthIn(max = centerMaxWidth),
+        ) {
             Text(
                 text = d.headline,
                 style = MaterialTheme.typography.displaySmall,
@@ -294,10 +304,11 @@ private fun Legend(colors: WheelColors) {
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // The three filled BANDS (the ovulation marker is labelled inline on the ring, Task 1).
+        // The three filled BANDS (the ovulation marker is labelled inline on the ring, Task 1), in the
+        // fixed order pre-period → period → fertile (est.).
+        LegendItem(colors.prePeriod, R.string.home_legend_pre_period)
         LegendItem(colors.period, R.string.home_legend_period)
         LegendItem(colors.fertile, R.string.home_legend_fertile)
-        LegendItem(colors.prePeriod, R.string.home_legend_pre_period)
     }
 }
 
@@ -379,14 +390,21 @@ private fun rememberWheelColors(): WheelColors {
 private data class WheelDisplay(
     val headline: String,
     val label: String,
-    val showEstimateNote: Boolean,
     val phase: CyclePhaseInfo?,
     val phaseLine: String,
-    val historyLine: String?,
+    /**
+     * The single caption under the phase line: "Based on your last N cycles · confidence" plus — only
+     * when a countdown estimate is actually shown — the §B.3 clarifier sentence. Null with no prediction.
+     */
+    val finePrint: String?,
     val a11y: String,
 )
 
-/** Center headline/label + the spoken status phrase for one wheel state. */
+/**
+ * Center headline/label + the spoken status phrase for one wheel state. [showNote] marks the states that
+ * show a countdown ESTIMATE — it appends the §B.3 clarifier sentence to the fine-print caption (it has
+ * not been a standalone row since the caption merge).
+ */
 private data class WheelCenter(val headline: String, val label: String, val showNote: Boolean, val statusPhrase: String)
 
 @Composable
@@ -408,7 +426,10 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
 
     // TASK 3: "based on your last N cycles · <confidence>" — shown whenever a real prediction exists, so
     // logging more history has a visible, honest effect (count climbs, confidence firms, band tightens).
-    val historyLine: String? = if (prediction != null) {
+    // The !suppressed guard is defence-in-depth mirroring InsightsScreen's: the VM already nulls the
+    // prediction on a suppressing method, but a future producer bug must not put a cycle-count caption
+    // under the "No date guess" state (the two would contradict each other on screen).
+    val historyLine: String? = if (prediction != null && !state.predictionSuppressedByMethod) {
         val confidence = when (prediction.confidence) {
             PredictionConfidence.LOW -> stringResource(R.string.home_wheel_conf_low)
             PredictionConfidence.MODERATE -> stringResource(R.string.home_wheel_conf_moderate)
@@ -480,17 +501,28 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         }
     }
 
+    // One caption merges Task 3's provenance with the §B.3 estimate clarifier. While bleeding (or in
+    // any state without a shown countdown, c.showNote == false) the clarifier half stays off — there is
+    // no estimate on screen to clarify, and claiming one would be false. Sentence composition lives in
+    // the home_wheel_fine_print* format strings, never hardcoded punctuation (localizable).
+    val finePrint: String? = when {
+        historyLine == null -> null
+        c.showNote -> stringResource(R.string.home_wheel_fine_print, historyLine, estimateNote)
+        else -> stringResource(R.string.home_wheel_fine_print_history_only, historyLine)
+    }
+
     val a11y = buildString {
         append(cycleDayPhrase)
         if (phaseLabel != null) append(" ").append(phaseLabel).append(".")
         append(" ").append(c.statusPhrase)
-        if (c.showNote) append(" ").append(estimateNote)
-        if (historyLine != null) append(" ").append(historyLine).append(".")
+        // No punctuation fix-up here: the home_wheel_fine_print* joiner resources own the caption's
+        // terminal punctuation (an ASCII "." append would corrupt e.g. a "。"-terminated translation).
+        if (finePrint != null) append(" ").append(finePrint)
         // Whenever the fertile window/ovulation is drawn, the non-contraception caution is non-negotiable.
         if (phase != null) append(" ").append(rangesNote).append(" ").append(fertilityCaution)
     }
 
-    return WheelDisplay(c.headline, c.label, c.showNote, phase, phaseLine, historyLine, a11y)
+    return WheelDisplay(c.headline, c.label, phase, phaseLine, finePrint, a11y)
 }
 
 private fun CyclePhase.labelRes(): Int = when (this) {
@@ -503,8 +535,12 @@ private fun CyclePhase.labelRes(): Int = when (this) {
 }
 
 // Ring geometry / style constants.
-private const val WHEEL_SIZE_DP = 220
+private const val WHEEL_SIZE_DP = 260
 private const val STROKE_DP = 20
+// Centre-text bound: the widest square inscribed in the ring's inner hole is (Ø − 2×stroke) × 1/√2.
+// Capping the centre Column at that width makes every state's copy wrap inside the circle (UI-rendering
+// constant, not clinical).
+private const val CENTER_TEXT_WIDTH_FACTOR = 0.7071f
 private const val TICK_WIDTH_DP = 3
 private const val LABEL_GAP_DP = 6 // gap between the ring's outer edge and a marker label
 // Shrink-to-fit floor: the ring never scales below this fraction of WHEEL_SIZE_DP (keeps the graphic

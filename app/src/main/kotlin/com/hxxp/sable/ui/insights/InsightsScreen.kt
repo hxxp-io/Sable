@@ -1,6 +1,7 @@
 package com.hxxp.sable.ui.insights
 
 import android.provider.DocumentsContract
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,6 +60,7 @@ import com.hxxp.sable.ui.common.flowLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -786,10 +788,13 @@ private fun CycleLengthChartCard(h: CycleHistory) {
     } else {
         stringResource(R.string.insights_cycle_takeaway_range, min, max, median, bandLow, bandHigh)
     }
+    val axisStart = formatAxisMonth(h.cycleLengths.first().startEpochDay)
+    val axisEnd = formatAxisMonth(h.cycleLengths.last().startEpochDay)
     InsightChartCard(
         title = stringResource(R.string.insights_cycle_chart_title),
         takeaway = takeaway,
-        chartA11y = stringResource(R.string.insights_cycle_a11y, values.size, min, max, median, bandLow, bandHigh),
+        chartA11y = stringResource(R.string.insights_cycle_a11y, values.size, min, max, median, bandLow, bandHigh) +
+            " " + chartSpanA11y(axisStart, axisEnd),
         caption = stringResource(R.string.insights_cycle_band_caption),
         tableHeaderValue = stringResource(R.string.insights_table_length),
         tableRows = h.cycleLengths.map { formatShortDate(it.startEpochDay) to days(it.lengthDays) },
@@ -801,6 +806,8 @@ private fun CycleLengthChartCard(h: CycleHistory) {
                 bandLow = bandLow.toFloat(),
                 bandHigh = bandHigh.toFloat(),
                 referenceLine = null,
+                xStartLabel = axisStart,
+                xEndLabel = axisEnd,
             )
         },
     )
@@ -831,6 +838,8 @@ private fun DurationChartCard(h: CycleHistory, maskingActive: Boolean) {
             min, max, median, ref,
         )
     }
+    val axisStart = formatAxisMonth(h.periodDurations.first().startEpochDay)
+    val axisEnd = formatAxisMonth(h.periodDurations.last().startEpochDay)
     InsightChartCard(
         title = stringResource(
             if (maskingActive) R.string.insights_duration_chart_title_masked
@@ -840,7 +849,7 @@ private fun DurationChartCard(h: CycleHistory, maskingActive: Boolean) {
         chartA11y = stringResource(
             if (maskingActive) R.string.insights_duration_a11y_masked else R.string.insights_duration_a11y,
             values.size, min, max, median, ref,
-        ),
+        ) + " " + chartSpanA11y(axisStart, axisEnd),
         caption = stringResource(R.string.insights_duration_ref_caption),
         tableHeaderValue = stringResource(R.string.insights_table_length),
         tableRows = h.periodDurations.map { formatShortDate(it.startEpochDay) to days(it.durationDays) },
@@ -852,6 +861,8 @@ private fun DurationChartCard(h: CycleHistory, maskingActive: Boolean) {
                 bandLow = null,
                 bandHigh = null,
                 referenceLine = ref.toFloat(),
+                xStartLabel = axisStart,
+                xEndLabel = axisEnd,
             )
         },
     )
@@ -886,10 +897,12 @@ private fun FlowTrendChartCard(flow: FlowHistory) {
     } else {
         stringResource(R.string.insights_flow_a11y_range, count, lightestLabel, heaviestLabel, typicalLabel)
     }
+    val axisStart = formatAxisMonth(peaks.first().startEpochDay)
+    val axisEnd = formatAxisMonth(peaks.last().startEpochDay)
     InsightChartCard(
         title = stringResource(R.string.insights_flow_chart_title),
         takeaway = takeaway,
-        chartA11y = chartA11y,
+        chartA11y = chartA11y + " " + chartSpanA11y(axisStart, axisEnd),
         caption = stringResource(
             R.string.insights_flow_scale_caption,
             flowLabel(FlowIntensity.SPOTTING),
@@ -901,6 +914,8 @@ private fun FlowTrendChartCard(flow: FlowHistory) {
             FlowBarChart(
                 barCodes = peaks.map { it.peak.code },
                 tierLabels = FlowIntensity.entries.map { flowLabel(it) },
+                xStartLabel = axisStart,
+                xEndLabel = axisEnd,
             )
         },
     )
@@ -914,3 +929,21 @@ private const val Y_PAD = 2 // days of vertical headroom around the band/data
 
 private val insightsDateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 private fun formatShortDate(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(insightsDateFormatter)
+
+// Localized month + year (e.g. "Sep 2025") for the charts' x-axis frame of reference. java.time has no
+// month+year FormatStyle, so the pattern comes from the platform's locale-aware skeleton resolver.
+private val axisMonthFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(
+    DateFormat.getBestDateTimePattern(Locale.getDefault(), "yMMM"),
+    Locale.getDefault(),
+)
+
+private fun formatAxisMonth(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(axisMonthFormatter)
+
+/** The spoken twin of the charts' visible x-axis span, appended to each chart's collapsed description. */
+@Composable
+private fun chartSpanA11y(startLabel: String, endLabel: String): String =
+    if (startLabel == endLabel) {
+        stringResource(R.string.insights_chart_span_single_a11y, startLabel)
+    } else {
+        stringResource(R.string.insights_chart_span_a11y, startLabel, endLabel)
+    }

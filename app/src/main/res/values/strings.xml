@@ -38,11 +38,19 @@
     <!-- R4/A5: progestin-only-class methods — breakthrough bleeding follows no schedule, so no date is
          guessed, and the copy says why (calmly, without implying anything is wrong). Discreet by design. -->
     <string name="home_wheel_method">No date guess</string>
-    <string name="home_wheel_method_label">bleeding on your method doesn\'t follow a set rhythm — log it as it comes</string>
+    <!-- Kept short so the wheel-centre block stays inside the ring's inner hole at default font size. -->
+    <string name="home_wheel_method_label">bleeding on your method has no set rhythm — log it as it comes</string>
     <string name="home_a11y_method">Sable doesn\'t guess dates on your method: bleeding is often irregular or absent, and that\'s expected. Log bleeds as they come.</string>
-    <!-- The required italic clarifier that the prediction is only an estimate (Task 4). -->
+    <!-- The required clarifier that the prediction is only an estimate (§B.3). Rendered merged into the
+         single fine-print caption via home_wheel_fine_print, never on its own row. -->
     <string name="home_wheel_estimate_note">This is an estimate — your cycle can vary.</string>
-    <!-- Task 3: makes logged history visibly register (the count climbs and confidence firms as you log). -->
+    <!-- Joiners for that single fine-print caption, so sentence composition/punctuation is localizable
+         (never hardcoded in code): full form = history + the estimate clarifier; history-only is used
+         while bleeding, when no countdown estimate is on screen to clarify. -->
+    <string name="home_wheel_fine_print">%1$s. %2$s</string>
+    <string name="home_wheel_fine_print_history_only">%1$s.</string>
+    <!-- Task 3: makes logged history visibly register (the count climbs and confidence firms as you log).
+         Forms the head of the merged fine-print caption; no trailing period (the joiner supplies it). -->
     <plurals name="home_wheel_history">
         <item quantity="one">Based on your last cycle · %2$s</item>
         <item quantity="other">Based on your last %1$d cycles · %2$s</item>
@@ -374,6 +382,10 @@
     <string name="insights_flow_scale_caption">Bar height shows each cycle\'s heaviest logged flow, from %1$s up to %2$s.</string>
     <string name="insights_flow_a11y_range">Flow-intensity trend across %1$d cycles with flow logged. Heaviest days ranged from %2$s to %3$s, usually %4$s.</string>
     <string name="insights_flow_a11y_same">Flow-intensity trend across %1$d cycles with flow logged. The heaviest day was %2$s each time.</string>
+    <!-- Spoken calendar frame of reference, appended to every chart's collapsed description — parity
+         with the month labels drawn on the charts' visible x-axis (args from the same formatter). -->
+    <string name="insights_chart_span_a11y">Covering %1$s to %2$s.</string>
+    <string name="insights_chart_span_single_a11y">Covering %1$s.</string>
     <!-- Non-diagnostic "worth mentioning" flags (Phase 2, SCIENCE-FRAMEWORK.md §4). Language discipline:
          warm and descriptive, NEVER "abnormal"; state the observation, then the "why" from the very
          numbers that tripped it, then ALWAYS the clinician nudge (guardrail #5). Sable names the PATTERN

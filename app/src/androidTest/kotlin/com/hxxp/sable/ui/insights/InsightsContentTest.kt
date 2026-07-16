@@ -1,6 +1,8 @@
 package com.hxxp.sable.ui.insights
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -86,6 +88,35 @@ class InsightsContentTest {
         rule.setContent { SableTheme { InsightsContent(InsightsUiState(false, h.hasAnyData, h, false, todayEpochDay = 130L)) } }
         rule.onNodeWithText("Your cycles have run", substring = true).assertExists()
         rule.onNodeWithText("Your periods have lasted", substring = true).assertExists()
+    }
+
+    @Test
+    fun charts_speakTheirCalendarSpan() {
+        // The x-axis months drawn on the charts are canvas scaffolding, so their spoken twin must reach
+        // TalkBack through EVERY chart's collapsed description ("Covering <month> to <month>.") — this
+        // fixture renders exactly two charts (cycle + duration; no flow logged), so exactly two nodes.
+        val h = CycleHistoryCalculator.compute(
+            listOf(p(0, 4), p(28, 33), p(60, 65), p(88, 93)), todayEpochDay = 130L, ageYears = 30,
+        )
+        rule.setContent { SableTheme { InsightsContent(InsightsUiState(false, h.hasAnyData, h, false, todayEpochDay = 130L)) } }
+        rule.onAllNodesWithContentDescription("Covering", substring = true).assertCountEquals(2)
+    }
+
+    @Test
+    fun flowChart_speaksItsCalendarSpan() {
+        // The flow bar chart's span goes through the same shared append — pinned with a flow-logged
+        // fixture: exactly two charts render (cycle + flow; no end dates → no duration chart).
+        rule.setContent { SableTheme { InsightsContent(state(listOf(p(0), p(28), p(58), p(86)), flow = flowFixture)) } }
+        rule.onAllNodesWithContentDescription("Covering", substring = true).assertCountEquals(2)
+    }
+
+    @Test
+    fun singleMonthChart_speaksOneCoveringMonth_notAFakeSpan() {
+        // Both periods start in Jan 1970 → the honest spoken frame is one month ("Covering Jan 1970."),
+        // never "Jan 1970 to Jan 1970" (a repeated month would fake a wider span). Only the duration
+        // chart renders here (two end-dated periods but a single completed cycle).
+        rule.setContent { SableTheme { InsightsContent(state(listOf(p(0, 4), p(20, 25)))) } }
+        rule.onAllNodesWithContentDescription("Covering Jan 1970.", substring = true).assertCountEquals(1)
     }
 
     @Test
