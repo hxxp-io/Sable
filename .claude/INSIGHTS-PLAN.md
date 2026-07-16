@@ -288,6 +288,33 @@ accessible. Everything else layers on.
   excluded); any device-privileged **binary certainty** a calendar-first app can't honestly earn; "cycle-
   syncing" phase prescriptions.
 
+## 5b. Phase 2 follow-ups raised by dual validation (logged, not yet built)
+
+These came out of the independent validation of the flag engine (both validators PASSed the shipped
+increment; these are the agreed *next* refinements to that surface, not defects in it):
+
+- **F2-a · Life-stage cards are the compensating control for the age gate.** The engine now suppresses
+  FREQUENCY/REGULARITY when the user's age is known and outside FIGO's validated 18–41 band, because
+  adolescent/perimenopausal variability is expected physiology (E4/E5) and the age-band fallback is
+  *conservative for a label but anti-conservative for a flag*. But `SCIENCE-FRAMEWORK.md` §4 also notes
+  AUB is "most often at menarche and perimenopause" — so **until the E4/E5 life-stage cards ship, those
+  two groups have no timing-axis coverage at all** (DURATION still fires, which limits exposure). E5
+  carries an explicit safety valve worth porting: **any single ≥90-day gap → referral, NOT subject to the
+  6-month/majority window.** Track the gate and the cards as one unit.
+- **F2-b · Gate on window COVERAGE, not cycle count.** The floors are counts, which are a proxy for "a
+  majority of the preceding 6 months". The proxy is exact for long cycles (2 × 90 d ≈ 99% of the window)
+  but degrades for short ones (3 × 23 d = 69 d ≈ 38% — a majority of the *sample*, not of the *window*).
+  This conflation pre-dates the axis-aware floors and is not a false claim (the copy always states its own
+  sample: "3 of your last 3"), but the clean fix is to require the judged cycles to span a substantial
+  fraction of the window OR meet the count floor.
+- **F2-c · Absent / infrequent-bleeding flag (§4 lists it).** Cycles beyond ~120 days leave <2 completed
+  cycles in a 6-month window, so the infrequent axis goes quiet at that extreme. The proper cover is a
+  dedicated flag — which needs a design that can distinguish "no periods" from "stopped logging", the
+  genuinely hard part.
+- **F2-d · The self-consistent under-logger** (e.g. only ever logs every other period) cannot be detected
+  by skip-exclusion, because their median *is* the skipped length. Honest framing ("patterns Sable noticed
+  in what you've logged") is the current mitigation; no better one exists without more data.
+
 ## 6. Open decisions / dependencies to resolve with the human
 
 1. **PRE-C — two mood/symptom systems:** merge or keep separate, and build the missing `symptom_logs`

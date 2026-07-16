@@ -2,13 +2,17 @@ package com.hxxp.sable.ui.insights
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +29,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.domain.cycle.CycleFlag
+import com.hxxp.sable.domain.cycle.CycleFlagCode
 import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.FlowHistory
 import com.hxxp.sable.ui.common.flowLabel
@@ -82,6 +88,11 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
         } else {
             if (state.maskingActive) MaskingNote()
             TypicalCycleCard(history, state.flowHistory)
+            // Flags sit directly under the summary, ABOVE the trends: a "worth mentioning to a clinician"
+            // pattern is the most actionable thing on this page when it fires, and burying it below three
+            // charts would cost the user two screens of scrolling. They are rare and take no space when
+            // nothing trips (deliberate deviation from INSIGHTS-PLAN.md §1's Summary→Trends→Flags order).
+            if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive)
             // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
             if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history)
@@ -133,6 +144,101 @@ private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory) {
             )
         }
     }
+}
+
+// ── Non-diagnostic flags (Phase 2, SCIENCE-FRAMEWORK.md §4) ─────────────────────────────────────────
+
+/** The "worth mentioning" section. Rendered only when something actually tripped — never as an empty shell. */
+@Composable
+private fun FlagsSection(flags: List<CycleFlag>, maskingActive: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = stringResource(R.string.insights_flags_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.insights_flags_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        flags.forEach { FlagCard(it, maskingActive) }
+    }
+}
+
+/**
+ * One flag: the observation → the **why** (built from the very numbers that tripped it) → the clinician
+ * nudge, which is never omitted (guardrail #5). Icon + text carry the meaning, never colour alone; the
+ * calm default Card is deliberate — an `errorContainer` red would read as an emergency, and these are
+ * "worth noting", not alarms. Announced as one TalkBack node so the nudge is never heard in isolation.
+ */
+@Composable
+private fun FlagCard(flag: CycleFlag, maskingActive: Boolean) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .padding(16.dp)
+                .semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null, // decorative — the title/why/nudge already say it
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = flagTitle(flag, maskingActive), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = flagWhy(flag, maskingActive),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.insights_flag_clinician_nudge),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Under a hormonal method the bleed is a withdrawal bleed, so the duration flag must not call it a
+ * "period" — the masking note directly above says the opposite (E1). Only DURATION can reach here while
+ * masked; the timing flags are suppressed upstream by the engine.
+ */
+@Composable
+private fun flagTitle(flag: CycleFlag, maskingActive: Boolean): String = stringResource(
+    when (flag.code) {
+        CycleFlagCode.CYCLE_SHORT -> R.string.insights_flag_cycle_short_title
+        CycleFlagCode.CYCLE_LONG -> R.string.insights_flag_cycle_long_title
+        CycleFlagCode.IRREGULAR -> R.string.insights_flag_irregular_title
+        CycleFlagCode.PROLONGED_BLEEDING ->
+            if (maskingActive) R.string.insights_flag_prolonged_title_masked
+            else R.string.insights_flag_prolonged_title
+    },
+)
+
+/** The "why", built from the flag's own numbers + its ClinicalConstants threshold — so it can't drift. */
+@Composable
+private fun flagWhy(flag: CycleFlag, maskingActive: Boolean): String = when (flag.code) {
+    CycleFlagCode.CYCLE_SHORT -> stringResource(
+        R.string.insights_flag_cycle_short_why, flag.affectedCount, flag.consideredCount, flag.thresholdDays,
+    )
+    CycleFlagCode.CYCLE_LONG -> stringResource(
+        R.string.insights_flag_cycle_long_why, flag.affectedCount, flag.consideredCount, flag.thresholdDays,
+    )
+    // observedVariationDays is non-null for IRREGULAR by CycleFlag's own `require` invariant.
+    CycleFlagCode.IRREGULAR -> stringResource(
+        R.string.insights_flag_irregular_why,
+        flag.consideredCount,
+        flag.observedVariationDays ?: 0,
+        flag.thresholdDays,
+    )
+    CycleFlagCode.PROLONGED_BLEEDING -> stringResource(
+        if (maskingActive) R.string.insights_flag_prolonged_why_masked else R.string.insights_flag_prolonged_why,
+        flag.affectedCount, flag.consideredCount, flag.thresholdDays,
+    )
 }
 
 /** One stat: label + value (+ optional range sub-line), announced together as one TalkBack node. */

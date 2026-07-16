@@ -105,4 +105,51 @@ class CycleCalculationsTest {
         assertTrue(CycleCalculations.pbacIndicatesHmbScreen(101))
         assertTrue(CycleCalculations.pbacIndicatesHmbScreen(150))
     }
+
+    // ── isLikelyUnloggedSkip — the shared contract binding the prediction and flag engines ──────────
+    // Both engines depend on this agreeing with itself: the prediction engine drops these from its
+    // estimate, and the flag engine must not read the same cycle as pathology. Its boundaries are the
+    // interesting part (1.5× factor, the 2×/3× multiples, the ±4-day tolerance), so they are tested
+    // directly rather than only through the two callers.
+
+    @Test
+    fun skip_detectsAMissedPeriod_atTheDoubleMultiple() {
+        assertTrue(CycleCalculations.isLikelyUnloggedSkip(56, 28.0)) // exactly 2× → one missed log
+        assertTrue(CycleCalculations.isLikelyUnloggedSkip(84, 28.0)) // exactly 3× → two missed logs
+    }
+
+    @Test
+    fun skip_honoursTheToleranceBand_aroundAMultiple() {
+        assertTrue(CycleCalculations.isLikelyUnloggedSkip(60, 28.0)) // |60 − 56| = 4 → at tolerance
+        assertTrue(CycleCalculations.isLikelyUnloggedSkip(52, 28.0)) // |52 − 56| = 4 → at tolerance
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(61, 28.0)) // |61 − 56| = 5 → outside it
+    }
+
+    @Test
+    fun skip_requiresBothFarFromMedian_andNearAMultiple() {
+        // 42 is exactly 1.5× the median (passes the factor) but sits nowhere near 2× or 3× → not a skip.
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(42, 28.0))
+        // 41 is below the 1.5× factor entirely.
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(41, 28.0))
+    }
+
+    @Test
+    fun skip_ignoresMultiplesBeyondTheSupportedRange() {
+        // 4× (112) is outside PREDICTION_SKIP_MULTIPLE_MIN..MAX — three missed logs is not inferred.
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(112, 28.0))
+    }
+
+    @Test
+    fun skip_doesNotMistakeAGenuinelyInfrequentBleederForAMissedLog() {
+        // The honesty-critical case: when the median IS ~90, a 90-day cycle is real data, not a skip —
+        // otherwise the infrequent-bleeding flag would be silenced for exactly the users it serves.
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(90, 90.0))
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(95, 90.0))
+    }
+
+    @Test
+    fun skip_isDisabledWithoutAUsableMedian() {
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(56, 0.0))
+        assertFalse(CycleCalculations.isLikelyUnloggedSkip(56, -1.0))
+    }
 }

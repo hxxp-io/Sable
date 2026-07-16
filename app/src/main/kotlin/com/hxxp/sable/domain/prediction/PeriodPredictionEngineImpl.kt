@@ -2,7 +2,6 @@ package com.hxxp.sable.domain.prediction
 
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.domain.cycle.CycleCalculations
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -92,14 +91,13 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    /** A cycle ≥ 1.5× the median AND near an integer multiple (2×/3×) of it → a probable un-logged period. */
-    private fun isSkipCandidate(length: Int, median: Double): Boolean {
-        if (median <= 0) return false
-        if (length < ClinicalConstants.PREDICTION_SKIP_MIN_FACTOR * median) return false
-        val tol = ClinicalConstants.PREDICTION_SKIP_MULTIPLE_TOLERANCE_DAYS
-        val multiples = ClinicalConstants.PREDICTION_SKIP_MULTIPLE_MIN..ClinicalConstants.PREDICTION_SKIP_MULTIPLE_MAX
-        return multiples.any { m -> abs(length - m * median) <= tol }
-    }
+    /**
+     * A cycle ≥ 1.5× the median AND near an integer multiple (2×/3×) of it → a probable un-logged period.
+     * Delegates to the shared [CycleCalculations.isLikelyUnloggedSkip] so this engine and the
+     * non-diagnostic flag engine can never disagree about whether a long cycle is a missed log.
+     */
+    private fun isSkipCandidate(length: Int, median: Double): Boolean =
+        CycleCalculations.isLikelyUnloggedSkip(length, median)
 
     private fun isAgeAtypical(ageYears: Int?): Boolean = ageYears != null &&
         (ageYears < ClinicalConstants.PREDICTION_AGE_YOUNG_MAX_YEARS ||

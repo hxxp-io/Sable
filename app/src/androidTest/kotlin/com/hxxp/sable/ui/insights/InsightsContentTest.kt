@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.cycle.CycleFlagEngine
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
 import com.hxxp.sable.ui.theme.SableTheme
@@ -112,6 +113,61 @@ class InsightsContentTest {
     fun enoughFlow_showsFlowTrendTakeaway() {
         rule.setContent { SableTheme { InsightsContent(state(listOf(p(0), p(28), p(58), p(86)), flow = flowFixture)) } }
         rule.onNodeWithText("Your heaviest days have ranged from", substring = true).assertExists()
+    }
+
+    /** Builds state through the REAL flag engine so the rendered copy matches what actually trips. */
+    private fun flagState(periods: List<PeriodEntity>, masking: Boolean = false, age: Int? = 30): InsightsUiState {
+        val h = CycleHistoryCalculator.compute(periods, todayEpochDay = 200L, ageYears = age)
+        val flags = CycleFlagEngine.evaluate(h, windowStartEpochDay = 0L, ageYears = age, maskingActive = masking)
+        return InsightsUiState(
+            loading = false, hasAnyData = h.hasAnyData, history = h, maskingActive = masking, flags = flags,
+        )
+    }
+
+    @Test
+    fun persistentPattern_showsFlagWithWhyAndClinicianNudge() {
+        // Lengths 20, 20, 20 → a majority of short cycles → the CYCLE_SHORT flag.
+        rule.setContent { SableTheme { InsightsContent(flagState(listOf(p(0), p(20), p(40), p(60)))) } }
+        rule.onNodeWithText("Worth mentioning").assertExists()
+        rule.onNodeWithText("coming closer together", substring = true).assertExists()
+        rule.onNodeWithText("shorter than 24 days", substring = true).assertExists() // the "why", from the rule
+        rule.onNodeWithText("Consider mentioning this to a clinician.").assertExists() // guardrail #5
+    }
+
+    @Test
+    fun healthyUser_showsNoFlagSection() {
+        // Lengths 28, 28, 28 — nothing to raise. The section must not render at all.
+        rule.setContent { SableTheme { InsightsContent(flagState(listOf(p(0), p(28), p(56), p(84)))) } }
+        rule.onNodeWithText("Worth mentioning").assertDoesNotExist()
+        rule.onNodeWithText("Consider mentioning this to a clinician.").assertDoesNotExist()
+    }
+
+    @Test
+    fun hormonalMethod_suppressesTimingFlag() {
+        // The same short-cycle history, but on a hormonal method the timing is method-driven → no flag.
+        rule.setContent {
+            SableTheme { InsightsContent(flagState(listOf(p(0), p(20), p(40), p(60)), masking = true)) }
+        }
+        rule.onNodeWithText("coming closer together", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun hormonalMethod_relabelsTheProlongedFlag_asBleedingNotPeriods() {
+        // Duration is the ONE flag that still fires on a hormonal method. Bleeding on a method is a
+        // withdrawal bleed, so calling it a "period" would contradict the masking note directly above it.
+        // (End dates are essential here — without them no duration flag exists and this path never runs.)
+        val periods = listOf(p(0, 9), p(28, 37), p(56, 65))
+        rule.setContent { SableTheme { InsightsContent(flagState(periods, masking = true)) } }
+        rule.onNodeWithText("Your bleeding has been lasting a while").assertExists()
+        rule.onNodeWithText("Your periods have been lasting a while").assertDoesNotExist()
+    }
+
+    @Test
+    fun offAHormonalMethod_theProlongedFlagSaysPeriods() {
+        val periods = listOf(p(0, 9), p(28, 37), p(56, 65))
+        rule.setContent { SableTheme { InsightsContent(flagState(periods, masking = false)) } }
+        rule.onNodeWithText("Your periods have been lasting a while").assertExists()
+        rule.onNodeWithText("Your bleeding has been lasting a while").assertDoesNotExist()
     }
 
     @Test

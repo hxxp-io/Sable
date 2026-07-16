@@ -1,6 +1,7 @@
 package com.hxxp.sable.domain.cycle
 
 import com.hxxp.sable.data.clinical.ClinicalConstants
+import kotlin.math.abs
 
 /**
  * Pure, deterministic cycle math for the four FIGO "menstrual vital sign" axes — FREQUENCY,
@@ -60,6 +61,30 @@ object CycleCalculations {
      */
     fun isRegular(variationDays: Int, ageYears: Int?): Boolean =
         variationDays <= ClinicalConstants.regularityVariationMaxDays(ageYears)
+
+    /**
+     * Is [cycleLengthDays] more likely an UN-LOGGED PERIOD than a genuinely long cycle?
+     *
+     * A user who forgets to log one period turns two ~28-day cycles into a single ~56-day one. Such a
+     * cycle is an artefact of missing data, not a signal: treating it as evidence would both skew
+     * prediction and (worse) tell a healthy user her cycles are lengthening. A length counts as a
+     * probable skip only if it is BOTH far above the user's own median ([ClinicalConstants.PREDICTION_SKIP_MIN_FACTOR])
+     * AND lands near an integer multiple of it (2× = one missed log, 3× = two), within
+     * [ClinicalConstants.PREDICTION_SKIP_MULTIPLE_TOLERANCE_DAYS].
+     *
+     * Note this deliberately does NOT catch a genuinely infrequent bleeder: if the median IS ~90 days,
+     * a 90-day cycle is not 1.5× the median, so it is correctly treated as real data, not a skip.
+     *
+     * Shared by the prediction engine and the flag engine so the two can never disagree about whether a
+     * given cycle is a missed log or pathology.
+     */
+    fun isLikelyUnloggedSkip(cycleLengthDays: Int, medianCycleLengthDays: Double): Boolean {
+        if (medianCycleLengthDays <= 0) return false
+        if (cycleLengthDays < ClinicalConstants.PREDICTION_SKIP_MIN_FACTOR * medianCycleLengthDays) return false
+        val tolerance = ClinicalConstants.PREDICTION_SKIP_MULTIPLE_TOLERANCE_DAYS
+        return (ClinicalConstants.PREDICTION_SKIP_MULTIPLE_MIN..ClinicalConstants.PREDICTION_SKIP_MULTIPLE_MAX)
+            .any { multiple -> abs(cycleLengthDays - multiple * medianCycleLengthDays) <= tolerance }
+    }
 
     /** VOLUME: is a per-cycle estimated volume (mL) within the normal band [5, 80]? */
     fun isFlowVolumeNormalMl(volumeMl: Int): Boolean =

@@ -225,6 +225,36 @@ object ClinicalConstants {
     // ─────────────────────────────────────────────────────────────────────────
     const val AUB_REFERENCE_WINDOW_MONTHS: Int = 6
 
+    /**
+     * DEFAULT minimum cycles that must fall inside the [AUB_REFERENCE_WINDOW_MONTHS] window before an
+     * axis may raise a flag. Applies to the axes whose own pattern implies plenty of data: a user with
+     * persistently SHORT cycles accumulates ~7 of them in a 6-month window (182 ÷ 24), so demanding 3
+     * costs no reach and keeps brand-new / sparse loggers quiet — consistent with the app's thin-data
+     * posture elsewhere ([PREDICTION_MIN_CYCLES_FOR_CONFIDENCE], the ≥3-cycle "still learning"
+     * regularity read-out). Without it a user who had logged three periods ever could be told to see a
+     * clinician on one screen while the next tile still said "still learning".
+     *
+     * [JUDGMENT] — FIGO specifies the 6-month/majority window but no minimum sample; this floor is ours.
+     */
+    const val AUB_MIN_CYCLES_IN_WINDOW: Int = 3
+
+    /**
+     * Minimum for the axes where the pattern being detected *itself caps* how much data can exist in the
+     * window — INFREQUENT cycles (>38 d) and the periods of an infrequent bleeder. A 6-month window
+     * physically cannot hold 3 completed cycles once they run ~65+ days (at 90 days only 2 fit), so
+     * applying [AUB_MIN_CYCLES_IN_WINDOW] there would silence the >38-day flag precisely for the most
+     * clinically consequential pattern — the further past the bound a user is, the less able the app
+     * would be to say so.
+     *
+     * Lowering the floor here does NOT weaken SCIENCE-FRAMEWORK.md §4.1's "never a single odd cycle":
+     * with the strict-majority rule (> half), a majority of 2 requires BOTH cycles (1×2 > 2 is false),
+     * exactly as a majority of 3 requires 2. Both floors demand ≥2 affected cycles.
+     *
+     * [JUDGMENT] — the asymmetry with [AUB_MIN_CYCLES_IN_WINDOW] is deliberate: it buys real reach here
+     * and none on the short-cycle axis, where it would only expose thin-data users.
+     */
+    const val AUB_MIN_INFREQUENT_CYCLES_IN_WINDOW: Int = 2
+
     // ─────────────────────────────────────────────────────────────────────────
     // General daily-symptom severity scale (Tier 1 #3, distinct from the DRSP 1–6 scale used
     // by the dedicated PMS/PMDD tracker). Stored as a plain Int; validated in the domain layer.

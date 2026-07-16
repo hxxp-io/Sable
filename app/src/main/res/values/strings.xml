@@ -327,6 +327,31 @@
     <string name="insights_flow_scale_caption">Bar height shows how heavy each period got, from Spotting up to Flooding.</string>
     <string name="insights_flow_a11y_range">Flow-intensity trend across %1$d cycles. Heaviest days ranged from %2$s to %3$s, usually %4$s.</string>
     <string name="insights_flow_a11y_same">Flow-intensity trend across %1$d cycles. Each period peaked at %2$s.</string>
+    <!-- Non-diagnostic "worth mentioning" flags (Phase 2, SCIENCE-FRAMEWORK.md §4). Language discipline:
+         warm and descriptive, NEVER "abnormal"; state the observation, then the "why" from the very
+         numbers that tripped it, then ALWAYS the clinician nudge (guardrail #5). Sable names the PATTERN
+         only — never a cause or a diagnosis (§4.3: no PALM-COEIN cause attribution). Thresholds arrive as
+         %d args from ClinicalConstants so the copy can never drift from the rule that fired.
+         Counts need no plurals: a flag always needs a strict majority of the in-window cycles, and a
+         majority of 2 needs both while a majority of 3 needs 2 — so the "%1$d of your last %2$d" numbers
+         are always >=2 of >=2, never singular. (The floor itself is axis-dependent — see
+         ClinicalConstants.AUB_MIN_CYCLES_IN_WINDOW / AUB_MIN_INFREQUENT_CYCLES_IN_WINDOW.) -->
+    <string name="insights_flags_title">Worth mentioning</string>
+    <string name="insights_flags_subtitle">Patterns Sable noticed in what you\'ve logged. These aren\'t a diagnosis.</string>
+    <string name="insights_flag_clinician_nudge">Consider mentioning this to a clinician.</string>
+    <string name="insights_flag_cycle_short_title">Your cycles have been coming closer together</string>
+    <string name="insights_flag_cycle_short_why">%1$d of your last %2$d cycles were shorter than %3$d days, which is the low end of the typical range.</string>
+    <string name="insights_flag_cycle_long_title">Your cycles have been coming further apart</string>
+    <string name="insights_flag_cycle_long_why">%1$d of your last %2$d cycles were longer than %3$d days, which is the top of the typical range.</string>
+    <string name="insights_flag_irregular_title">Your cycle length has been varying quite a bit</string>
+    <string name="insights_flag_irregular_why">Across your last %1$d cycles, the shortest and longest were about %2$d days apart. Up to %3$d days apart is typical.</string>
+    <string name="insights_flag_prolonged_title">Your periods have been lasting a while</string>
+    <string name="insights_flag_prolonged_why">%1$d of your last %2$d periods lasted more than %3$d days, which is the top of the typical range.</string>
+    <!-- Duration is the one flag that still fires on a hormonal method (E2). Bleeding on a method is a
+         withdrawal bleed, so calling it a "period" here would contradict the masking note sitting
+         directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
+    <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
+    <string name="insights_flag_prolonged_why_masked">%1$d of your last %2$d bleeds lasted more than %3$d days, which is the top of the typical range.</string>
 
     <!-- ==================== Weight tracking (Task 5) ====================
          Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral

@@ -6,10 +6,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hxxp.sable.SableApplication
+import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.TimeProvider
+import com.hxxp.sable.domain.cycle.CycleFlag
+import com.hxxp.sable.domain.cycle.CycleFlagEngine
 import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistory
@@ -33,6 +36,8 @@ data class InsightsUiState(
     val history: CycleHistory?,
     val maskingActive: Boolean,
     val flowHistory: FlowHistory = FlowHistory.EMPTY,
+    /** Non-diagnostic "worth mentioning to a clinician" patterns; empty is the common, healthy case. */
+    val flags: List<CycleFlag> = emptyList(),
 ) {
     companion object {
         val Loading = InsightsUiState(loading = true, hasAnyData = false, history = null, maskingActive = false)
@@ -49,6 +54,14 @@ class InsightsViewModel(
     private val today: Long = time.todayEpochDay()
     private val currentYear: Int = LocalDate.ofEpochDay(today).year
 
+    /**
+     * First day of FIGO's ~6-month abnormal-bleeding reference window (SCIENCE-FRAMEWORK.md §4). Real
+     * calendar-month arithmetic lives here so [CycleFlagEngine] stays pure epoch-day math.
+     */
+    private val aubWindowStart: Long = LocalDate.ofEpochDay(today)
+        .minusMonths(ClinicalConstants.AUB_REFERENCE_WINDOW_MONTHS.toLong())
+        .toEpochDay()
+
     val uiState: StateFlow<InsightsUiState> =
         combine(
             repository.observePeriods(),
@@ -59,12 +72,19 @@ class InsightsViewModel(
             val history = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = ageYears)
             val flowHistory = FlowHistoryCalculator.compute(flowLogs, periods)
             val masking = ContraceptionType.fromCode(profile?.contraceptionTypeCode)?.masksMenstruation == true
+            val flags = CycleFlagEngine.evaluate(
+                history = history,
+                windowStartEpochDay = aubWindowStart,
+                ageYears = ageYears,
+                maskingActive = masking,
+            )
             InsightsUiState(
                 loading = false,
                 hasAnyData = history.hasAnyData,
                 history = history,
                 maskingActive = masking,
                 flowHistory = flowHistory,
+                flags = flags,
             )
         }.stateIn(
             scope = viewModelScope,
