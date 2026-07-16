@@ -1,5 +1,6 @@
 package com.hxxp.sable.domain.prediction
 
+import com.hxxp.sable.data.clinical.ClinicalConstants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -10,7 +11,8 @@ import org.junit.Test
  * Unit tests for the self-correcting period-prediction engine (SCIENCE-FRAMEWORK.md §1,
  * DATA-INTERCONNECTIONS.md §3A). Pure/deterministic — no Android, no clock.
  *
- * Covers the honesty invariants (always a range; band never tighter than ±1 d; wider when sparse/
+ * Covers the honesty invariants (always a range; band never tighter than the PREDICTION_BAND_MIN_HALF_WIDTH_DAYS
+ * floor, which is what keeps it from implying better accuracy than §1.3 allows; wider when sparse/
  * irregular/age-extreme; never HIGH before enough data) AND the adaptive mechanisms (shrinkage
  * personalizes as data grows; skip-detection excludes un-logged periods; recency window tracks drift).
  */
@@ -33,9 +35,11 @@ class PeriodPredictionEngineImplTest {
     private fun assertBandInvariants(p: NextPeriodPrediction) {
         assertTrue("earliest ≤ likely", p.earliestStartEpochDay <= p.likelyStartEpochDay)
         assertTrue("likely ≤ latest", p.likelyStartEpochDay <= p.latestStartEpochDay)
+        // Bound to the constant, not a literal, so the invariant can't silently stop tracking the floor
+        // if it moves again (it went ±1 → ±2 once already).
         assertTrue(
-            "band never tighter than ±1 day (honesty rule)",
-            p.latestStartEpochDay - p.earliestStartEpochDay >= 2,
+            "band never tighter than ±${ClinicalConstants.PREDICTION_BAND_MIN_HALF_WIDTH_DAYS} days (honesty rule)",
+            p.latestStartEpochDay - p.earliestStartEpochDay >= 2 * ClinicalConstants.PREDICTION_BAND_MIN_HALF_WIDTH_DAYS,
         )
     }
 
@@ -130,14 +134,44 @@ class PeriodPredictionEngineImplTest {
     // ── Age extremes (U-shaped variability) ────────────────────────────────────
 
     @Test fun teen_capsConfidence_andWidensBand() {
-        val teen = predict(starts(*IntArray(12) { 28 }), age = 16)!!
-        val adult = predict(starts(*IntArray(12) { 28 }), age = 30)!!
+        // Cycles with REAL variation (26/30 alternating, SD ≈ 2.1), deliberately not a flat 28. With
+        // flawless cycles both bands fall below PREDICTION_BAND_MIN_HALF_WIDTH_DAYS and are clamped to
+        // it — correctly, since a difference beneath the model's own ~1.5–2 d accuracy floor is precision
+        // the engine cannot honestly claim. The life-stage widening (A4) is real, so it must be asserted
+        // where it is actually observable: above that floor.
+        val varied = IntArray(12) { if (it % 2 == 0) 26 else 30 }
+        val teen = predict(starts(*varied), age = 16)!!
+        val adult = predict(starts(*varied), age = 30)!!
         assertTrue("teen never HIGH", teen.confidence != PredictionConfidence.HIGH)
         assertEquals(PredictionReason.LIFESTAGE_VARIABLE, teen.reason)
         assertTrue(
             "teen band wider than adult",
             (teen.latestStartEpochDay - teen.earliestStartEpochDay) >
                 (adult.latestStartEpochDay - adult.earliestStartEpochDay),
+        )
+    }
+
+    @Test fun teen_isCappedWhereAnIdenticalAdultEarnsHigh() {
+        // The A4 confidence cap, isolated. teen_capsConfidence_andWidensBand can no longer prove it: its
+        // varied fixture has an SD high enough to disqualify HIGH on its own, so that assertion passes
+        // even with the cap deleted. Flawless cycles are the only fixture where the cap is load-bearing —
+        // an identical adult earns HIGH, so a teen staying MODERATE can only be the cap firing.
+        val flawless = IntArray(12) { 28 }
+        assertEquals(PredictionConfidence.HIGH, predict(starts(*flawless), age = 30)!!.confidence)
+        assertEquals(PredictionConfidence.MODERATE, predict(starts(*flawless), age = 16)!!.confidence)
+    }
+
+    @Test fun bandNeverImpliesBetterAccuracyThanTheModelHas() {
+        // The honesty floor: even a user with 12 flawless 28-day cycles must not be shown a window
+        // implying sub-day accuracy. SCIENCE-FRAMEWORK.md §1.3 caps the honest claim at ~1.5–2 d RMSE,
+        // and a rendered ±h band implies SD = h / PREDICTION_BAND_COVERAGE_MULTIPLIER.
+        val flawless = predict(starts(*IntArray(12) { 28 }), age = 30)!!
+        val halfWidth = (flawless.latestStartEpochDay - flawless.likelyStartEpochDay).toInt()
+        assertEquals(ClinicalConstants.PREDICTION_BAND_MIN_HALF_WIDTH_DAYS, halfWidth)
+        val impliedSd = halfWidth / ClinicalConstants.PREDICTION_BAND_COVERAGE_MULTIPLIER
+        assertTrue(
+            "band implies SD $impliedSd d, better than SCIENCE §1.3's ~1.5 d floor",
+            impliedSd >= ClinicalConstants.PREDICTION_TARGET_RMSE_DAYS_MIN - 0.01,
         )
     }
 

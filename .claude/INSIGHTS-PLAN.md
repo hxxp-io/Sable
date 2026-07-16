@@ -315,6 +315,73 @@ increment; these are the agreed *next* refinements to that surface, not defects 
   by skip-exclusion, because their median *is* the skipped length. Honest framing ("patterns Sable noticed
   in what you've logged") is the current mitigation; no better one exists without more data.
 
+## 5c. Phase 3 follow-ups raised by dual validation (logged, not yet built)
+
+- **F3-0 · `PREDICTION_SHRINKAGE_KAPPA = 4.0` contradicts the project's own priors by ~16× — the ROOT
+  cause of F3-a, and the highest-value fix on this list. [NEEDS HUMAN + SCIENCE §1 SIGN-OFF]**
+  Both validators converged on this independently (one via the symptom, one via the maths), and it was
+  re-derived a third time before logging. Under the standard normal–normal empirical-Bayes model the
+  shrinkage weight is `w = n/(n + σ²_within/σ²_between)` — so κ is not a free parameter, it *is*
+  `σ²_within/σ²_between`. From the constants **already declared in this file**
+  (`POP_WITHIN_WOMAN_SD_DAYS = 2.6`, `POP_BETWEEN_WOMAN_SD_DAYS = 5.2`, both cited to Bull/Natural Cycles
+  npj Digit Med 2019): **κ = 2.6² / 5.2² = 0.25**. The code uses **4.0**, treating the population as 16×
+  more homogeneous than its own evidence base says. It is backwards on its face: between-woman spread is
+  *twice* within-woman spread, so a user's own cycles are highly informative about her own mean and `w`
+  should approach 1 quickly.
+  | n | w (κ=4.0, coded) | w (κ=0.25, derived) |
+  |---|---|---|
+  | 1 | 20% | 80% |
+  | 3 | 43% | 92% |
+  | 12 | 75% | 98% |
+  Consequence (executed): a user with **12 flawless 40-day cycles** is predicted at **37.3 d** — outside
+  her own ±2 band — and told "very consistent / Confidence: high". With κ=0.25 the engine predicts 39.8 d.
+  A sweep of perfectly-consistent users across the FIGO-normal 24–38 d range × n=3..12 leaves **23/150
+  bands excluding the user's own true cycle length**, and these are CENTRE errors, so widening the band
+  cannot reach them. κ is pre-existing, marked `[JUDGMENT]` and self-described as "not themselves
+  trial-validated", and Phase 3.1 only renders it — so it did not block that checkpoint. **Do not change
+  it as a side effect of a UI task**: it moves the centre of every prediction in the product, so it wants
+  its own checkpoint, a `SCIENCE-FRAMEWORK.md` §1 cross-check against the cited papers, and the human's
+  sign-off. Fixing it would also dissolve most of F3-a.
+- **F3-a · The band expresses variance but not shrinkage BIAS — engine-level, needs a §1 cross-check.**
+  `expectedLength = w·(personal median) + (1−w)·POP_MEAN_CYCLE_LENGTH_DAYS`, `w = n/(n+κ)`, but the band's
+  half-width derives from `effectiveSd` — *variance only*. The prior's systematic pull on the window's
+  CENTRE, `(1−w)·(personalCenter − 29.3)`, is never added to the width. Executed consequences: a user with
+  **six perfectly consistent 40-day cycles** gets reason=REGULAR, **confidence=HIGH**, window `+34..+38` —
+  and is actually due `+40`. A user with three consistent **24-day** cycles (squarely FIGO-normal) gets a
+  window that *opens after she is already due*. Pre-existing and shared with Home's wheel; the forecast
+  card mitigates it in copy only (the `insights_forecast_prior_note` shown while `n ≤ κ`, and no claim that
+  the band is at its floor). **The real fix is engine-level** — add the bias term to the band width, or cap
+  shrinkage when `|personalCenter − 29.3|` is large — and it changes a predictive algorithm, so it belongs
+  against `SCIENCE-FRAMEWORK.md` §1 with the human, not as a UI patch.
+- **F3-b · R4: hormonal methods need their own prediction model, not a relabelled natural-cycle one.**
+  DATA-INTERCONNECTIONS R4 is explicit: progestin-only methods → point prediction **disabled**, replaced by
+  "bleeding is often unpredictable on this method"; combined pill → a **pack-cadence** model labelled
+  "scheduled withdrawal bleed" (the natural-cycle band is "needlessly vague" for her). Today both Home and
+  the Insights forecast show the natural-cycle band with a word swap. Related: a masked user's estimate is
+  still shrunk toward `POP_MEAN_CYCLE_LENGTH_DAYS`, an **ovulatory** population mean that R4 says does not
+  apply to withdrawal bleeds. Pre-existing on Home; the forecast card is the second surface, so build R4
+  rather than let it accrete.
+- **F3-d · The two cards disagree about what "typical" means — a drifted user gets a misattributed note.**
+  `CycleHistoryCalculator.typicalCycleLengthDays` medians **all** logged cycles (no recency window, no skip
+  filter), while the prediction engine windows to `PREDICTION_RECENCY_WINDOW_CYCLES` (12) and drops skips.
+  They usually agree, but when an old regime outnumbers the new one *and* falls outside the engine's
+  window they diverge: e.g. 20 × 35-day cycles followed by 12 × 28-day ones → the summary card says
+  "Typical cycle length: **35 days**" while the engine correctly predicts **28**. The forecast card's
+  shift note then fires and tells her *"Sable hasn't leaned fully onto your own pattern yet… It keeps
+  shifting toward you as you log more"* — **both clauses false**: the engine HAS tracked her current
+  pattern, and the window is right. Importantly this is smaller than the bug the note exists to cover: the
+  *window is correct*, only its explanation is misattributed — a confusing sentence, not a confident wrong
+  date. The real fault is the two cards using different definitions of "typical" (pre-existing since Phase
+  0/1); the note merely makes the disagreement audible, and it fires exactly where the screen genuinely
+  does contradict itself. Fix by either windowing `CycleHistory`'s median to the same recency constant so
+  both cards agree, or by softening the note to state the observable without the causal claim ("…this
+  window sits a little off that because Sable leans on your most recent cycles"). NOTE: unlike the rest of
+  the shift/prior gate, this branch is **not** retired by fixing κ (F3-0).
+- **F3-c · The straddling window (3.2/F3a).** `windowHasPassed` is binary, but Home has three states — its
+  wheel already pins the "any day now" case when `likely ≤ today ≤ latest`. Until the full late re-centring
+  lands, a card whose window straddles today still reads "is likely to start between [past] and [future]".
+  Known gap, scoped to 3.2 with the rest of the re-centring.
+
 ## 6. Open decisions / dependencies to resolve with the human
 
 1. **PRE-C — two mood/symptom systems:** merge or keep separate, and build the missing `symptom_logs`

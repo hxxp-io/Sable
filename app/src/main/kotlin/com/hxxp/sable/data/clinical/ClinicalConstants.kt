@@ -182,8 +182,21 @@ object ClinicalConstants {
     const val POP_BETWEEN_WOMAN_SD_DAYS: Double = 5.2
     /** Central-mass band multiplier: ±m·SD. ~1.28 ≈ 80% coverage under a normal (calibrated-confidence, A6). */
     const val PREDICTION_BAND_COVERAGE_MULTIPLIER: Double = 1.28
-    /** The band is never tighter than ±this many days — the honesty rule forbids implied exactness. */
-    const val PREDICTION_BAND_MIN_HALF_WIDTH_DAYS: Int = 1
+    /**
+     * The band is never tighter than ±this many days — the honesty rule forbids implied exactness.
+     *
+     * Why 2: the floor has to be consistent with the accuracy the model can honestly claim. With
+     * [PREDICTION_BAND_COVERAGE_MULTIPLIER] = 1.28 (~80% coverage), a rendered ±h band implies an SD of
+     * h/1.28 — so ±1 implies SD ≈ 0.78 d, i.e. ~2× BETTER than SCIENCE-FRAMEWORK.md §1.3's "~1.5–2 day
+     * RMSE for regular users with sufficient history; do not imply better than that". ±2 implies
+     * SD ≈ 1.56 d, which sits at that floor. Raised from 1 after the forward-forecast surface began
+     * rendering the band as absolute dates: a "between the 3rd and the 5th" window was quietly promising
+     * accuracy the engine's own evidence base does not support. Prediction error is also not purely
+     * cycle-length variance — model error is included in that RMSE — so the user's own SD alone must not
+     * be allowed to drive the band below the model's demonstrated floor.
+     * Provenance: Li et al., Sci Reports 2021 (RMSE ≈ 1.64 d) [T1] 🟢; SCIENCE-FRAMEWORK.md §1.3.
+     */
+    const val PREDICTION_BAND_MIN_HALF_WIDTH_DAYS: Int = 2
     /** Only the most recent N cycles feed the robust estimate (recency-weighted drift tracking). */
     const val PREDICTION_RECENCY_WINDOW_CYCLES: Int = 12
     /** SD (days) at/below which regular users may earn HIGH confidence (SCIENCE §1: ~≤1.5 d). */

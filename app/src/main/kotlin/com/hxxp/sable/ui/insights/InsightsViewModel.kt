@@ -17,6 +17,8 @@ import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistory
 import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
+import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -38,15 +40,27 @@ data class InsightsUiState(
     val flowHistory: FlowHistory = FlowHistory.EMPTY,
     /** Non-diagnostic "worth mentioning to a clinician" patterns; empty is the common, healthy case. */
     val flags: List<CycleFlag> = emptyList(),
+    /** The honest next-period forecast: always a RANGE + confidence + reason. Null until predictable. */
+    val prediction: NextPeriodPrediction? = null,
+    /**
+     * "Today" as an epoch-day, so the forecast card can tell a live window from one that has passed.
+     * Deliberately has NO default: it must travel with [prediction], and a silent 0L would make every
+     * real window look un-passed. The only caller that may omit it is [Loading], which passes null for
+     * [prediction] and returns before the card renders.
+     */
+    val todayEpochDay: Long,
 ) {
     companion object {
-        val Loading = InsightsUiState(loading = true, hasAnyData = false, history = null, maskingActive = false)
+        val Loading = InsightsUiState(
+            loading = true, hasAnyData = false, history = null, maskingActive = false, todayEpochDay = 0L,
+        )
     }
 }
 
 class InsightsViewModel(
     private val repository: CycleRepository,
     private val settings: SettingsRepository,
+    private val predictionEngine: PeriodPredictionEngine,
     time: TimeProvider,
 ) : ViewModel() {
 
@@ -78,6 +92,13 @@ class InsightsViewModel(
                 ageYears = ageYears,
                 maskingActive = masking,
             )
+            // The SAME engine Home's wheel uses — Insights adds the *explanation* (the reason the band is
+            // this wide, and how it is made), never a second, divergent forecast.
+            val prediction = predictionEngine.predictNextPeriod(
+                periodStartEpochDays = periods.map { it.startDate },
+                ageYears = ageYears,
+                todayEpochDay = today,
+            )
             InsightsUiState(
                 loading = false,
                 hasAnyData = history.hasAnyData,
@@ -85,6 +106,8 @@ class InsightsViewModel(
                 maskingActive = masking,
                 flowHistory = flowHistory,
                 flags = flags,
+                prediction = prediction,
+                todayEpochDay = today,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -98,7 +121,12 @@ class InsightsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as SableApplication
-                InsightsViewModel(app.cycleRepository, app.settingsRepository, app.timeProvider)
+                InsightsViewModel(
+                    app.cycleRepository,
+                    app.settingsRepository,
+                    app.periodPredictionEngine,
+                    app.timeProvider,
+                )
             }
         }
     }

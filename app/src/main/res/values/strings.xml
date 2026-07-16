@@ -353,6 +353,99 @@
     <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
     <string name="insights_flag_prolonged_why_masked">%1$d of your last %2$d bleeds lasted more than %3$d days, which is the top of the typical range.</string>
 
+    <!-- Forward forecast (Phase 3.1, SCIENCE-FRAMEWORK.md §1). THE HONESTY RULE lives here: this is
+         ALWAYS a date RANGE, never "your period is on the 14th" (§1 "Honesty / display"). The Cycle tab's
+         wheel owns the glanceable days-until countdown; this card is the part the wheel has no room for —
+         WHY the band is this wide (the engine's PredictionReason, which nothing surfaced before) and HOW
+         the estimate is made. The accuracy line states the real ~2-day ceiling and must never imply
+         better (§1.3). Under a hormonal method the bleed is a withdrawal bleed, so it is relabelled (E1). -->
+    <string name="insights_forecast_title">What\'s likely next</string>
+    <string name="insights_forecast_range">Your next period is likely to start between %1$s and %2$s.</string>
+    <string name="insights_forecast_range_masked">Your next bleed is likely to start between %1$s and %2$s.</string>
+    <!-- Past tense once the window has elapsed: stating a past window as still-coming is simply false. -->
+    <string name="insights_forecast_range_past">Sable expected your period between %1$s and %2$s.</string>
+    <string name="insights_forecast_range_past_masked">Sable expected your bleeding between %1$s and %2$s.</string>
+    <string name="insights_forecast_passed">That window has passed. If your period has started, logging it will sharpen the next estimate.</string>
+    <string name="insights_forecast_passed_masked">That window has passed. If your bleeding has started, logging it will sharpen the next estimate.</string>
+    <!-- The confidence TIER is mandatory, not decorative: SCIENCE-FRAMEWORK.md §1 requires "a visible
+         confidence level" alongside the range, and Part D #4 says "ranges + confidence". The reason is
+         NOT a substitute — the engine can rate a REGULAR-reason user only MODERATE, so showing the reason
+         alone would imply more certainty than the engine holds.
+         These read as standalone lines, unlike the wheel's compact embeddable chips (home_wheel_conf_*,
+         "high confidence" / "still building confidence"), which don't fit one frame. Both surfaces map
+         from the SAME PredictionConfidence value, so they cannot disagree about the tier itself. -->
+    <string name="insights_forecast_confidence_low">Confidence: still building — more history will firm this up.</string>
+    <string name="insights_forecast_confidence_moderate">Confidence: moderate.</string>
+    <string name="insights_forecast_confidence_high">Confidence: high.</string>
+    <!-- The "why" — one per PredictionReason. Each explains the band WIDTH in the user's own terms, and
+         never blames them for a wide one. -->
+    <plurals name="insights_forecast_why_still_learning">
+        <item quantity="one">Sable is still learning your pattern. Based on your last %1$d cycle, this window is wide on purpose — it narrows as you log more.</item>
+        <item quantity="other">Sable is still learning your pattern. Based on your last %1$d cycles, this window is wide on purpose — it narrows as you log more.</item>
+    </plurals>
+    <plurals name="insights_forecast_why_regular">
+        <item quantity="one">Based on your last %1$d cycle, which has been very consistent — so the window is a narrow one.</item>
+        <item quantity="other">Based on your last %1$d cycles, which have been very consistent — so the window is a narrow one.</item>
+    </plurals>
+    <!-- The shrinkage disclosure. The band's width is derived from VARIANCE only, so it cannot express the
+         systematic pull the population prior exerts on the window's CENTRE: expectedLength =
+         w*(your median) + (1-w)*29.3, with w = n/(n+PREDICTION_SHRINKAGE_KAPPA). The prior therefore holds
+         half or more of the answer whenever n <= kappa — and at those counts a user whose own cycles are
+         consistently long or short can be handed a narrow, confident window that the prior has dragged
+         off her actual date. The band cannot show that, so the copy must say it. Shown for n <= kappa
+         regardless of reason, since REGULAR fires from n=3 while the prior still holds 57%. -->
+    <plurals name="insights_forecast_prior_note">
+        <item quantity="one">With just %1$d cycle logged, Sable is still leaning at least as much on a typical cycle length as on yours, so the window may sit a few days off your own pattern. It shifts toward you as you log more.</item>
+        <item quantity="other">With only %1$d cycles logged, Sable is still leaning at least as much on a typical cycle length as on yours, so the window may sit a few days off your own pattern. It shifts toward you as you log more.</item>
+    </plurals>
+    <!-- The same disclosure for the case the count-based one misses. The prior keeps pulling the window's
+         centre well past n=4 — and HIGH confidence unlocks at n=6, so the count gate would switch OFF one
+         cycle before the strongest claim switches ON. A woman with six consistent 36-day cycles would then
+         read "very consistent / Confidence: high" over a window that never contains her date, while the
+         summary card directly above says "Typical cycle length: 36 days" — the contradiction sits on one
+         screen. So this fires on the OBSERVABLE gap instead of on n: whenever her own typical length falls
+         at or beyond the edge of the window being shown.
+         It must NOT reuse the prior note: at n=6 the prior holds only ~40%, so "leaning at least as much
+         on a typical cycle length as on yours" would itself be an overclaim. This names the number she can
+         already see and claims nothing about the split. Self-retires if PREDICTION_SHRINKAGE_KAPPA is
+         corrected (the shift collapses to under a day at every n). -->
+    <plurals name="insights_forecast_shift_note">
+        <item quantity="one">Your cycles have typically run %1$d day, but Sable hasn\'t leaned fully onto your own pattern yet, so this window may sit a little off it. It keeps shifting toward you as you log more.</item>
+        <item quantity="other">Your cycles have typically run %1$d days, but Sable hasn\'t leaned fully onto your own pattern yet, so this window may sit a little off it. It keeps shifting toward you as you log more.</item>
+    </plurals>
+    <plurals name="insights_forecast_why_somewhat_variable">
+        <item quantity="one">Based on your last %1$d cycle, which varies by a few days — so the window spans a few days too.</item>
+        <item quantity="other">Based on your last %1$d cycles, which vary by a few days — so the window spans a few days too.</item>
+    </plurals>
+    <plurals name="insights_forecast_why_irregular">
+        <item quantity="one">Based on your last %1$d cycle, which varies quite a bit — so this window is deliberately wide. That\'s the honest range, not something you did wrong.</item>
+        <item quantity="other">Based on your last %1$d cycles, which vary quite a bit — so this window is deliberately wide. That\'s the honest range, not something you did wrong.</item>
+    </plurals>
+    <plurals name="insights_forecast_why_lifestage">
+        <item quantity="one">Based on your last %1$d cycle. Cycles are commonly more variable at your stage of life, so this window is deliberately wider.</item>
+        <item quantity="other">Based on your last %1$d cycles. Cycles are commonly more variable at your stage of life, so this window is deliberately wider.</item>
+    </plurals>
+    <!-- Masked reasons. On a hormonal method the bleed's timing is set by the method, so Sable must not
+         narrate a regularity/cycle verdict from it — CycleFlagEngine already SUPPRESSES those very axes
+         under masking, and the masking note above says they may not apply. Asserting "your cycles have
+         been very consistent" here would contradict both from the same statistics (E1). E6 additionally
+         gates life-stage reads off method-driven bleeding, so LIFESTAGE_VARIABLE collapses into the
+         neutral string too — leaving only a count and an honest statement of what Sable is doing. -->
+    <plurals name="insights_forecast_why_masked">
+        <item quantity="one">Based on the last %1$d bleed you\'ve logged. A hormonal method sets the timing, so Sable doesn\'t read a cycle pattern from it — it simply projects from what you\'ve logged.</item>
+        <item quantity="other">Based on the last %1$d bleeds you\'ve logged. A hormonal method sets the timing, so Sable doesn\'t read a cycle pattern from them — it simply projects from what you\'ve logged.</item>
+    </plurals>
+    <plurals name="insights_forecast_why_still_learning_masked">
+        <item quantity="one">Sable is still learning your pattern — based on the last %1$d bleed you\'ve logged, this window is wide on purpose. It narrows as you log more.</item>
+        <item quantity="other">Sable is still learning your pattern — based on the last %1$d bleeds you\'ve logged, this window is wide on purpose. It narrows as you log more.</item>
+    </plurals>
+    <string name="insights_forecast_how_action">How Sable predicts this</string>
+    <string name="insights_forecast_how_hide">Hide</string>
+    <!-- TalkBack state for the disclosure toggle (the revealed body appears above the button). -->
+    <string name="insights_state_expanded">Expanded</string>
+    <string name="insights_state_collapsed">Collapsed</string>
+    <string name="insights_forecast_how_body">Sable works from the periods you\'ve logged on this phone — your typical cycle length and how much it varies — and projects forward from your most recent period. It blends your history with a typical cycle length, leaning further on your own history the more you log. If you\'ve told Sable your age, that widens the window at ages when cycles are commonly more variable.\n\nEven with very regular cycles, a good estimate is usually only accurate to within a couple of days, which is why Sable always shows a window instead of a single date. A wider window usually means your cycles vary more — or simply that Sable doesn\'t have much history from you yet. Either way it isn\'t a mistake, and a confident single date would be the dishonest answer.</string>
+
     <!-- ==================== Weight tracking (Task 5) ====================
          Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral
          direction (up/down/steady), never framed as good/bad, never colored red-bad/green-good. -->

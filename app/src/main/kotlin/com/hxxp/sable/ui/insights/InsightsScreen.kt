@@ -15,14 +15,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -33,10 +38,14 @@ import com.hxxp.sable.domain.cycle.CycleFlag
 import com.hxxp.sable.domain.cycle.CycleFlagCode
 import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.FlowHistory
+import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.PredictionConfidence
+import com.hxxp.sable.domain.prediction.PredictionReason
 import com.hxxp.sable.ui.common.flowLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.abs
 
 /**
  * Insights — the "understand my body" payoff (UX-UI-GUIDE.md §5). This increment (INSIGHTS-PLAN.md Phase
@@ -93,6 +102,11 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             // charts would cost the user two screens of scrolling. They are rare and take no space when
             // nothing trips (deliberate deviation from INSIGHTS-PLAN.md §1's Summary→Trends→Flags order).
             if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive)
+            // Forward look (INSIGHTS-PLAN.md 3.1). Sits below the flags — a "worth mentioning" pattern
+            // outranks planning — and above the trends, since "what's next" is why most people open this.
+            state.prediction?.let {
+                ForecastCard(it, state.todayEpochDay, state.maskingActive, history.typicalCycleLengthDays)
+            }
             // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
             if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history)
@@ -145,6 +159,187 @@ private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory) {
         }
     }
 }
+
+// ── Forward forecast (Phase 3.1, SCIENCE-FRAMEWORK.md §1) ───────────────────────────────────────────
+
+/**
+ * The honest next-period forecast. §1 is categorical that this is a RANGE with a visible reason, never
+ * "your period is on the 14th" — so this renders the engine's band as real dates plus the [PredictionReason]
+ * behind its width, which the engine has always computed but nothing surfaced. The Cycle tab's wheel owns
+ * the glanceable days-until countdown; this is deliberately the other half — the *why* and the *how* —
+ * rather than a second countdown that could drift from it (both read the same engine).
+ *
+ * The whole card is one merged TalkBack node so the range is never heard without its reason. "How Sable
+ * predicts this" is progressive disclosure (§B.6): the honest accuracy ceiling is one tap away, not
+ * shouted, and not hidden.
+ */
+@Composable
+private fun ForecastCard(
+    prediction: NextPeriodPrediction,
+    todayEpochDay: Long,
+    maskingActive: Boolean,
+    ownTypicalCycleLengthDays: Int?,
+) {
+    var showHow by rememberSaveable { mutableStateOf(false) }
+    val windowHasPassed = prediction.latestStartEpochDay < todayEpochDay
+
+    // Two disclosures for one defect, because the band can only express VARIANCE while the population
+    // prior also pulls the window's CENTRE (see INSIGHTS-PLAN.md §5c F3-0/F3-a):
+    //  • while the prior holds half or more of the estimate (n ≤ κ), say so outright;
+    //  • past that the count gate goes quiet, but the pull does not — and HIGH confidence unlocks at n=6,
+    //    so the strongest claim would arrive with no caveat at all. Fall back to the OBSERVABLE gap: if
+    //    the user's own typical length lies at or beyond the edge of the window being shown, the summary
+    //    card above already contradicts this one on the same screen, so it must be named.
+    val priorDominates = prediction.basedOnCycleCount <= ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA
+    val halfWidthDays = (prediction.latestStartEpochDay - prediction.likelyStartEpochDay).toInt()
+    val ownPatternShiftDays = ownTypicalCycleLengthDays
+        ?.let { abs(it - prediction.expectedCycleLengthDays) }
+        ?: 0
+    val windowSitsOffOwnPattern = !priorDominates &&
+        ownTypicalCycleLengthDays != null &&
+        ownPatternShiftDays >= halfWidthDays
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.insights_forecast_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Column(
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                // A window in the past is stated in the PAST TENSE — "is likely to start between" two
+                // elapsed dates is simply false. "You're late" is never the framing (the documented
+                // self-blame harm, §B.3). Full late re-centring is 3.2.
+                Text(
+                    text = stringResource(
+                        when {
+                            windowHasPassed && maskingActive -> R.string.insights_forecast_range_past_masked
+                            windowHasPassed -> R.string.insights_forecast_range_past
+                            maskingActive -> R.string.insights_forecast_range_masked
+                            else -> R.string.insights_forecast_range
+                        },
+                        formatShortDate(prediction.earliestStartEpochDay),
+                        formatShortDate(prediction.latestStartEpochDay),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (windowHasPassed) {
+                    Text(
+                        text = stringResource(
+                            if (maskingActive) R.string.insights_forecast_passed_masked
+                            else R.string.insights_forecast_passed,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = forecastWhy(prediction, maskingActive),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // The band is built from variance alone, so it cannot express how far the population
+                // prior has pulled the window's CENTRE while the user's history is short. At n <= kappa
+                // the prior holds half or more of the estimate, and a consistently long- or short-cycled
+                // user can otherwise be shown a narrow, confident window that is simply in the wrong
+                // place. The band can't show that; this line says it out loud.
+                if (priorDominates) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.insights_forecast_prior_note,
+                            prediction.basedOnCycleCount,
+                            prediction.basedOnCycleCount,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (windowSitsOffOwnPattern && ownTypicalCycleLengthDays != null) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.insights_forecast_shift_note,
+                            ownTypicalCycleLengthDays,
+                            ownTypicalCycleLengthDays,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // SCIENCE-FRAMEWORK.md §1 requires a VISIBLE confidence level beside the range, and the
+                // reason is not a stand-in: the engine can rate a REGULAR-reason user only MODERATE.
+                Text(
+                    text = forecastConfidence(prediction),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (showHow) {
+                Text(
+                    text = stringResource(R.string.insights_forecast_how_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // stateDescription lets TalkBack announce the disclosure's state; the revealed body sits ABOVE
+            // the button, so the flipping label alone leaves a screen-reader user without a clear signal.
+            val howState = stringResource(
+                if (showHow) R.string.insights_state_expanded else R.string.insights_state_collapsed,
+            )
+            TextButton(
+                onClick = { showHow = !showHow },
+                modifier = Modifier.semantics { stateDescription = howState },
+            ) {
+                Text(
+                    stringResource(
+                        if (showHow) R.string.insights_forecast_how_hide
+                        else R.string.insights_forecast_how_action,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The band's width explained in the user's own terms — straight from the engine's reason code.
+ *
+ * Under masking every reason EXCEPT "still learning" collapses to one neutral string: the others are all
+ * verdicts about cycle regularity, which Sable must not narrate from method-driven bleeding — the flag
+ * engine suppresses those same axes, and the masking note says they may not apply (E1). LIFESTAGE_VARIABLE
+ * collapses too, since E6 gates life-stage reads off a hormonal method outright.
+ */
+@Composable
+private fun forecastWhy(prediction: NextPeriodPrediction, maskingActive: Boolean): String = pluralStringResource(
+    when {
+        maskingActive && prediction.reason == PredictionReason.STILL_LEARNING ->
+            R.plurals.insights_forecast_why_still_learning_masked
+        maskingActive -> R.plurals.insights_forecast_why_masked
+        else -> when (prediction.reason) {
+            PredictionReason.STILL_LEARNING -> R.plurals.insights_forecast_why_still_learning
+            PredictionReason.REGULAR -> R.plurals.insights_forecast_why_regular
+            PredictionReason.SOMEWHAT_VARIABLE -> R.plurals.insights_forecast_why_somewhat_variable
+            PredictionReason.IRREGULAR -> R.plurals.insights_forecast_why_irregular
+            PredictionReason.LIFESTAGE_VARIABLE -> R.plurals.insights_forecast_why_lifestage
+        }
+    },
+    prediction.basedOnCycleCount,
+    prediction.basedOnCycleCount,
+)
+
+/**
+ * The visible confidence tier §1 requires. Read from the SAME [PredictionConfidence] the Cycle wheel
+ * reads, so the two surfaces cannot disagree about the tier; only the register differs (the wheel needs a
+ * compact chip phrase, this needs a standalone line).
+ */
+@Composable
+private fun forecastConfidence(prediction: NextPeriodPrediction): String = stringResource(
+    when (prediction.confidence) {
+        PredictionConfidence.LOW -> R.string.insights_forecast_confidence_low
+        PredictionConfidence.MODERATE -> R.string.insights_forecast_confidence_moderate
+        PredictionConfidence.HIGH -> R.string.insights_forecast_confidence_high
+    },
+)
 
 // ── Non-diagnostic flags (Phase 2, SCIENCE-FRAMEWORK.md §4) ─────────────────────────────────────────
 
