@@ -104,6 +104,99 @@
     <string name="flow_heavy">Heavy</string>
     <string name="flow_flooding">Flooding</string>
 
+    <!-- ==================== Flow colour &amp; texture (optional) ====================
+         Two OPTIONAL descriptive logs under "Today's flow": colour (droplet chips tinted the real
+         colour) and texture (single-word chips), each with an info icon opening a scrollable explainer.
+
+         HONESTY CONTRACT FOR EVERY STRING BELOW (guardrails #5 and #9; SCIENCE-FRAMEWORK.md §4/§8.6).
+         Menstrual blood colour is NOT a validated clinical signal: a systematic review of
+         menstrual-cycle measurement instruments found that no instrument measures blood colour, and
+         colour appears in no FIGO System 1 axis, no ACOG Committee Opinion 651 parameter and no NICE
+         NG88 history item. So this copy DESCRIBES an observation and never interprets one. Specifically
+         forbidden here, and deliberately absent:
+           • cause attribution — the popular "clots = miscarriage / fibroid" mapping. Banned outright
+             (no PALM-COEIN cause), and the one prospective cohort to test it found no association.
+           • health verdicts — "thick"/"bright red" = "a normal, healthy period". Certifying health is
+             the mirror image of diagnosing, and false reassurance can suppress help-seeking about a
+             real FIGO signal (volume, duration, frequency).
+           • volume inference — "watery = light flow", "black = heavy flow". Volume is measured by the
+             flow tier and the PBAC-style detail; a texture cue must never stand in for them (and the
+             "black = heavy" claim is mechanically backwards anyway).
+           • cycle-phase or hormone inference — "brown = a new cycle starting", "pink = low oestrogen".
+             Phase comes from logged dates; a colour must never nudge someone to mislog a period start.
+         THREE options carry a "worth mentioning to a clinician" line, each for a stated reason, and none
+         names a condition: Gray (a thin gray-white discharge is one of the Amsel criteria — but Amsel
+         needs 3 of 4 and most cases are symptom-free, so appearance alone establishes nothing), Clotty
+         (size + soaking through is the genuinely evidenced signal, and it lives in the sized clot field),
+         and Tissue (a clinician can distinguish tissue from a large clot; a user looking at it cannot).
+         Every other option is pure vocabulary with no nudge attached.
+
+         Voice: warm, plain, unhurried. No urgency, no completeness pressure, no streaks. -->
+    <string name="flow_color_title">Flow color</string>
+    <string name="flow_texture_title">Flow texture</string>
+    <!-- TalkBack label for the info button; %1$s is the section title, so several info buttons on one
+         screen never all announce a bare "info". -->
+    <string name="flow_appearance_info_open">About %1$s</string>
+    <!-- Spoken (not visible) chip labels. The visible button stays a single word; TalkBack gets the
+         section back, because "Watery" and "Clumpy" also exist in the Discharge tracker further down the
+         same screen and a linear swipe would otherwise hear the same word twice with no way to tell
+         which control it belongs to. %1$s is the option word. -->
+    <string name="flow_color_option_a11y">%1$s flow color</string>
+    <string name="flow_texture_option_a11y">%1$s flow texture</string>
+    <!-- Closes both explainers. The single most important sentence on this surface. -->
+    <string name="flow_appearance_info_footnote">This is a log, not an assessment. Sable records what you noticed and never uses it to guess at a diagnosis.</string>
+
+    <string name="flow_color_info_title">About Flow color</string>
+    <!-- The oxidation direction is genuinely established; everything read BACKWARDS from it (timing,
+         volume, health) is not. This intro says both plainly. -->
+    <string name="flow_color_info_intro">Blood darkens as it meets air, so fresh blood looks brighter and blood that took longer to leave looks deeper or browner. That much is real — but it only describes a direction. Color isn\'t a measurement, and it isn\'t part of any clinical assessment of periods, so it can\'t tell you how heavy a day was, where you are in your cycle, or whether anything is wrong.\n\nLog it if it\'s interesting to you. There\'s no right answer and nothing to complete.</string>
+    <string name="flow_color_bright_red">Bright red</string>
+    <string name="flow_color_bright_red_desc">Fresh blood that hasn\'t had long to darken.</string>
+    <string name="flow_color_maroon">Maroon</string>
+    <string name="flow_color_maroon_desc">A deeper red. Often a mix of fresher and older blood, and it can turn up at any point in a period.</string>
+    <string name="flow_color_brown">Brown</string>
+    <!-- "Some people notice", never "this happens when": the oxidation direction is established, but
+         reading a time or a cycle position back out of a colour is not (see the header note). -->
+    <string name="flow_color_brown_desc">Blood that took longer to leave, so it has had time to darken. Some people notice it more as a period tails off — that\'s an observation, not a rule.</string>
+    <string name="flow_color_black">Black</string>
+    <string name="flow_color_black_desc">Very dark, almost black — the far end of that same darkening. It can look alarming, and usually it just means the blood took its time.</string>
+    <string name="flow_color_pink">Pink</string>
+    <string name="flow_color_pink_desc">Paler, diluted-looking red — blood mixed with other fluid. Some people notice it more at the very start or the very end.</string>
+    <string name="flow_color_gray">Gray</string>
+    <!-- Carries a clinician nudge (so do Clotty and Tissue below — three in total). Names no condition
+         and makes no claim about what it would take to treat: saying it is "easy to treat" would
+         presuppose a definite something, which a self-reported colour cannot establish. States plainly
+         that absence proves nothing, and pairs the colour with the symptoms that actually matter. -->
+    <string name="flow_color_gray_desc">Gray or grayish-white is the one on this list worth raising — especially alongside an unusual smell, itching or soreness. Consider mentioning it to a clinician. Sable can\'t tell you what it is, and not seeing it doesn\'t rule anything out.</string>
+
+    <string name="flow_texture_info_title">About Flow texture</string>
+    <!-- Leads with the clot cross-reference: clot SIZE is the one appearance feature with real standing,
+         and Sable already captures it properly, so this points there rather than competing with it. -->
+    <!-- This is FLOW texture — what the bleeding itself looked like. Sable logs vaginal discharge
+         separately further down the same screen, and a couple of the words overlap (Watery, Clumpy), so
+         the second paragraph draws that line explicitly. The clot cross-reference names the control's
+         real label and its precondition, because sending someone to a control they cannot find is worse
+         than not mentioning it. -->
+    <string name="flow_texture_info_intro">Texture is something people notice and want to write down. Like color, it isn\'t part of any clinical assessment, and the popular charts that pair a texture with a diagnosis aren\'t supported by evidence — so treat these as words for what you saw, nothing more. This is about the bleeding itself; discharge is logged separately, lower down the screen.\n\nOne thing is different: clots are worth recording properly, and their size is the part that carries meaning. Sable keeps that as its own field — open a day in Calendar, set a flow level for it, then choose “Add detail (optional)” to record clot size. That one does feed Sable\'s heavier-flow check.</string>
+    <string name="flow_texture_thick">Thick</string>
+    <string name="flow_texture_thick_desc">Fuller, more syrupy flow. On its own it doesn\'t point to anything in particular.</string>
+    <string name="flow_texture_watery">Watery</string>
+    <string name="flow_texture_watery_desc">Thinner, more liquid flow. Menstrual flow is a mix of blood and other fluid and that balance varies enormously between people and across a single period — so how thin it looks doesn\'t tell you how heavy it is.</string>
+    <string name="flow_texture_clotty">Clotty</string>
+    <!-- Carries a clinician nudge, and the nudge states its own reason (size + soaking), so it informs
+         rather than alarms. Deliberately no prevalence claim: "a routine part of most periods" would be
+         an unsourced normality verdict, the softened form of the infographic's "normal, healthy period". -->
+    <string name="flow_texture_clotty_desc">Lumpy pieces mixed in. Because the SIZE of a clot is the part that carries meaning, record that in the clot field described at the top of this list. Large or repeated clots, especially alongside soaking through, are worth mentioning to a clinician.</string>
+    <string name="flow_texture_jelly">Jelly</string>
+    <string name="flow_texture_jelly_desc">A thicker, gel-like consistency — usually coagulated blood and shed lining. You may see this linked online to cervical fluid; that isn\'t supported, and Sable doesn\'t treat it that way.</string>
+    <string name="flow_texture_stringy">Stringy</string>
+    <string name="flow_texture_stringy_desc">Strand-like or stretchy pieces. A real thing to notice, with no established meaning attached to it.</string>
+    <string name="flow_texture_tissue">Tissue</string>
+    <!-- The third and last option with a clinician nudge. An unexplained "get it looked at" is the worst
+         shape of nudge for an anxious reader, so this one says WHY: a clinician can tell tissue from a
+         clot, and that distinction is not one anybody can make by looking. -->
+    <string name="flow_texture_tissue_desc">A larger piece that holds together rather than breaking up like a clot. Telling tissue from a large clot isn\'t something you can do by eye, and it\'s a distinction a clinician can settle quickly — so if you see it, it\'s worth mentioning.</string>
+
     <!-- Transient confirmations (discreet) -->
     <string name="msg_period_started">Period start logged</string>
     <string name="msg_period_already">Already logged for today</string>

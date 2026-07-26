@@ -48,6 +48,29 @@ enum class TrackerGroup(val titleRes: Int, val categories: List<TrackerCategory>
         R.string.tracker_group_movement,
         listOf(TrackerCategory.FITNESS),
     ),
+
+    ;
+
+    companion object {
+        /**
+         * Categories that are DELIBERATELY not in any [TrackerGroup] because a dedicated surface renders
+         * them instead — they must not also appear in the tracker grid, or the user would see the same
+         * options twice on one screen.
+         *
+         * [TrackerCategory.FLOW_COLOR] and [TrackerCategory.FLOW_TEXTURE] are rendered by
+         * `FlowColorSection`/`FlowTextureSection` directly under "Today's flow" (HomeScreen), because
+         * they describe the flow and belong beside it — and because they need affordances the uniform
+         * grid cannot give: tinted droplet icons and a per-section explainer. Their storage still goes
+         * through the same [com.hxxp.sable.data.repository.TrackerRepository].
+         *
+         * `TrackerGroupingTest` asserts this set and the group lists together partition every category,
+         * so a future category can still never go unrendered by accident.
+         */
+        val CATEGORIES_RENDERED_ELSEWHERE: Set<TrackerCategory> = setOf(
+            TrackerCategory.FLOW_COLOR,
+            TrackerCategory.FLOW_TEXTURE,
+        )
+    }
 }
 
 @StringRes
@@ -63,6 +86,8 @@ fun trackerCategoryTitleRes(category: TrackerCategory): Int = when (category) {
     TrackerCategory.OVULATION_TEST -> R.string.tracker_cat_ovulation_test
     TrackerCategory.ACTIVITY_EVENT -> R.string.tracker_cat_activity_event
     TrackerCategory.FITNESS -> R.string.tracker_cat_fitness
+    TrackerCategory.FLOW_COLOR -> R.string.flow_color_title
+    TrackerCategory.FLOW_TEXTURE -> R.string.flow_texture_title
 }
 
 @StringRes
@@ -185,4 +210,53 @@ fun trackerOptionLabelRes(option: TrackerOption): Int = when (option) {
     TrackerOption.FITNESS_DANCE -> R.string.tracker_opt_fitness_dance
     TrackerOption.FITNESS_HIIT -> R.string.tracker_opt_fitness_hiit
     TrackerOption.FITNESS_HIKING -> R.string.tracker_opt_fitness_hiking
+
+    // Flow colour — one word each; the word, not the droplet tint, is what TalkBack announces and what
+    // carries the meaning (WCAG 1.4.1: colour is never a lone cue).
+    TrackerOption.FLOW_COLOR_BRIGHT_RED -> R.string.flow_color_bright_red
+    TrackerOption.FLOW_COLOR_MAROON -> R.string.flow_color_maroon
+    TrackerOption.FLOW_COLOR_BROWN -> R.string.flow_color_brown
+    TrackerOption.FLOW_COLOR_BLACK -> R.string.flow_color_black
+    TrackerOption.FLOW_COLOR_PINK -> R.string.flow_color_pink
+    TrackerOption.FLOW_COLOR_GRAY -> R.string.flow_color_gray
+
+    // Flow texture — single-word describers.
+    TrackerOption.FLOW_TEXTURE_THICK -> R.string.flow_texture_thick
+    TrackerOption.FLOW_TEXTURE_WATERY -> R.string.flow_texture_watery
+    TrackerOption.FLOW_TEXTURE_CLOTTY -> R.string.flow_texture_clotty
+    TrackerOption.FLOW_TEXTURE_JELLY -> R.string.flow_texture_jelly
+    TrackerOption.FLOW_TEXTURE_STRINGY -> R.string.flow_texture_stringy
+    TrackerOption.FLOW_TEXTURE_TISSUE -> R.string.flow_texture_tissue
+}
+
+/**
+ * The full explainer body for one option — the per-option description shown in the info lightbox.
+ * Separate from [trackerOptionLabelRes] because only these two categories have long-form copy.
+ *
+ * HONESTY CONTRACT (guardrails #5/#9, SCIENCE-FRAMEWORK.md §4/§8.6): every string this maps to
+ * DESCRIBES what the word means as an observation. None attributes a cause, names a condition, certifies
+ * anything as "healthy", or infers volume, cycle phase or hormone levels. The popular infographic
+ * mappings ("clots = miscarriage or fibroid", "thick = normal healthy period", "jelly = high cervical
+ * mucus", "watery = light flow", "black = heavy flow") are deliberately absent: the first two are cause
+ * attribution and a health verdict, and the rest are unsourced or contradicted by direct measurement.
+ */
+@StringRes
+fun flowAppearanceOptionDescriptionRes(option: TrackerOption): Int = when (option) {
+    TrackerOption.FLOW_COLOR_BRIGHT_RED -> R.string.flow_color_bright_red_desc
+    TrackerOption.FLOW_COLOR_MAROON -> R.string.flow_color_maroon_desc
+    TrackerOption.FLOW_COLOR_BROWN -> R.string.flow_color_brown_desc
+    TrackerOption.FLOW_COLOR_BLACK -> R.string.flow_color_black_desc
+    TrackerOption.FLOW_COLOR_PINK -> R.string.flow_color_pink_desc
+    TrackerOption.FLOW_COLOR_GRAY -> R.string.flow_color_gray_desc
+    TrackerOption.FLOW_TEXTURE_THICK -> R.string.flow_texture_thick_desc
+    TrackerOption.FLOW_TEXTURE_WATERY -> R.string.flow_texture_watery_desc
+    TrackerOption.FLOW_TEXTURE_CLOTTY -> R.string.flow_texture_clotty_desc
+    TrackerOption.FLOW_TEXTURE_JELLY -> R.string.flow_texture_jelly_desc
+    TrackerOption.FLOW_TEXTURE_STRINGY -> R.string.flow_texture_stringy_desc
+    TrackerOption.FLOW_TEXTURE_TISSUE -> R.string.flow_texture_tissue_desc
+    // Deliberately NOT exhaustive over TrackerOption: only the two appearance categories have long-form
+    // explainer copy. An `else` here is safe because the only caller iterates
+    // TrackerOption.forCategory(FLOW_COLOR / FLOW_TEXTURE), and FlowAppearanceLabelsTest proves the
+    // mapping is total for exactly those two categories and throws for anything else.
+    else -> error("no explainer copy for $option — only FLOW_COLOR/FLOW_TEXTURE options have one")
 }

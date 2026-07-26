@@ -177,6 +177,14 @@ private fun DoctorSummaryAction(state: InsightsUiState) {
     val scope = rememberCoroutineScope()
     var showDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Resolved HERE, in composition, rather than via context.getString inside the result callbacks:
+    // those callbacks are not composable, and querying resources off LocalContext skips Compose's
+    // configuration tracking (lint: LocalContextGetResourceValueCall), so a locale or font-scale change
+    // would not be observed. Hoisting also keeps the toasts on the same string-resolution path as the
+    // rest of the screen.
+    val savedMessage = stringResource(R.string.export_saved)
+    val failedMessage = stringResource(R.string.export_failed)
+
     val createDocument = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf"),
     ) { uri ->
@@ -185,7 +193,7 @@ private fun DoctorSummaryAction(state: InsightsUiState) {
         if (history == null) {
             // SAF already created the document; a silent bail would leave a stray empty "summary".
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-            Toast.makeText(context, context.getString(R.string.export_failed), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, failedMessage, Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
         val content = DoctorSummaryContent.from(
@@ -214,7 +222,7 @@ private fun DoctorSummaryAction(state: InsightsUiState) {
             }
             Toast.makeText(
                 context,
-                context.getString(if (ok) R.string.export_saved else R.string.export_failed),
+                if (ok) savedMessage else failedMessage,
                 Toast.LENGTH_SHORT,
             ).show()
         }

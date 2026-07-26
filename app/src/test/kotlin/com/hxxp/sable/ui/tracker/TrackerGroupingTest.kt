@@ -24,12 +24,36 @@ class TrackerGroupingTest {
             grouped.size,
             grouped.toSet().size,
         )
-        // Every domain category is covered — nothing silently missing from the UI.
-        assertEquals(
-            "tracker groups must cover every TrackerCategory exactly once",
-            TrackerCategory.entries.toSet(),
-            grouped.toSet(),
+        // The grid's groups and the "rendered by a dedicated surface" set must PARTITION every category:
+        // together they cover everything (nothing silently missing from the UI) and they never overlap
+        // (nothing rendered twice on the same screen).
+        assertTrue(
+            "a category is both in a tracker group and marked as rendered elsewhere: " +
+                grouped.intersect(TrackerGroup.CATEGORIES_RENDERED_ELSEWHERE),
+            grouped.none { it in TrackerGroup.CATEGORIES_RENDERED_ELSEWHERE },
         )
+        assertEquals(
+            "tracker groups + CATEGORIES_RENDERED_ELSEWHERE must cover every TrackerCategory exactly once",
+            TrackerCategory.entries.toSet(),
+            grouped.toSet() + TrackerGroup.CATEGORIES_RENDERED_ELSEWHERE,
+        )
+    }
+
+    @Test
+    fun flowAppearanceCategoriesAreNotInTheGrid() {
+        // Pins the intent of CATEGORIES_RENDERED_ELSEWHERE: these two are rendered under "Today's flow"
+        // by their own sections, so seeing them in the grid would be a duplicate-UI regression.
+        val grouped = TrackerGroup.entries.flatMap { it.categories }
+        assertTrue("FLOW_COLOR must not render in the tracker grid", TrackerCategory.FLOW_COLOR !in grouped)
+        assertTrue("FLOW_TEXTURE must not render in the tracker grid", TrackerCategory.FLOW_TEXTURE !in grouped)
+    }
+
+    @Test
+    fun flowColorIsSingleSelectAndFlowTextureIsMulti() {
+        // Semantics, not cosmetics: a clinician asks for ONE predominant colour, whereas textures
+        // genuinely co-occur (clotty AND stringy), so forcing one would record something untrue.
+        assertTrue("flow colour must be single-select", TrackerCategory.FLOW_COLOR.singleSelect)
+        assertTrue("flow texture must be multi-select", !TrackerCategory.FLOW_TEXTURE.singleSelect)
     }
 
     @Test

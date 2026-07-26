@@ -18,13 +18,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.ui.common.FlowColorSection
 import com.hxxp.sable.ui.common.FlowIntensitySelector
+import com.hxxp.sable.ui.common.FlowTextureSection
 import com.hxxp.sable.ui.health.TemperatureCard
 import com.hxxp.sable.ui.tracker.TrackerLog
+import com.hxxp.sable.ui.tracker.TrackerViewModel
 import com.hxxp.sable.ui.weight.WeightCard
 
 /**
@@ -41,6 +48,10 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // One TrackerViewModel for this screen, shared by the two flow-appearance sections and the tracker
+    // grid (they all read/write the same day's tracker selections).
+    val trackerViewModel: TrackerViewModel = viewModel(factory = TrackerViewModel.Factory)
+    val trackerSelections by trackerViewModel.selected.collectAsStateWithLifecycle()
 
     if (state.loading) {
         Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -56,18 +67,17 @@ fun HomeScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        PeriodAction(
+        PeriodLoggingSections(
             isBleeding = state.isCurrentlyBleeding,
             isOngoing = state.currentPeriodIsOngoing,
+            flow = state.todayFlow,
+            appearanceSelected = trackerSelections,
             onStarted = viewModel::onPeriodStartedToday,
             onEnded = viewModel::onPeriodEndedToday,
             onReopen = viewModel::onReopenPeriod,
-        )
-
-        FlowSection(
-            selected = state.todayFlow,
-            onSelect = viewModel::onSetFlowToday,
-            onClear = viewModel::onClearFlowToday,
+            onSelectFlow = viewModel::onSetFlowToday,
+            onClearFlow = viewModel::onClearFlowToday,
+            onToggleAppearance = trackerViewModel::onToggle,
         )
 
         // Weight (Task 5): compact current + trend card; opens the full weight screen.
@@ -76,9 +86,53 @@ fun HomeScreen(
         // Temperature (Task 6): compact latest BBT; opens the full temperature screen.
         TemperatureCard(onOpen = onOpenTemperature)
 
-        // Daily trackers (Tasks 2–4): mood/discharge/symptoms/etc., activity, and movement. Its own
-        // ViewModel; lays out a plain Column inside this scroll (no nested scroll).
-        TrackerLog()
+        // Daily trackers (Tasks 2–4): mood/discharge/symptoms/etc., activity, and movement. Lays out a
+        // plain Column inside this scroll (no nested scroll). Shares the ViewModel with the two
+        // appearance sections above, which is why it is passed in rather than defaulted.
+        TrackerLog(viewModel = trackerViewModel)
+    }
+}
+
+/**
+ * The period-logging block of Today, in its required order: the one-tap period action, then **Today's
+ * flow**, then the two optional appearance logs that describe that flow (colour, then texture).
+ *
+ * Extracted from [HomeScreen] and `internal` for one reason: the ordering is a requirement, not a
+ * preference ("two new optional selections BELOW Today's flow"), and the rest of the screen's children
+ * build their own ViewModels, so the whole screen cannot be composed in a test. This block takes plain
+ * parameters, so [com.hxxp.sable.ui.home.HomeLoggingOrderTest] can assert the vertical order for real
+ * instead of trusting the source to stay in the right sequence.
+ */
+@Composable
+internal fun PeriodLoggingSections(
+    isBleeding: Boolean,
+    isOngoing: Boolean,
+    flow: FlowIntensity?,
+    appearanceSelected: Set<TrackerOption>,
+    onStarted: () -> Unit,
+    onEnded: () -> Unit,
+    onReopen: () -> Unit,
+    onSelectFlow: (FlowIntensity) -> Unit,
+    onClearFlow: () -> Unit,
+    onToggleAppearance: (TrackerOption) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        PeriodAction(
+            isBleeding = isBleeding,
+            isOngoing = isOngoing,
+            onStarted = onStarted,
+            onEnded = onEnded,
+            onReopen = onReopen,
+        )
+
+        FlowSection(selected = flow, onSelect = onSelectFlow, onClear = onClearFlow)
+
+        // Optional flow APPEARANCE (colour + texture), directly under the flow tier they describe. Both
+        // are stored through the daily-tracker model, sharing one TrackerViewModel with the tracker grid
+        // further down — one observer, one source of truth for today's selections. They contribute to NO
+        // prediction, score or flag; see FlowAppearanceSections.kt for the honesty contract.
+        FlowColorSection(selected = appearanceSelected, onToggle = onToggleAppearance)
+        FlowTextureSection(selected = appearanceSelected, onToggle = onToggleAppearance)
     }
 }
 
@@ -138,6 +192,9 @@ private fun FlowSection(
         Text(
             text = stringResource(R.string.flow_title_today),
             style = MaterialTheme.typography.titleMedium,
+            // A heading like every other section title on this screen — without it, a TalkBack user
+            // navigating by heading jumps straight past the primary flow selector to "Flow color".
+            modifier = Modifier.semantics { heading() },
         )
         FlowIntensitySelector(selected = selected, onSelect = onSelect, onClear = onClear)
     }
