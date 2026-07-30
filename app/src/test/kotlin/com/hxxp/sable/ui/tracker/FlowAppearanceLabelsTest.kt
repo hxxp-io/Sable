@@ -2,7 +2,7 @@ package com.hxxp.sable.ui.tracker
 
 import com.hxxp.sable.data.db.entity.TrackerCategory
 import com.hxxp.sable.data.db.entity.TrackerOption
-import com.hxxp.sable.ui.theme.flowSwatchesFor
+import com.hxxp.sable.ui.theme.SableFlowSwatches
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,22 +42,19 @@ class FlowAppearanceLabelsTest {
     }
 
     @Test
-    fun everyFlowColorOptionHasASwatch_inBothBrightnesses() {
+    fun everyFlowColorOptionHasADistinctSwatch() {
         // Without this, adding a 7th colour compiles, passes every other JVM test, and then CRASHES on
         // first composition of the Today screen — FlowSwatches.of() ends in `else -> error(...)` because
         // its `when` is over TrackerOption (all ~90 of them), so the compiler cannot enforce coverage the
         // way TrackerLabels' exhaustive `when`s do. This is the JVM guard that makes that a red test
-        // rather than a runtime crash; it needs no device because Color and flowSwatchesFor are pure.
-        listOf(false, true).forEach { dark ->
-            val swatches = flowSwatchesFor(dark)
-            colorOptions.forEach { option ->
-                runCatching { swatches.of(option) }.onFailure {
-                    throw AssertionError("no swatch for $option (dark=$dark): ${it.message}")
-                }
+        // rather than a runtime crash; it needs no device because Color is pure Kotlin.
+        colorOptions.forEach { option ->
+            runCatching { SableFlowSwatches.of(option) }.onFailure {
+                throw AssertionError("no swatch for $option: ${it.message}")
             }
-            val distinct = colorOptions.map { swatches.of(it) }.toSet()
-            assertEquals("two flow-colour options share a swatch (dark=$dark)", colorOptions.size, distinct.size)
         }
+        val distinct = colorOptions.map { SableFlowSwatches.of(it) }.toSet()
+        assertEquals("two flow-colour options share a swatch", colorOptions.size, distinct.size)
     }
 
     @Test

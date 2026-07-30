@@ -2,7 +2,6 @@ package com.hxxp.sable.ui.common
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -11,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.hxxp.sable.ui.theme.DROPLET_OUTLINE
 
 /**
  * The teardrop [Path] for a given box [size]: apex at top-centre, a circular bulb of radius width/2 at
@@ -44,19 +44,19 @@ internal fun dropletPath(size: Size): Path {
 }
 
 /**
- * A droplet filled with [tint] and stroked with the ambient content colour.
+ * A droplet filled with [tint] — the true, theme-independent colour of the option — and ringed in white.
  *
- * The stroke is not decoration — it is the silhouette that keeps the mark perceivable when a fill sits
- * close to its backdrop (a pale pink on a light surface, a dark "black" on a dark one). It uses
- * [LocalContentColor], i.e. whatever the enclosing component considers its foreground: inside a selected
- * chip that is `onSecondaryContainer`, inside an unselected one `onSurfaceVariant`, inside the explainer
- * dialog `onSurfaceVariant`. Every one of those pairs is already gated at ≥4.5:1 by `ThemeContrastTest`,
- * so the outline is contrast-guaranteed by construction in all nine palettes.
+ * The white ring is the reason the fill can stay accurate. A droplet's fill depicts something the user
+ * observed, so it must not be lightened to suit the background; but a near-black droplet on a near-black
+ * surface would otherwise be invisible. The ring separates the mark from any dark surface, in every
+ * palette and under Material You (where Sable does not choose the surface colour at all). On light
+ * surfaces the ring recedes into the background and the dark fill carries the boundary instead — so
+ * across the two regimes the mark always has an edge. `FlowSwatchContrastTest` asserts that pairing.
  *
- * This deliberately does NOT use `colorScheme.outline`, which was the first choice: `outline` is a fixed
- * neutral with no guaranteed relationship to `secondaryContainer`, and measures ~2.94:1 against it in
- * dark mode — i.e. it would have failed exactly on a selected chip, the one place the fill is also
- * closest to its backdrop.
+ * White specifically, rather than a theme role: `colorScheme.outline` is a mid neutral with no guaranteed
+ * relationship to the surfaces a chip uses (it measures ~2.94:1 against dark `secondaryContainer`, the
+ * fill of a *selected* chip), and `LocalContentColor` flips to a dark colour in light mode, which is
+ * exactly when the fill is already dark. Only a fixed light ring solves the dark-surface case.
  *
  * Decorative by design: `Canvas` contributes no semantics, and the caller always renders the option's
  * WORD alongside it, so a screen-reader user and a user who cannot distinguish the hues both get the full
@@ -64,13 +64,14 @@ internal fun dropletPath(size: Size): Path {
  */
 @Composable
 fun Droplet(tint: Color, modifier: Modifier = Modifier) {
-    val stroke = LocalContentColor.current
     // requiredSize, not size: a chip's leading-icon slot imposes its own (square) constraints, and a
     // teardrop squashed to a square reads as a circle. requiredSize keeps the aspect ratio regardless.
     Canvas(modifier = modifier.requiredSize(width = DROPLET_WIDTH, height = DROPLET_HEIGHT)) {
         val path = dropletPath(size)
         drawPath(path = path, color = tint)
-        drawPath(path = path, color = stroke, style = Stroke(width = DROPLET_STROKE.toPx()))
+        // Stroke is centred on the path, so half its width sits inside the shape; the fill is drawn first
+        // and the ring over it, giving a clean edge with no seam between the two.
+        drawPath(path = path, color = DROPLET_OUTLINE, style = Stroke(width = DROPLET_STROKE.toPx()))
     }
 }
 
@@ -78,4 +79,6 @@ fun Droplet(tint: Color, modifier: Modifier = Modifier) {
 // FilterChip's leading-icon slot (M3 reserves 18dp there) without forcing the chip taller.
 private val DROPLET_WIDTH = 14.dp
 private val DROPLET_HEIGHT = 18.dp
-private val DROPLET_STROKE = 1.dp
+// 1.5dp rather than a 1dp hairline: this ring is load-bearing on dark surfaces, and a hairline is a weak
+// edge at this size — but thick enough to start eating the fill it is meant to reveal.
+private val DROPLET_STROKE = 1.5.dp

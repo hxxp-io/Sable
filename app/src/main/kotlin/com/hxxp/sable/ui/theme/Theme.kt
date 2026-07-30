@@ -7,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import com.hxxp.sable.data.db.entity.DarkModePref
 
@@ -53,16 +52,13 @@ fun SableTheme(
         }
     }
 
-    // The flow-colour swatches are provided ALONGSIDE (not inside) the ColorScheme, already resolved for
-    // the app's brightness. They depict a real-world observation, so unlike every other colour in the app
-    // they must NOT follow the selected palette or Material You — see FlowSwatches.kt for the full
-    // reasoning. Resolving from `darkTheme` (not isSystemInDarkTheme()) keeps them correct under an
-    // explicit LIGHT/DARK override.
-    CompositionLocalProvider(LocalFlowSwatches provides flowSwatchesFor(darkTheme)) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = SableTypography,
-            content = content,
-        )
-    }
+    // NOTE: the flow-colour swatches (FlowSwatches.kt) are deliberately NOT provided here. They depict
+    // real-world observations, so they are identical in light and dark and independent of the selected
+    // palette — there is nothing for the theme to resolve. UI code reads them via LocalFlowSwatches,
+    // whose default IS the shipped set.
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = SableTypography,
+        content = content,
+    )
 }
