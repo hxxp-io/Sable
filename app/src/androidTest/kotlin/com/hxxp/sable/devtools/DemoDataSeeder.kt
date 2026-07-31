@@ -7,7 +7,9 @@ import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
 import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.data.time.TimeProvider
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -15,9 +17,15 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 
 /**
- * A DEVELOPER TOOL, not a test: fills the app's encrypted database with a year of plausible demo data
- * (2025-07-01 → 2026-06-30) so every surface — Cycle, Calendar, Insights, the doctor export, and the
- * flow colour/texture logs — has something real to show.
+ * A DEVELOPER TOOL, not a test: fills the app's encrypted database with plausible demo data running
+ * from January 2025 up to the end of LAST month, so every surface — Cycle, Calendar, Insights, the
+ * doctor export, and the flow colour/texture logs — has something real to show.
+ *
+ * THE WINDOW END IS RELATIVE TO "TODAY", NOT HARDCODED: it is the last day of the month before the
+ * current one, so a seed run in any month yields the same shape — a long, complete history that stops
+ * one clean month short of today. That trailing gap is deliberate: it leaves the newest cycle
+ * un-closed, which is what exercises the "period is late / prediction overdue" states rather than the
+ * always-tidy case. Pass `-e windowEnd YYYY-MM-DD` to pin it instead (reproducible screenshots).
  *
  * WHY IT LIVES IN androidTest: the database is SQLCipher-encrypted under a Keystore-wrapped key, so
  * there is deliberately no way to write to it from outside the app. Instrumentation runs in the app's
@@ -40,7 +48,7 @@ import java.time.LocalDate
 class DemoDataSeeder {
 
     @Test
-    fun seedTwelveMonthsOfDemoData() = runBlocking {
+    fun seedDemoDataWindow() = runBlocking {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(
             "Skipped: pass -e seedDemo true to write demo data (this REPLACES existing data).",
@@ -63,41 +71,81 @@ class DemoDataSeeder {
         // Age drives the age-banded regularity threshold and the life-stage framing.
         app.settingsRepository.setBirthYear(BIRTH_YEAR)
 
-        var start = FIRST_PERIOD
-        var index = 0
-        var seededCycles = 0
+        // Lay the whole window out FIRST. The heavy cycle has to sit at a position defined relative to
+        // the end of the window (see [heavyIndex]), which is not knowable while still walking forward.
+        val windowEnd = resolveWindowEnd(args.getString("windowEnd"), app.timeProvider)
+        val schedule = buildSchedule(windowEnd)
 
-        while (start.isBefore(WINDOW_END)) {
-            val length = CYCLE_LENGTHS[index % CYCLE_LENGTHS.size]
-            val duration = DURATIONS[index % DURATIONS.size]
-            // One deliberately heavy cycle so the PBAC/HMB screen has something to say; the rest sit
-            // comfortably inside the normal range so the Insights flags stay quiet, which is the honest
-            // default (an empty flag list is the common, healthy outcome).
-            val heavy = index == HEAVY_CYCLE_INDEX
+        // One deliberately heavy cycle so the PBAC/HMB screen has something to say; the rest sit
+        // comfortably inside the normal range so the Insights flags stay quiet, which is the honest
+        // default (an empty flag list is the common, healthy outcome).
+        //
+        // It must be the most recent SCORABLE cycle, not simply the most recent one: PbacCalculator
+        // scores start-to-start PAIRS (`for (i in 0 until starts.size - 1)`), so the final period —
+        // which has no following start yet — is never scored, and the Insights HMB card reads
+        // `pbacScores.last()`. Hence second-from-last. Deriving it from the schedule rather than
+        // hardcoding an index means moving the window can never silently leave the HMB screen quiet.
+        val heavyIndex = (schedule.size - 2).coerceAtLeast(0)
 
-            seedOneCycle(cycles, tracker, start, duration, heavy)
-            seededCycles++
-
-            start = start.plusDays(length.toLong())
-            index++
+        schedule.forEachIndexed { index, spec ->
+            seedOneCycle(cycles, tracker, spec.start, spec.durationDays, heavy = index == heavyIndex)
         }
+        val seededCycles = schedule.size
 
         // Weight + basal temperature, so those Today cards and their charts aren't empty either.
-        seedWeightAndTemperature(app)
+        seedWeightAndTemperature(app, windowEnd)
 
-        // Prove it landed, so a silent no-op can't masquerade as success.
+        // Prove it landed, so a silent no-op can't masquerade as success. Expectations are DERIVED from
+        // the schedule, so they keep their teeth if the window moves again.
         val periodCount = db.periodDao().count()
         val flowCount = db.flowLogDao().getAll().size
         val trackerCount = db.trackerDao().getAll().size
-        assertTrue("expected ~12 months of cycles, got $periodCount", periodCount >= 11)
-        assertTrue("expected flow logs, got $flowCount", flowCount > 40)
-        assertTrue("expected tracker logs, got $trackerCount", trackerCount > 40)
+        assertEquals("one period per scheduled cycle", seededCycles, periodCount)
+        assertEquals("one flow log per bleed day", schedule.sumOf { it.durationDays }, flowCount)
+        // Each cycle writes ≥18 tracker rows (≥2/bleed-day + 6 symptom/mood + 4 premenstrual); a 10×
+        // floor asserts real breadth without re-deriving the exact per-day branching.
+        assertTrue(
+            "expected tracker logs across $seededCycles cycles, got $trackerCount",
+            trackerCount >= seededCycles * 10,
+        )
 
         println(
-            "SEEDED demo data: $seededCycles cycles, $periodCount periods, $flowCount flow logs, " +
-                "$trackerCount tracker selections, ${db.weightDao().getAll().size} weights, " +
-                "${db.bbtDao().getAll().size} temperatures.",
+            "SEEDED demo data ($FIRST_PERIOD → $windowEnd): $seededCycles cycles, $periodCount periods, " +
+                "$flowCount flow logs, $trackerCount tracker selections, " +
+                "${db.weightDao().getAll().size} weights, ${db.bbtDao().getAll().size} temperatures.",
         )
+    }
+
+    /** One scheduled cycle: when it starts and how many days it bleeds. */
+    private data class CycleSpec(val start: LocalDate, val durationDays: Int)
+
+    /**
+     * The last day the demo window covers: the final day of the month BEFORE the current one, unless
+     * [override] pins it. Derived from the app's own [TimeProvider] rather than `LocalDate.now()` so the
+     * seeder and the app agree on what "today" is (they share the device zone).
+     */
+    private fun resolveWindowEnd(override: String?, time: TimeProvider): LocalDate {
+        if (override != null) return LocalDate.parse(override)
+        // First of this month, step back one day → last day of last month. Handles year rollover
+        // (2026-01-15 → 2025-12-31) and short months without any month-length arithmetic.
+        return LocalDate.ofEpochDay(time.todayEpochDay()).withDayOfMonth(1).minusDays(1)
+    }
+
+    /**
+     * Walks [FIRST_PERIOD] forward to [windowEnd], cycling through [CYCLE_LENGTHS]/[DURATIONS].
+     * A cycle is included if it STARTS inside the window; its bleed may tail a few days past the end,
+     * which is exactly how a real half-logged final period looks.
+     */
+    private fun buildSchedule(windowEnd: LocalDate): List<CycleSpec> {
+        val out = mutableListOf<CycleSpec>()
+        var start = FIRST_PERIOD
+        var index = 0
+        while (start.isBefore(windowEnd)) {
+            out += CycleSpec(start, DURATIONS[index % DURATIONS.size])
+            start = start.plusDays(CYCLE_LENGTHS[index % CYCLE_LENGTHS.size].toLong())
+            index++
+        }
+        return out
     }
 
     /** One period: start, end, per-day flow tier, PBAC detail, and the new colour/texture logs. */
@@ -189,10 +237,10 @@ class DemoDataSeeder {
     }
 
     /** A gently drifting weight series and a biphasic-ish temperature series across the window. */
-    private suspend fun seedWeightAndTemperature(app: SableApplication) {
+    private suspend fun seedWeightAndTemperature(app: SableApplication, windowEnd: LocalDate) {
         var day = FIRST_PERIOD
         var i = 0
-        while (day.isBefore(WINDOW_END)) {
+        while (day.isBefore(windowEnd)) {
             // Weight every 3 days: a slow drift plus a small oscillation. Grams (the canonical unit).
             val grams = 64_000 + (i * 7) + ((i % 9) - 4) * 120
             app.weightRepository.setWeight(day.toEpochDay(), grams)
@@ -209,9 +257,12 @@ class DemoDataSeeder {
     }
 
     private companion object {
-        /** The window the demo data covers. */
-        val FIRST_PERIOD: LocalDate = LocalDate.of(2025, 7, 3)
-        val WINDOW_END: LocalDate = LocalDate.of(2026, 6, 30)
+        /**
+         * Where the demo history begins: January 2025. Fixed, so the window only ever GROWS as time
+         * passes — a re-seed months from now still shows the same early history, just with more of it.
+         * The end of the window is relative to today (see `resolveWindowEnd`).
+         */
+        val FIRST_PERIOD: LocalDate = LocalDate.of(2025, 1, 3)
 
         /** Puts the user in the 26–41 age band, so the ≤7-day regularity threshold applies. */
         const val BIRTH_YEAR = 1994
@@ -225,14 +276,5 @@ class DemoDataSeeder {
 
         /** Bleeding durations, all within the ≤8-day normal bound. */
         val DURATIONS = listOf(5, 4, 6, 5, 4, 5, 5, 6, 4, 5, 6, 4, 5)
-
-        /**
-         * Which cycle is the heavy one. It must be the most recent SCORABLE cycle, not just the most
-         * recent one: PbacCalculator scores start-to-start pairs, so the final period (which has no
-         * following start yet) is never scored, and the Insights HMB card reads `pbacScores.last()`.
-         * Putting the heavy cycle anywhere earlier leaves the HMB screen quiet and untestable.
-         * Index 11 = the 2026-05-18 cycle, closed by the 2026-06-16 start.
-         */
-        const val HEAVY_CYCLE_INDEX = 11
     }
 }
