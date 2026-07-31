@@ -2,6 +2,7 @@ package com.hxxp.sable.ui.home
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
@@ -15,7 +16,11 @@ import org.junit.runner.RunWith
 /**
  * Verifies the cycle graphic (Task 4) actually renders the honest content: a next-period RANGE (not a
  * point), the required "estimate" clarifier, and correct handling of the bleeding / no-data states.
- * The whole graphic collapses into ONE TalkBack description (clearAndSetSemantics), so we assert on it.
+ *
+ * The graphic collapses into ONE TalkBack description (clearAndSetSemantics), so the ring's own content
+ * is asserted against that. The two disclaimers now live OUTSIDE the card in [CycleFootnotes] as ordinary
+ * text, so they are asserted with `onNodeWithText` — and every test renders the pair together, the way
+ * the screen composes them, so nothing can pass by being checked in isolation.
  */
 @RunWith(AndroidJUnit4::class)
 class CycleWheelTest {
@@ -24,6 +29,16 @@ class CycleWheelTest {
     val rule = createComposeRule()
 
     private val today = 20_000L
+
+    /** Card + footnotes, exactly as CycleScreen stacks them. */
+    private fun setCycleContent(state: HomeUiState) = rule.setContent {
+        SableTheme {
+            androidx.compose.foundation.layout.Column {
+                CycleWheelCard(state)
+                CycleFootnotes(state)
+            }
+        }
+    }
 
     @Test
     fun predictionState_describesRange_andEstimateClarifier() {
@@ -42,19 +57,19 @@ class CycleWheelTest {
             todayEpochDay = today, prediction = pred,
             phase = CyclePhaseCalculator.estimate(20, false, 28),
         )
-        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        setCycleContent(state)
 
         // A RANGE (3 to 8 days), not a single date; and the "estimate" clarifier is spoken.
         rule.onNodeWithContentDescription("estimated in 3 to 8 days", substring = true).assertExists()
-        rule.onNodeWithContentDescription("your cycle can vary", substring = true).assertExists()
+        rule.onNodeWithText("your cycle can vary", substring = true).assertExists()
         // Task 1: ovulation is described and the month-transition is described.
         rule.onNodeWithContentDescription("ovulation", substring = true).assertExists()
         rule.onNodeWithContentDescription("new one begins", substring = true).assertExists()
         // HARD guardrail: a fertile-window output must carry the non-contraception caution.
-        rule.onNodeWithContentDescription("preventing pregnancy", substring = true).assertExists()
+        rule.onNodeWithText("preventing pregnancy", substring = true).assertExists()
         // Task 3: the graphic surfaces how much history it is based on (so added data visibly registers).
-        rule.onNodeWithContentDescription("Based on your last 6 cycles", substring = true).assertExists()
-        rule.onNodeWithContentDescription("moderate confidence", substring = true).assertExists()
+        rule.onNodeWithText("Based on your last 6 cycles", substring = true).assertExists()
+        rule.onNodeWithText("moderate confidence", substring = true).assertExists()
     }
 
     @Test
@@ -69,7 +84,7 @@ class CycleWheelTest {
             todayEpochDay = today, prediction = null, phase = null,
             predictionSuppressedByMethod = true,
         )
-        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        setCycleContent(state)
         rule.onNodeWithContentDescription("doesn't guess dates on your method", substring = true).assertExists()
         rule.onNodeWithContentDescription("log a couple of cycles", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("ovulation", substring = true).assertDoesNotExist()
@@ -91,9 +106,9 @@ class CycleWheelTest {
             phase = CyclePhaseCalculator.estimate(12, false, 28),
         )
 
-        rule.setContent { SableTheme { CycleWheelCard(stateWith(1, PredictionConfidence.LOW)) } }
-        rule.onNodeWithContentDescription("Based on your last cycle", substring = true).assertExists()
-        rule.onNodeWithContentDescription("still building confidence", substring = true).assertExists()
+        setCycleContent(stateWith(1, PredictionConfidence.LOW))
+        rule.onNodeWithText("Based on your last cycle", substring = true).assertExists()
+        rule.onNodeWithText("still building confidence", substring = true).assertExists()
     }
 
     @Test
@@ -109,11 +124,11 @@ class CycleWheelTest {
             todayEpochDay = today, prediction = pred,
             phase = CyclePhaseCalculator.estimate(3, true, 28),
         )
-        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        setCycleContent(state)
 
         rule.onNodeWithContentDescription("on your period", substring = true).assertExists()
         // The PREDICTION estimate caveat must be absent while bleeding (no countdown shown).
-        rule.onNodeWithContentDescription("your cycle can vary", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("your cycle can vary", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -129,9 +144,10 @@ class CycleWheelTest {
             currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = pred, phase = CyclePhaseCalculator.estimate(28, false, 28),
         )
-        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        setCycleContent(state)
         rule.onNodeWithContentDescription("due around now", substring = true).assertExists()
-        rule.onNodeWithContentDescription("estimate", substring = true).assertExists()
+        // The §B.3 clarifier specifically — "estimate" alone now matches both footnotes.
+        rule.onNodeWithText("your cycle can vary", substring = true).assertExists()
     }
 
     @Test
@@ -147,9 +163,10 @@ class CycleWheelTest {
             currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = pred, phase = CyclePhaseCalculator.estimate(33, false, 28),
         )
-        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        setCycleContent(state)
         rule.onNodeWithContentDescription("past your usual", substring = true).assertExists()
-        rule.onNodeWithContentDescription("estimate", substring = true).assertExists()
+        // The §B.3 clarifier specifically — "estimate" alone now matches both footnotes.
+        rule.onNodeWithText("your cycle can vary", substring = true).assertExists()
     }
 
     @Test
@@ -159,7 +176,7 @@ class CycleWheelTest {
             currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = null, phase = null,
         )
-        rule.setContent { SableTheme { CycleWheelCard(state) } }
+        setCycleContent(state)
 
         rule.onNodeWithContentDescription("Still learning", substring = true).assertExists()
     }

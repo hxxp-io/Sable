@@ -55,12 +55,15 @@ import kotlin.math.sin
  * (Task 1) rather than a caption; the centre shows days-until-next-period AS A RANGE, its text bounded
  * to the ring's inner hole so no state's copy can touch the stroke (it wraps, centred, first).
  *
- * Under the graphic the supporting text is ONE calm stack: the phase/day line, then a single italic
- * fine-print line merging the honesty clarifier with provenance — "Based on your last N cycles ·
- * confidence. This is an estimate — your cycle can vary." (§B.3 clarifier + Task 3 in one line, so
- * added history still visibly registers without a wall of captions) — then the band legend, then the
- * non-negotiable fertility caution. While bleeding there is no countdown, so the fine print carries
- * provenance only, without the estimate claim.
+ * The CARD holds only what you read at a glance: the ring, the phase/day line, and the band legend. The
+ * two fine-print disclaimers — the prediction-provenance/estimate caption and the non-negotiable
+ * fertility caution — live OUTSIDE the card, at the foot of the screen, in [CycleFootnotes]. That
+ * separation is deliberate: stacking four text blocks under the graphic made the card read as a wall of
+ * captions, and the disclaimers are page-level qualifiers rather than part of the glance.
+ *
+ * Because they moved out, they are also no longer folded into this card's collapsed TalkBack string —
+ * they are real text nodes down there instead, so each is announced exactly once and can be navigated to
+ * directly rather than sitting at the tail of a sixty-word blob.
  *
  * COLOUR (Task 4): all four bands/markers derive from `MaterialTheme.colorScheme` roles (no raw hex →
  * theme/contrast-safe) but are spread across distinct TONES so they stay distinguishable even on the
@@ -89,28 +92,51 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            if (d.finePrint != null) {
-                // ONE fine-print line: Task 3's provenance (count + confidence rise as you log) merged
-                // with §B.3's required estimate clarifier — same information, one calm caption.
-                Text(
-                    text = d.finePrint,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontStyle = FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (d.phase != null) {
-                Legend(colors)
-                // NON-NEGOTIABLE: a visible non-contraception caution wherever the fertile window shows.
-                Text(
-                    text = stringResource(R.string.home_wheel_fertility_caution),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontStyle = FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            if (d.phase != null) Legend(colors)
+        }
+    }
+}
+
+/**
+ * The page-level fine print that sits BELOW the cycle card: the prediction's provenance + estimate
+ * clarifier, and the non-negotiable non-contraception caution.
+ *
+ * Separated from [CycleWheelCard] so the card stays a clean glance surface. Both lines keep the same
+ * conditions they had inside the card — the caption only appears when a real prediction exists (and drops
+ * its "this is an estimate" half while bleeding, when no countdown is on screen to clarify), and the
+ * fertility caution appears whenever a phase is shown, i.e. wherever the fertile band is drawn.
+ *
+ * These are ordinary text nodes on purpose: unlike the card they carry no `clearAndSetSemantics`, so a
+ * screen reader reaches each disclaimer as its own passage.
+ */
+@Composable
+fun CycleFootnotes(state: HomeUiState, modifier: Modifier = Modifier) {
+    val d = rememberWheelDisplay(state)
+    if (d.finePrint == null && d.phase == null) return
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (d.finePrint != null) {
+            Text(
+                text = d.finePrint,
+                style = MaterialTheme.typography.labelSmall,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (d.phase != null) {
+            // NON-NEGOTIABLE: a visible non-contraception caution wherever the fertile window shows.
+            Text(
+                text = stringResource(R.string.home_wheel_fertility_caution),
+                style = MaterialTheme.typography.labelSmall,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -511,15 +537,14 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         else -> stringResource(R.string.home_wheel_fine_print_history_only, historyLine)
     }
 
+    // Describes the GRAPHIC only. The fine-print caption and the fertility caution are deliberately NOT
+    // folded in: they render as their own text nodes in [CycleFootnotes] below the card, so repeating
+    // them here would make a screen reader announce each of them twice.
     val a11y = buildString {
         append(cycleDayPhrase)
         if (phaseLabel != null) append(" ").append(phaseLabel).append(".")
         append(" ").append(c.statusPhrase)
-        // No punctuation fix-up here: the home_wheel_fine_print* joiner resources own the caption's
-        // terminal punctuation (an ASCII "." append would corrupt e.g. a "。"-terminated translation).
-        if (finePrint != null) append(" ").append(finePrint)
-        // Whenever the fertile window/ovulation is drawn, the non-contraception caution is non-negotiable.
-        if (phase != null) append(" ").append(rangesNote).append(" ").append(fertilityCaution)
+        if (phase != null) append(" ").append(rangesNote)
     }
 
     return WheelDisplay(c.headline, c.label, phase, phaseLine, finePrint, a11y)
