@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.data.db.entity.DarkModePref
+import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PredictionConfidence
@@ -39,8 +40,8 @@ class CycleWheelRenderTest {
 
     private val today = 20_000L
     private val state = HomeUiState(
-        loading = false, hasAnyData = true, cycleDay = 12, isCurrentlyBleeding = false,
-        currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null, todayEpochDay = today,
+        loading = false, hasAnyData = true, cycleDay = 12, bleedingToday = BleedingToday.NONE,
+        currentPeriodId = null, todayFlow = null, todayEpochDay = today,
         prediction = NextPeriodPrediction(
             likelyStartEpochDay = today + 16, earliestStartEpochDay = today + 14, latestStartEpochDay = today + 18,
             confidence = PredictionConfidence.MODERATE, basedOnCycleCount = 6, expectedCycleLengthDays = 28,

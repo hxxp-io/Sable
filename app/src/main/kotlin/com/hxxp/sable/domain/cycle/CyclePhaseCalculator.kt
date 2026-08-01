@@ -40,12 +40,17 @@ data class CyclePhaseInfo(
  *
  * @param periodLengthDays the user's own median bleeding duration if known, else
  *        [ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS]; clamped into 1..expected for display.
+ * @param todayIsBleedingDay whether the day IS a logged bleeding day — the RECORD, deliberately not
+ *        "is bleeding still in progress". The last day of a period is a bleeding day, so it is still
+ *        the menstrual phase; feeding the live state in here would place the "you" marker inside the
+ *        drawn PERIOD band while captioning it a non-menstrual phase. Named explicitly because the
+ *        earlier ambiguous `isBleeding` is what led a consumer to conflate the two.
  */
 object CyclePhaseCalculator {
 
     fun estimate(
         cycleDay: Int,
-        isBleeding: Boolean,
+        todayIsBleedingDay: Boolean,
         expectedCycleLengthDays: Int,
         periodLengthDays: Int = ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS,
     ): CyclePhaseInfo {
@@ -63,7 +68,7 @@ object CyclePhaseCalculator {
         val prePeriodStart = (expected - ClinicalConstants.PREMENSTRUAL_WINDOW_DAYS + 1).coerceIn(1, expected)
 
         val phase = when {
-            isBleeding -> CyclePhase.MENSTRUAL
+            todayIsBleedingDay -> CyclePhase.MENSTRUAL
             day > expected -> CyclePhase.LATE
             day in fertileStart..fertileEnd -> CyclePhase.FERTILE_WINDOW
             day >= prePeriodStart -> CyclePhase.PRE_PERIOD

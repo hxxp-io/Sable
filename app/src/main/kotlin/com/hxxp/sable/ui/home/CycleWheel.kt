@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
+import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhase
 import com.hxxp.sable.domain.cycle.CyclePhaseInfo
 import com.hxxp.sable.domain.prediction.PredictionConfidence
@@ -346,6 +347,48 @@ private fun LegendItem(color: Color, labelRes: Int) {
     }
 }
 
+/**
+ * Which centre state the wheel shows. Extracted as a PURE decision (below) because this branch is where
+ * the "ended period still reads as ongoing" defect lived, and the composable that renders it can only be
+ * tested on a device — so without this seam the JVM suite cannot tell a fixed build from a broken one.
+ */
+internal enum class WheelCenterState { BLEEDING_NOW, METHOD_NO_GUESS, STILL_LEARNING, COUNTDOWN }
+
+/** Which phase-line label the wheel shows. Pure decision; the composable resolves it to a string. */
+internal enum class WheelPhaseLabel { NONE, FROM_PHASE, PERIOD_ENDED_TODAY, BLEEDING_ENDED_TODAY }
+
+/**
+ * BLEEDING_NOW is gated on [BleedingToday.IN_PROGRESS] alone — never on "today is a bleeding day".
+ * Once the period is closed out the wheel falls through to the ordinary prediction states, so the glance
+ * surface returns to its job (UX-UI-GUIDE §5) instead of asserting she is still on her period.
+ */
+internal fun wheelCenterStateOf(state: HomeUiState): WheelCenterState = when {
+    state.bleedingToday == BleedingToday.IN_PROGRESS -> WheelCenterState.BLEEDING_NOW
+    state.predictionSuppressedByMethod -> WheelCenterState.METHOD_NO_GUESS
+    state.prediction == null -> WheelCenterState.STILL_LEARNING
+    else -> WheelCenterState.COUNTDOWN
+}
+
+/**
+ * Keyed off [HomeUiState.bleedingToday] rather than [HomeUiState.phase] so the close-out is still
+ * acknowledged in the states where `phase` is null (too little history for a prediction, or a
+ * menstruation-masking method). On a masking method the bleed is a withdrawal/breakthrough bleed, not
+ * menstruation (§B.2), so it is relabelled "bleeding" — the convention Insights already follows.
+ *
+ * KNOWN RESIDUAL GAP (stated, not overlooked): the rest of this graphic is not yet relabelled for
+ * masking methods, so such a user can see "Bleeding ended today" on the phase line beside a centre that
+ * still reads "days to your period". That mislabel pre-dates this function and is unchanged in extent —
+ * those phrases already showed on every other day — but the two now sit on screen together. Fixing it
+ * properly means relabelling the whole wheel, which is a separate change with its own validation.
+ */
+internal fun wheelPhaseLabelOf(state: HomeUiState): WheelPhaseLabel = when {
+    state.bleedingToday == BleedingToday.ENDED_TODAY && state.masksMenstruation ->
+        WheelPhaseLabel.BLEEDING_ENDED_TODAY
+    state.bleedingToday == BleedingToday.ENDED_TODAY -> WheelPhaseLabel.PERIOD_ENDED_TODAY
+    state.phase != null -> WheelPhaseLabel.FROM_PHASE
+    else -> WheelPhaseLabel.NONE
+}
+
 /** A marker label + the ring fraction [0,1) it is anchored to. */
 private data class RingLabel(val fraction: Float, val text: String)
 
@@ -439,7 +482,18 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
     val phase = state.phase
     val prediction = state.prediction
 
-    val phaseLabel = phase?.phase?.let { stringResource(it.labelRes()) }
+    // On the day a period is closed out, the phase LABEL carries the acknowledgement. It goes here and
+    // not in the ring centre deliberately: the centre block is width-bounded to the ring's inner hole
+    // (CENTER_TEXT_WIDTH_FACTOR) and its wordiest state already grazes the stroke at large font scales,
+    // whereas this line is full-width, uncapped and has no maxLines (so it wraps, never truncates) —
+    // "Period ended today · Day 5" is shorter than the shipping "Fertile window (estimate) · Day 14",
+    // adding no layout risk at any font scale. The decision itself lives in [wheelPhaseLabelOf].
+    val phaseLabel = when (wheelPhaseLabelOf(state)) {
+        WheelPhaseLabel.PERIOD_ENDED_TODAY -> stringResource(R.string.home_phase_period_ended)
+        WheelPhaseLabel.BLEEDING_ENDED_TODAY -> stringResource(R.string.home_phase_bleeding_ended)
+        WheelPhaseLabel.FROM_PHASE -> phase?.phase?.let { stringResource(it.labelRes()) }
+        WheelPhaseLabel.NONE -> null
+    }
     val phaseLine = if (phaseLabel != null) {
         stringResource(R.string.home_phase_day_line, phaseLabel, cycleDay)
     } else {
@@ -447,7 +501,8 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
     }
     val estimateNote = stringResource(R.string.home_wheel_estimate_note)
     val rangesNote = stringResource(R.string.home_wheel_ranges_a11y)
-    val fertilityCaution = stringResource(R.string.home_wheel_fertility_caution)
+    // (The fertility caution is NOT read here: it renders as its own text node in [CycleFootnotes] so a
+    // screen reader announces it exactly once. A local for it lingered unused after that move.)
     val cycleDayPhrase = stringResource(R.string.home_a11y_cycle_day, cycleDay)
 
     // TASK 3: "based on your last N cycles · <confidence>" — shown whenever a real prediction exists, so
@@ -471,8 +526,22 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         null
     }
 
+    // Branch choice is the pure [wheelCenterStateOf]; this `when` only resolves the chosen state to
+    // strings. ENDED_TODAY is NOT a centre state of its own — it deliberately falls through to the
+    // ordinary prediction states, so the glance surface returns to its job (UX-UI-GUIDE §5:
+    // days-until-next-period as a range) and stops contradicting Insights, which already shows the
+    // forecast in this state. Nothing is lost: the phase line above says "Period ended today", the ring
+    // still draws her period band with the "you" dot inside it, the Calendar still tints today, and
+    // Today still shows "Ended today" beside the "Still going" undo.
+    // The last two arms are written as `prediction == null` / `else` rather than as enum comparisons
+    // purely so the compiler can smart-cast `prediction` in the countdown maths; once the two arms above
+    // are ruled out they are exactly STILL_LEARNING and COUNTDOWN. Keep them in step with
+    // [wheelCenterStateOf] BY HAND — a JVM test cannot reach this composable, so no test detects a drift
+    // here; `theLastTwoCentreStatesAreDistinguishedSolelyByWhetherAPredictionExists` only pins the
+    // property these arms rely on, not this code.
+    val centerState = wheelCenterStateOf(state)
     val c: WheelCenter = when {
-        state.isCurrentlyBleeding -> WheelCenter(
+        centerState == WheelCenterState.BLEEDING_NOW -> WheelCenter(
             stringResource(R.string.home_wheel_period_now),
             stringResource(R.string.home_wheel_period_now_label, cycleDay),
             false,
@@ -481,7 +550,7 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         // R4/A5: on a progestin-only-class method there is no window to count down to, and the generic
         // "log a couple of cycles for an estimate" would be a false promise — logging more will never
         // produce one. A dedicated, honest state instead.
-        state.predictionSuppressedByMethod -> WheelCenter(
+        centerState == WheelCenterState.METHOD_NO_GUESS -> WheelCenter(
             stringResource(R.string.home_wheel_method),
             stringResource(R.string.home_wheel_method_label),
             false,

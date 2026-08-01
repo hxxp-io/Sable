@@ -5,6 +5,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.ui.theme.SableTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -30,8 +31,7 @@ class HomeLoggingOrderTest {
         rule.setContent {
             SableTheme {
                 PeriodLoggingSections(
-                    isBleeding = false,
-                    isOngoing = false,
+                    bleedingToday = BleedingToday.NONE,
                     flow = null,
                     appearanceSelected = emptySet(),
                     onStarted = {},
@@ -59,8 +59,7 @@ class HomeLoggingOrderTest {
         rule.setContent {
             SableTheme {
                 PeriodLoggingSections(
-                    isBleeding = false,
-                    isOngoing = false,
+                    bleedingToday = BleedingToday.NONE,
                     flow = null,
                     appearanceSelected = emptySet(),
                     onStarted = {},

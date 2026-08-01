@@ -59,6 +59,22 @@
     <string name="home_wheel_conf_moderate">moderate confidence</string>
     <string name="home_wheel_conf_high">high confidence</string>
     <string name="home_phase_menstrual">Period</string>
+    <!-- The day a period is closed out. Today WAS a bleeding day (the calendar still tints it and the
+         duration still counts it, end-inclusive), but bleeding has finished — so the phase line states
+         that plainly while the ring centre returns to the next-period countdown. Deliberately echoes the
+         verb of the button she just pressed (home_action_period_ended) so the confirmation reads as the
+         same fact, and stays past-tense: the present-tense home_a11y_period_now must never be reused. -->
+    <string name="home_phase_period_ended">Period ended today</string>
+    <!-- Same state, on a hormonal method that masks menstruation. What ends is a withdrawal or
+         breakthrough bleed, not a period (§B.2), so it is relabelled — matching the convention the
+         Insights copy already follows ("Typical bleeding length", "Your next withdrawal bleed").
+         KNOWN RESIDUAL GAP: the rest of this graphic is NOT yet relabelled for masking methods —
+         home_wheel_period_now, home_a11y_period_now, home_legend_period and home_wheel_days_label all
+         still say "period" there. That gap pre-dates this string and is unchanged in extent by it (those
+         phrases were already shown to masking-method users every other day); relabelling the whole wheel
+         is a separate change. Until then a masking user can see this correct label beside those older
+         ones on the same screen. -->
+    <string name="home_phase_bleeding_ended">Bleeding ended today</string>
     <string name="home_phase_follicular">Follicular phase</string>
     <string name="home_phase_fertile">Fertile window (estimate)</string>
     <string name="home_phase_luteal">Luteal phase</string>

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PredictionConfidence
@@ -52,8 +53,8 @@ class CycleWheelTest {
             reason = PredictionReason.REGULAR,
         )
         val state = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 20, isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 20, bleedingToday = BleedingToday.NONE,
+            currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = pred,
             phase = CyclePhaseCalculator.estimate(20, false, 28),
         )
@@ -79,8 +80,8 @@ class CycleWheelTest {
         // promise (logging more will never produce a date on these methods). Phase is null (E6): no
         // fertile/ovulation description, so no non-contraception caution is owed either.
         val state = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 20, isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 20, bleedingToday = BleedingToday.NONE,
+            currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = null, phase = null,
             predictionSuppressedByMethod = true,
         )
@@ -95,8 +96,8 @@ class CycleWheelTest {
         // TASK 3 regression: the "based on N cycles + confidence" line is what makes logging more
         // history change the graphic. Two different histories must produce two different descriptions.
         fun stateWith(count: Int, confidence: PredictionConfidence) = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 12, isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 12, bleedingToday = BleedingToday.NONE,
+            currentPeriodId = null, todayFlow = null,
             todayEpochDay = today,
             prediction = NextPeriodPrediction(
                 likelyStartEpochDay = today + 16, earliestStartEpochDay = today + 14,
@@ -119,8 +120,8 @@ class CycleWheelTest {
             reason = PredictionReason.REGULAR,
         )
         val state = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 3, isCurrentlyBleeding = true,
-            currentPeriodIsOngoing = true, currentPeriodId = 1L, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 3, bleedingToday = BleedingToday.IN_PROGRESS,
+            currentPeriodId = 1L, todayFlow = null,
             todayEpochDay = today, prediction = pred,
             phase = CyclePhaseCalculator.estimate(3, true, 28),
         )
@@ -129,6 +130,107 @@ class CycleWheelTest {
         rule.onNodeWithContentDescription("on your period", substring = true).assertExists()
         // The PREDICTION estimate caveat must be absent while bleeding (no countdown shown).
         rule.onNodeWithText("your cycle can vary", substring = true).assertDoesNotExist()
+        // The fix must not overshoot: a period still IN PROGRESS must never read as ended.
+        rule.onNodeWithContentDescription("ended today", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun periodEndedToday_stopsClaimingSheIsOnHerPeriod_andReturnsToTheCountdown() {
+        // THE REPORTED DEFECT. She taps "Period ended today"; end_date is INCLUSIVE, so today is still a
+        // logged bleeding day and the wheel used to keep announcing "You are on your period" until the
+        // next day. Ending it must close the period out on the glance surface straight away.
+        val pred = NextPeriodPrediction(
+            likelyStartEpochDay = today + 25,
+            earliestStartEpochDay = today + 23,
+            latestStartEpochDay = today + 27,
+            confidence = PredictionConfidence.MODERATE,
+            basedOnCycleCount = 6,
+            expectedCycleLengthDays = 28,
+            reason = PredictionReason.REGULAR,
+        )
+        val state = HomeUiState(
+            loading = false, hasAnyData = true, cycleDay = 3,
+            bleedingToday = BleedingToday.ENDED_TODAY,
+            currentPeriodId = 1L, todayFlow = null,
+            todayEpochDay = today, prediction = pred,
+            // Still MENSTRUAL: today WAS a bleeding day, so the "you" dot stays inside the period band.
+            phase = CyclePhaseCalculator.estimate(3, true, 28),
+        )
+        setCycleContent(state)
+
+        // 1. The present-tense claim is gone — this is the regression that was reported.
+        rule.onNodeWithContentDescription("on your period", substring = true).assertDoesNotExist()
+        // 2. Today is still acknowledged as a bleeding day (she must not think her log was discarded).
+        rule.onNodeWithContentDescription("Period ended today", substring = true).assertExists()
+        // 3. The glance surface has moved on to its real job — the next-period RANGE, not a point.
+        rule.onNodeWithContentDescription("estimated in 23 to 27 days", substring = true).assertExists()
+        // 4. A countdown is on screen now, so §B.3 owes the "this is an estimate" clarifier.
+        rule.onNodeWithText("your cycle can vary", substring = true).assertExists()
+    }
+
+    @Test
+    fun periodEndedToday_isAcknowledgedEvenWithNoPredictionYet() {
+        // The acknowledgement is keyed off the bleeding state, not off `phase` — so it still appears in
+        // the states where phase is null (too little history for a prediction, or a masking method).
+        // Without this, a first-cycle user would end her period and see no change at all on Cycle.
+        val state = HomeUiState(
+            loading = false, hasAnyData = true, cycleDay = 4,
+            bleedingToday = BleedingToday.ENDED_TODAY,
+            currentPeriodId = 1L, todayFlow = null,
+            todayEpochDay = today, prediction = null, phase = null,
+        )
+        setCycleContent(state)
+
+        rule.onNodeWithContentDescription("Period ended today", substring = true).assertExists()
+        rule.onNodeWithContentDescription("on your period", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Still learning", substring = true).assertExists()
+    }
+
+    @Test
+    fun onAMaskingMethod_theCloseOutSaysBleeding_neverPeriod() {
+        // E1 / §B.2: on a hormonal method the bleed is a WITHDRAWAL or breakthrough bleed, not
+        // menstruation, so the close-out must be relabelled — the convention the Insights copy already
+        // follows. Without this the string `home_phase_bleeding_ended` has no rendering coverage at all
+        // and a mis-wired label arm would ship green.
+        val state = HomeUiState(
+            loading = false, hasAnyData = true, cycleDay = 5,
+            bleedingToday = BleedingToday.ENDED_TODAY,
+            currentPeriodId = 1L, todayFlow = null,
+            todayEpochDay = today, prediction = null,
+            // E6: a masking method charts no ovarian phases, so `phase` is null here.
+            phase = null,
+            masksMenstruation = true,
+        )
+        setCycleContent(state)
+
+        rule.onNodeWithContentDescription("Bleeding ended today", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Period ended", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("on your period", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun periodEndedToday_afterALongBleed_readsAsRunningLong_notAsStillBleeding() {
+        // Closing out a bleed that outran the expected cycle length lands the centre on "running long"
+        // the same day. The pairing is honest — the phase line says the bleed ended, the centre says the
+        // NEXT one is overdue — and this pins that the sub-state is chosen from the prediction dates
+        // (which only the composable does) rather than from the bleeding state.
+        val pred = NextPeriodPrediction(
+            likelyStartEpochDay = today - 5, earliestStartEpochDay = today - 8, latestStartEpochDay = today - 3,
+            confidence = PredictionConfidence.MODERATE, basedOnCycleCount = 6, expectedCycleLengthDays = 28,
+            reason = PredictionReason.REGULAR,
+        )
+        val state = HomeUiState(
+            loading = false, hasAnyData = true, cycleDay = 33,
+            bleedingToday = BleedingToday.ENDED_TODAY,
+            currentPeriodId = 1L, todayFlow = null,
+            todayEpochDay = today, prediction = pred,
+            phase = CyclePhaseCalculator.estimate(33, true, 28),
+        )
+        setCycleContent(state)
+
+        rule.onNodeWithContentDescription("Period ended today", substring = true).assertExists()
+        rule.onNodeWithContentDescription("past your usual", substring = true).assertExists()
+        rule.onNodeWithContentDescription("on your period", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -140,8 +242,8 @@ class CycleWheelTest {
             reason = PredictionReason.REGULAR,
         )
         val state = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 28, isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 28, bleedingToday = BleedingToday.NONE,
+            currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = pred, phase = CyclePhaseCalculator.estimate(28, false, 28),
         )
         setCycleContent(state)
@@ -159,8 +261,8 @@ class CycleWheelTest {
             reason = PredictionReason.REGULAR,
         )
         val state = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 33, isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 33, bleedingToday = BleedingToday.NONE,
+            currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = pred, phase = CyclePhaseCalculator.estimate(33, false, 28),
         )
         setCycleContent(state)
@@ -172,8 +274,8 @@ class CycleWheelTest {
     @Test
     fun noPredictionState_describesStillLearning() {
         val state = HomeUiState(
-            loading = false, hasAnyData = true, cycleDay = 4, isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false, currentPeriodId = null, todayFlow = null,
+            loading = false, hasAnyData = true, cycleDay = 4, bleedingToday = BleedingToday.NONE,
+            currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = null, phase = null,
         )
         setCycleContent(state)

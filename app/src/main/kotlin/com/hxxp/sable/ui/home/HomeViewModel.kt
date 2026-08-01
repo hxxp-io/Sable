@@ -9,10 +9,13 @@ import com.hxxp.sable.SableApplication
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.UserProfileEntity
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.LogPeriodResult
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.TimeProvider
+import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CycleCalculations
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.cycle.CyclePhaseInfo
@@ -39,8 +42,12 @@ data class HomeUiState(
     val loading: Boolean,
     val hasAnyData: Boolean,
     val cycleDay: Int?,
-    val isCurrentlyBleeding: Boolean,
-    val currentPeriodIsOngoing: Boolean,
+    /**
+     * Today's bleeding state as ONE tri-state fact. Consumers must branch on all three: the day a
+     * period is closed out is still a bleeding DAY (the calendar paints it, the duration counts it) but
+     * is no longer bleeding IN PROGRESS, so present-tense copy must not claim it is.
+     */
+    val bleedingToday: BleedingToday,
     val currentPeriodId: Long?,
     val todayFlow: FlowIntensity?,
     val todayEpochDay: Long,
@@ -52,14 +59,19 @@ data class HomeUiState(
      * shows the misleading "log a couple of cycles for an estimate" learning copy).
      */
     val predictionSuppressedByMethod: Boolean = false,
+    /**
+     * E1 masking gate: true on a hormonal method whose bleed is a WITHDRAWAL/breakthrough bleed rather
+     * than true menstruation (§B.2). Interpretive copy must then say "bleeding", never "period" — the
+     * convention Insights already follows ("Typical bleeding length", "Your next withdrawal bleed").
+     */
+    val masksMenstruation: Boolean = false,
 ) {
     companion object {
         fun loading(todayEpochDay: Long) = HomeUiState(
             loading = true,
             hasAnyData = false,
             cycleDay = null,
-            isCurrentlyBleeding = false,
-            currentPeriodIsOngoing = false,
+            bleedingToday = BleedingToday.NONE,
             currentPeriodId = null,
             todayFlow = null,
             todayEpochDay = todayEpochDay,
@@ -67,6 +79,82 @@ data class HomeUiState(
             phase = null,
         )
     }
+}
+
+/**
+ * Pure, deterministic assembly of the Home/Cycle state — deliberately kept OUT of the ViewModel, like
+ * [CycleStatus] and [com.hxxp.sable.domain.calendar.CalendarModel], so it is fully unit-testable with no
+ * Android, no clock and no DB.
+ *
+ * Extracting it is not cosmetic. The single most dangerous line in this file is the one feeding
+ * [CyclePhaseCalculator]: it must receive the RECORD ([CurrentStatus.todayIsBleedingDay]) and never the
+ * live state ([CurrentStatus.bleedingInProgress]). Swapping them compiles cleanly and silently
+ * reintroduces the "period still reads as ongoing"/contradictory-graphic family of defects, so that wiring
+ * needs a test that runs without a device.
+ */
+internal fun buildHomeUiState(
+    periods: List<PeriodEntity>,
+    todayFlowIntensityCode: Int?,
+    profile: UserProfileEntity?,
+    todayEpochDay: Long,
+    currentYear: Int,
+    predictionEngine: PeriodPredictionEngine,
+): HomeUiState {
+    val status = CycleStatus.compute(periods, todayEpochDay)
+    // Age (from optional birth_year) tunes the prediction band at life-stage extremes (A4).
+    val ageYears = profile?.birthYear?.let { currentYear - it }
+    // R4/A5: contraception routes the prediction MODE before any cycle math. Progestin-only-class
+    // methods produce breakthrough bleeding no calendar can honestly predict → no window at all.
+    // Combined methods keep their (relabelled) window: the withdrawal bleed is pack-scheduled, and
+    // her own logged bleed cadence tracks it. Only an EXPLICITLY set method routes (null ≠ NONE).
+    val method = ContraceptionType.fromCode(profile?.contraceptionTypeCode)
+    val suppressedByMethod = method?.suppressesCyclePrediction == true
+    val prediction = if (suppressedByMethod) {
+        null
+    } else {
+        predictionEngine.predictNextPeriod(
+            periodStartEpochDays = periods.map { it.startDate },
+            ageYears = ageYears,
+            todayEpochDay = todayEpochDay,
+        )
+    }
+    // The user's own median bleeding duration (from logged period end-dates) sizes the "period"
+    // range on the wheel; falls back to the clinical average until enough end-dates exist.
+    val durations = periods.mapNotNull { CycleCalculations.bleedingDurationDays(it.startDate, it.endDate) }
+    val periodLen = durations.takeIf { it.isNotEmpty() }?.sorted()?.let { it[it.size / 2] }
+        ?: ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS
+
+    // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction,
+    // and NEVER on a hormonal method (E6/`anovulatory-method-suppresses-fertility`): the method
+    // suppresses ovulation, so drawing follicular/fertile/luteal phases from a withdrawal bleed
+    // would chart an ovarian cycle that is not happening.
+    val phase = if (status.cycleDay != null && prediction != null && method?.masksMenstruation != true) {
+        CyclePhaseCalculator.estimate(
+            cycleDay = status.cycleDay,
+            // The RECORD, not the live state: the day a period is closed out is still a bleeding
+            // day, so it is still the menstrual phase. Passing the live state here instead would
+            // caption the ring "Follicular phase" while the "you" dot sits inside the drawn PERIOD
+            // band — a self-contradicting graphic in ~56% of realistic cycle/duration combinations.
+            todayIsBleedingDay = status.todayIsBleedingDay,
+            expectedCycleLengthDays = prediction.expectedCycleLengthDays,
+            periodLengthDays = periodLen,
+        )
+    } else {
+        null
+    }
+    return HomeUiState(
+        loading = false,
+        hasAnyData = status.hasAnyData,
+        cycleDay = status.cycleDay,
+        bleedingToday = status.bleedingToday,
+        currentPeriodId = status.currentPeriodId,
+        todayFlow = FlowIntensity.fromCode(todayFlowIntensityCode),
+        todayEpochDay = todayEpochDay,
+        prediction = prediction,
+        phase = phase,
+        predictionSuppressedByMethod = suppressedByMethod,
+        masksMenstruation = method?.masksMenstruation == true,
+    )
 }
 
 /** One-off, user-facing outcomes. The UI maps these to (discreet) string resources — keeps the VM testable. */
@@ -94,56 +182,14 @@ class HomeViewModel(
             repository.observeFlowForDate(today),
             settings.observeProfile(),
         ) { periods, todayFlow, profile ->
-            val status = CycleStatus.compute(periods, today)
-            // Age (from optional birth_year) tunes the prediction band at life-stage extremes (A4).
-            val ageYears = profile?.birthYear?.let { currentYear - it }
-            // R4/A5: contraception routes the prediction MODE before any cycle math. Progestin-only-class
-            // methods produce breakthrough bleeding no calendar can honestly predict → no window at all.
-            // Combined methods keep their (relabelled) window: the withdrawal bleed is pack-scheduled, and
-            // her own logged bleed cadence tracks it. Only an EXPLICITLY set method routes (null ≠ NONE).
-            val method = ContraceptionType.fromCode(profile?.contraceptionTypeCode)
-            val suppressedByMethod = method?.suppressesCyclePrediction == true
-            val prediction = if (suppressedByMethod) {
-                null
-            } else {
-                predictionEngine.predictNextPeriod(
-                    periodStartEpochDays = periods.map { it.startDate },
-                    ageYears = ageYears,
-                    todayEpochDay = today,
-                )
-            }
-            // The user's own median bleeding duration (from logged period end-dates) sizes the "period"
-            // range on the wheel; falls back to the clinical average until enough end-dates exist.
-            val durations = periods.mapNotNull { CycleCalculations.bleedingDurationDays(it.startDate, it.endDate) }
-            val periodLen = durations.takeIf { it.isNotEmpty() }?.sorted()?.let { it[it.size / 2] }
-                ?: ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS
-
-            // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction,
-            // and NEVER on a hormonal method (E6/`anovulatory-method-suppresses-fertility`): the method
-            // suppresses ovulation, so drawing follicular/fertile/luteal phases from a withdrawal bleed
-            // would chart an ovarian cycle that is not happening.
-            val phase = if (status.cycleDay != null && prediction != null && method?.masksMenstruation != true) {
-                CyclePhaseCalculator.estimate(
-                    cycleDay = status.cycleDay,
-                    isBleeding = status.isCurrentlyBleeding,
-                    expectedCycleLengthDays = prediction.expectedCycleLengthDays,
-                    periodLengthDays = periodLen,
-                )
-            } else {
-                null
-            }
-            HomeUiState(
-                loading = false,
-                hasAnyData = status.hasAnyData,
-                cycleDay = status.cycleDay,
-                isCurrentlyBleeding = status.isCurrentlyBleeding,
-                currentPeriodIsOngoing = status.currentPeriodIsOngoing,
-                currentPeriodId = status.currentPeriodId,
-                todayFlow = FlowIntensity.fromCode(todayFlow?.intensityCode),
+            // All assembly lives in the pure [buildHomeUiState] so it can be unit-tested without a device.
+            buildHomeUiState(
+                periods = periods,
+                todayFlowIntensityCode = todayFlow?.intensityCode,
+                profile = profile,
                 todayEpochDay = today,
-                prediction = prediction,
-                phase = phase,
-                predictionSuppressedByMethod = suppressedByMethod,
+                currentYear = currentYear,
+                predictionEngine = predictionEngine,
             )
         }.stateIn(
             scope = viewModelScope,

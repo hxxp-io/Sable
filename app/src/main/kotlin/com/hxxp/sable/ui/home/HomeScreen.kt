@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.ui.common.FlowColorSection
 import com.hxxp.sable.ui.common.FlowIntensitySelector
 import com.hxxp.sable.ui.common.FlowTextureSection
@@ -68,8 +69,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         PeriodLoggingSections(
-            isBleeding = state.isCurrentlyBleeding,
-            isOngoing = state.currentPeriodIsOngoing,
+            bleedingToday = state.bleedingToday,
             flow = state.todayFlow,
             appearanceSelected = trackerSelections,
             onStarted = viewModel::onPeriodStartedToday,
@@ -105,8 +105,7 @@ fun HomeScreen(
  */
 @Composable
 internal fun PeriodLoggingSections(
-    isBleeding: Boolean,
-    isOngoing: Boolean,
+    bleedingToday: BleedingToday,
     flow: FlowIntensity?,
     appearanceSelected: Set<TrackerOption>,
     onStarted: () -> Unit,
@@ -118,8 +117,7 @@ internal fun PeriodLoggingSections(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         PeriodAction(
-            isBleeding = isBleeding,
-            isOngoing = isOngoing,
+            bleedingToday = bleedingToday,
             onStarted = onStarted,
             onEnded = onEnded,
             onReopen = onReopen,
@@ -136,17 +134,25 @@ internal fun PeriodLoggingSections(
     }
 }
 
-/** The primary one-tap period-log affordance. Shared by Today ([HomeScreen]) and the home ([CycleScreen]). */
+/**
+ * The primary one-tap period-log affordance, on Today only ([CycleScreen] deliberately carries no
+ * logging button — see its KDoc).
+ *
+ * The `when` is EXHAUSTIVE over [BleedingToday] on purpose. [BleedingToday.ENDED_TODAY] must keep its
+ * own arm: it is the only state offering "Still going", which is the sole way to undo a mistakenly
+ * logged end. Collapsing it into [BleedingToday.NONE] would render "Period started today" instead, and
+ * tapping that inserts a SECOND period row starting today — splitting one cycle in two and corrupting
+ * every downstream cycle-length statistic. [com.hxxp.sable.ui.home.PeriodActionTest] guards this.
+ */
 @Composable
 internal fun PeriodAction(
-    isBleeding: Boolean,
-    isOngoing: Boolean,
+    bleedingToday: BleedingToday,
     onStarted: () -> Unit,
     onEnded: () -> Unit,
     onReopen: () -> Unit,
 ) {
-    when {
-        isBleeding && isOngoing -> Button(
+    when (bleedingToday) {
+        BleedingToday.IN_PROGRESS -> Button(
             onClick = onEnded,
             modifier = Modifier
                 .fillMaxWidth()
@@ -155,7 +161,7 @@ internal fun PeriodAction(
             Text(stringResource(R.string.home_action_period_ended))
         }
 
-        isBleeding && !isOngoing -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BleedingToday.ENDED_TODAY -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = stringResource(R.string.home_ended_today_note),
                 style = MaterialTheme.typography.bodyMedium,
@@ -171,7 +177,7 @@ internal fun PeriodAction(
             }
         }
 
-        else -> Button(
+        BleedingToday.NONE -> Button(
             onClick = onStarted,
             modifier = Modifier
                 .fillMaxWidth()

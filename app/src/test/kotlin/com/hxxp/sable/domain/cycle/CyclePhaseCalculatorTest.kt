@@ -8,8 +8,24 @@ import org.junit.Test
 class CyclePhaseCalculatorTest {
 
     @Test fun bleeding_isMenstrual_regardlessOfDay() {
-        assertEquals(CyclePhase.MENSTRUAL, CyclePhaseCalculator.estimate(cycleDay = 2, isBleeding = true, expectedCycleLengthDays = 28).phase)
-        assertEquals(CyclePhase.MENSTRUAL, CyclePhaseCalculator.estimate(cycleDay = 30, isBleeding = true, expectedCycleLengthDays = 28).phase)
+        assertEquals(CyclePhase.MENSTRUAL, CyclePhaseCalculator.estimate(cycleDay = 2, todayIsBleedingDay = true, expectedCycleLengthDays = 28).phase)
+        assertEquals(CyclePhase.MENSTRUAL, CyclePhaseCalculator.estimate(cycleDay = 30, todayIsBleedingDay = true, expectedCycleLengthDays = 28).phase)
+    }
+
+    @Test fun onABleedingDay_theYouDotStaysInsideTheDrawnPeriodBand() {
+        // Geometry, not wiring: the wheel draws the PERIOD band over days 1..periodLength and puts the
+        // "you" dot at the current day, so a bleeding day must never return a phase that would caption
+        // the ring non-menstrual while the dot sits inside that band (self-contradicting in ~56% of
+        // realistic cycle-length × duration combinations). The wiring that feeds the RECORD rather than
+        // the live state into this parameter is guarded by HomeUiStateBuilderTest instead.
+        val info = CyclePhaseCalculator.estimate(
+            cycleDay = 3,
+            todayIsBleedingDay = true, // closed out today, but today WAS a bleeding day
+            expectedCycleLengthDays = 29,
+            periodLengthDays = 5,
+        )
+        assertEquals(CyclePhase.MENSTRUAL, info.phase)
+        assertTrue("the you-dot must not fall outside the drawn period band", info.cycleProgress <= 5f / 29f)
     }
 
     @Test fun earlyNotBleeding_isFollicular() {
