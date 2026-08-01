@@ -2,16 +2,21 @@ package com.hxxp.sable.ui.home
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.data.db.entity.DarkModePref
 import com.hxxp.sable.domain.cycle.BleedingToday
@@ -73,6 +78,41 @@ class CycleWheelRenderTest {
                 assertTrue("empty render for ${theme.id}/$m", img.width > 0 && img.height > 0)
             }
         }
+    }
+
+    @Test
+    fun footnotesLayOutAndDrawAtDefaultAndDoubleFontScale_withoutTruncating() {
+        // The fine-print caption carries a hard line break, so it is GUARANTEED to be at least two lines
+        // — and the footnotes sit in [CycleScreen]'s non-scrolling region. UX-UI-GUIDE §2 forbids
+        // clipping or truncation at raised font scales, and nothing else in the suite renders
+        // [CycleFootnotes] at all. Doubling the font scale must grow the block, never truncate it.
+        var scale by mutableStateOf(1f)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = scale),
+            ) {
+                SableTheme {
+                    CycleFootnotes(state, modifier = Modifier.testTag("footnotes").width(360.dp))
+                }
+            }
+        }
+
+        val atDefault = rule.onNodeWithTag("footnotes").getUnclippedBoundsInRoot()
+        val imgDefault = rule.onNodeWithTag("footnotes").captureToImage().asAndroidBitmap()
+        assertTrue("empty footnote render at fontScale 1.0", imgDefault.width > 0 && imgDefault.height > 0)
+
+        rule.runOnUiThread { scale = 2f }
+        rule.waitForIdle()
+
+        val atDouble = rule.onNodeWithTag("footnotes").getUnclippedBoundsInRoot()
+        val imgDouble = rule.onNodeWithTag("footnotes").captureToImage().asAndroidBitmap()
+        assertTrue("empty footnote render at fontScale 2.0", imgDouble.width > 0 && imgDouble.height > 0)
+        // Growing (not staying put) is the evidence the text re-flowed instead of being clipped to a
+        // fixed height — the Text carries no maxLines, so a capped height would mean lost words.
+        assertTrue(
+            "footnotes must grow with the font scale, not truncate (1.0=${atDefault.height}, 2.0=${atDouble.height})",
+            atDouble.height > atDefault.height,
+        )
     }
 
     @Test

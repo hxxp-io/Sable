@@ -471,8 +471,9 @@ private data class WheelDisplay(
 
 /**
  * Center headline/label + the spoken status phrase for one wheel state. [showNote] marks the states that
- * show a countdown ESTIMATE — it appends the §B.3 clarifier sentence to the fine-print caption (it has
- * not been a standalone row since the caption merge).
+ * show a countdown ESTIMATE — it appends the §B.3 clarifier sentence to the fine-print caption, as that
+ * caption's second LINE. It has not been a separate text NODE since the caption merge, which is what
+ * keeps a screen reader announcing the caption once.
  */
 private data class WheelCenter(val headline: String, val label: String, val showNote: Boolean, val statusPhrase: String)
 
@@ -596,10 +597,12 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         }
     }
 
-    // One caption merges Task 3's provenance with the §B.3 estimate clarifier. While bleeding (or in
-    // any state without a shown countdown, c.showNote == false) the clarifier half stays off — there is
-    // no estimate on screen to clarify, and claiming one would be false. Sentence composition lives in
-    // the home_wheel_fine_print* format strings, never hardcoded punctuation (localizable).
+    // One caption merges Task 3's provenance with the §B.3 estimate clarifier, the clarifier on its own
+    // LINE (the joiner carries a \n) — still one text node, so TalkBack announces it once. While bleeding
+    // (or in any state without a shown countdown, c.showNote == false) the clarifier half stays off —
+    // there is no estimate on screen to clarify, and claiming one would be false. Sentence composition
+    // AND the line break live in the home_wheel_fine_print* format strings, never hardcoded here
+    // (localizable: a translator can move or drop the break).
     val finePrint: String? = when {
         historyLine == null -> null
         c.showNote -> stringResource(R.string.home_wheel_fine_print, historyLine, estimateNote)

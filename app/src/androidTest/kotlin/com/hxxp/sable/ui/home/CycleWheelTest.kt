@@ -71,6 +71,15 @@ class CycleWheelTest {
         // Task 3: the graphic surfaces how much history it is based on (so added data visibly registers).
         rule.onNodeWithText("Based on your last 6 cycles", substring = true).assertExists()
         rule.onNodeWithText("moderate confidence", substring = true).assertExists()
+        // The clarifier sits on its OWN LINE, not run together with the provenance. Asserted across the
+        // join because every other assertion here matches inside a single sentence and so would pass
+        // whether the break existed or not — this is the only one that pins it.
+        rule.onNodeWithText("moderate confidence.\nThis is an estimate", substring = true).assertExists()
+        // ...and it is still ONE text node, so a screen reader announces the caption once (the whole
+        // reason the disclaimers were moved out of the card). Two nodes would fail this exact match.
+        rule.onNodeWithText(
+            "Based on your last 6 cycles · moderate confidence.\nThis is an estimate — your cycle can vary.",
+        ).assertExists()
     }
 
     @Test
@@ -132,6 +141,9 @@ class CycleWheelTest {
         rule.onNodeWithText("your cycle can vary", substring = true).assertDoesNotExist()
         // The fix must not overshoot: a period still IN PROGRESS must never read as ended.
         rule.onNodeWithContentDescription("ended today", substring = true).assertDoesNotExist()
+        // The history-only caption is ONE sentence, so it must carry no line break. Exact match (not a
+        // substring) so a stray "\n" appended to the wrong joiner would fail here.
+        rule.onNodeWithText("Based on your last 6 cycles · moderate confidence.").assertExists()
     }
 
     @Test

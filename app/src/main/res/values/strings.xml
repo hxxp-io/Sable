@@ -41,13 +41,16 @@
     <!-- Kept short so the wheel-centre block stays inside the ring's inner hole at default font size. -->
     <string name="home_wheel_method_label">bleeding on your method has no set rhythm — log it as it comes</string>
     <string name="home_a11y_method">Sable doesn\'t guess dates on your method: bleeding is often irregular or absent, and that\'s expected. Log bleeds as they come.</string>
-    <!-- The required clarifier that the prediction is only an estimate (§B.3). Rendered merged into the
-         single fine-print caption via home_wheel_fine_print, never on its own row. -->
+    <!-- The required clarifier that the prediction is only an estimate (§B.3). Rendered as the second
+         LINE of the single fine-print caption via home_wheel_fine_print — still one text node, so a
+         screen reader announces the caption once, not as two separate passages. -->
     <string name="home_wheel_estimate_note">This is an estimate — your cycle can vary.</string>
-    <!-- Joiners for that single fine-print caption, so sentence composition/punctuation is localizable
-         (never hardcoded in code): full form = history + the estimate clarifier; history-only is used
-         while bleeding, when no countdown estimate is on screen to clarify. -->
-    <string name="home_wheel_fine_print">%1$s. %2$s</string>
+    <!-- Joiners for that single fine-print caption, so sentence composition/punctuation/line breaks stay
+         localizable (never hardcoded in code): full form = history, then the estimate clarifier on its
+         own line; history-only is used while bleeding, when no countdown estimate is on screen to
+         clarify. The \n is deliberate — the two sentences are separate thoughts and ran together as one
+         dense centred block. A translator may move or drop it if their wording reads better inline. -->
+    <string name="home_wheel_fine_print">%1$s.\n%2$s</string>
     <string name="home_wheel_fine_print_history_only">%1$s.</string>
     <!-- Task 3: makes logged history visibly register (the count climbs and confidence firms as you log).
          Forms the head of the merged fine-print caption; no trailing period (the joiner supplies it). -->
