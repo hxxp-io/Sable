@@ -84,8 +84,8 @@ fun LogDaySheet(
                 // the optional PBAC detail stacks title + start/end buttons + two chip blocks + two
                 // steppers + clot controls, which overflows a normal phone at default font size and
                 // certainly does at large type - taking the Close button with it.
-                .verticalScroll(rememberScrollState())
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

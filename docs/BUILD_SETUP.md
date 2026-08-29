@@ -177,3 +177,49 @@ gradle :app:verifyReleaseSigning :app:bundleRelease
 R8-minified release build installs **alongside** the debug app instead of requiring an uninstall.
 This is what makes the Part F.6 release smoke-test (install release → log → kill → reopen → export)
 cheap enough to actually perform. The demo-emulator skill installs `com.hxxp.sable.debug`.
+
+### 7.6 Release verification performed (2026-08-29)
+
+The Part F.6 gate item *"install the previous release, add data, install the new release over it"*
+had never been attempted, because debug and release shared an `applicationId` — so verifying the
+minified build cost the developer their entire test corpus. With `applicationIdSuffix = ".debug"`
+that is no longer true, and the release variant has now been built, signed, installed and run for
+the first time.
+
+**How it was done** (reproducible; the key below is a THROWAWAY, never the upload key):
+
+```bash
+keytool -genkeypair -v -keystore keystore/sable-test-only.jks -storetype PKCS12 \
+  -alias sable-test -keyalg RSA -keysize 4096 -validity 10000 \
+  -storepass <local> -keypass <local> \
+  -dname "CN=Sable Local Release Verification, O=DO NOT SHIP, C=GB"
+# keystore.properties pointing at it (both paths are gitignored), then:
+gradle :app:verifyReleaseSigning :app:assembleRelease :app:bundleRelease
+```
+
+**Results:**
+
+| Check | Result |
+|---|---|
+| `verifyReleaseSigning` | passed |
+| `app-release.aab` produced | **yes — the first App Bundle this project has ever built** |
+| `apksigner verify` | Verifies; v2 ✅ v3 ✅; RSA 4096 |
+| 16 KB page alignment (Play requirement for SDK 35+) | **all four 64-bit `.so` files report `p_align = 16384`** — `libsqlcipher.so` and `libandroidx.graphics.path.so` on arm64-v8a and x86_64 |
+| Release APK installs alongside the debug build | yes (`com.hxxp.sable` + `com.hxxp.sable.debug`) |
+| Minified build launches | yes — resumed, no `FATAL`, no `ClassNotFoundException`, no `UnsatisfiedLinkError` |
+| SQLCipher native lib loads under R8 | yes — `nativeloader: Load …/lib/x86_64/libsqlcipher.so … ok` |
+| Encrypted DB created by the minified build | yes — `sable.db` + `-wal` + `-shm` written |
+| DB is genuinely ciphertext | yes — no `SQLite format 3` magic anywhere in the file |
+| Raw key absent from disk | yes — `sable_key_wrap.xml` holds only a base64 GCM ciphertext + IV |
+
+**Conclusion:** R8 does not strip anything Room or SQLCipher needs at runtime, and the ProGuard keep
+rules in `app/proguard-rules.pro` are sufficient. This was the largest unverified risk in the project.
+
+**The throwaway key and `keystore.properties` were deleted after the run**, deliberately: leaving
+them in place would make a later `bundleRelease` silently produce an artifact signed by a
+"DO NOT SHIP" certificate. `verifyReleaseSigning` therefore fails again until the real upload key is
+generated per §7.2 — which is the honest state.
+
+**Still outstanding:** the true over-the-top *upgrade* test (install release vN with data → install
+vN+1 over it → confirm every row survives) needs two version codes and a real key, so it belongs to
+the first genuine release. The encrypted `MigrationTestHelper` suite covers the 1→5 chain meanwhile.

@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -138,8 +140,13 @@ fun StorageScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         ),
                     ) {
                         if (wipePhase == WipePhase.Working) {
+                            // The spinner replaces the label, so it must carry one itself -
+                            // otherwise TalkBack announces an unlabelled button mid-wipe.
+                            val erasing = stringResource(R.string.wipe_working)
                             CircularProgressIndicator(
-                                modifier = Modifier.heightIn(min = 20.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 20.dp)
+                                    .semantics { contentDescription = erasing },
                                 strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.onError,
                             )

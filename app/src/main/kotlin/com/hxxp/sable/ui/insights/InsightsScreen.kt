@@ -947,17 +947,30 @@ private const val MIN_CHART_POINTS = 2
 private const val TENTHS_ALL = 10
 private const val Y_PAD = 2 // days of vertical headroom around the band/data
 
-private val insightsDateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-private fun formatShortDate(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(insightsDateFormatter)
+/**
+ * Built per call rather than held in a top-level val.
+ *
+ * DateTimeFormatter captures the locale at CONSTRUCTION, and a top-level val is constructed once when
+ * the class loads - so the formatter kept the locale the process started with and ignored a runtime
+ * locale change for the life of the process (lint: ConstantLocale). Constructing per call is cheap
+ * next to the recomposition that triggered it, and always reflects the current locale.
+ */
+private fun insightsDateFormatter(): DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+
+private fun formatShortDate(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).format(insightsDateFormatter())
 
 // Localized month + year (e.g. "Sep 2025") for the charts' x-axis frame of reference. java.time has no
 // month+year FormatStyle, so the pattern comes from the platform's locale-aware skeleton resolver.
-private val axisMonthFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(
-    DateFormat.getBestDateTimePattern(Locale.getDefault(), "yMMM"),
-    Locale.getDefault(),
-)
+private fun axisMonthFormatter(): DateTimeFormatter {
+    // Resolved against the CURRENT default locale on every call - see insightsDateFormatter().
+    val locale = Locale.getDefault()
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMM"), locale)
+}
 
-private fun formatAxisMonth(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(axisMonthFormatter)
+private fun formatAxisMonth(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).format(axisMonthFormatter())
 
 /** The spoken twin of the charts' visible x-axis span, appended to each chart's collapsed description. */
 @Composable
