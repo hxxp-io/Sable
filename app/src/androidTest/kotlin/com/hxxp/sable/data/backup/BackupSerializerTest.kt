@@ -130,11 +130,92 @@ class BackupSerializerTest {
     }
 
     @Test
-    fun differentSchemaVersion_throwsIncompatibleVersion() {
+    fun newerSchemaVersion_throwsIncompatibleVersion() {
         val bumped = JSONObject(BackupSerializer.serialize(fullSnapshot()))
             .put("schemaVersion", 9999)
             .toString()
         assertThrows(IncompatibleVersionException::class.java) { BackupSerializer.deserialize(bumped) }
+    }
+
+    /**
+     * Part F.5 regression: an OLDER backup must still restore.
+     *
+     * The import used to require schemaVersion == SableDatabase.VERSION, which meant every backup a
+     * user had ever exported became permanently unrestorable the moment a schema bump shipped — total
+     * data loss caused directly by an app update, on the one path Part F designates as the sanctioned
+     * new-phone route. This simulates a v2-era payload: the schema version is 2 and the tables added
+     * in v3/v4/v5 are absent entirely, exactly as that build would have written it.
+     */
+    @Test
+    fun olderSchemaVersion_isAccepted_andLaterTablesReadAsEmpty() {
+        val v2Payload = JSONObject(BackupSerializer.serialize(fullSnapshot()))
+            .put("schemaVersion", 2)
+            .apply {
+                remove("trackerLogs")    // added in v3
+                remove("weightLogs")     // added in v4
+                remove("bbtLogs")        // added in v5
+                remove("sleepSessions")  // added in v5
+            }
+            .toString()
+
+        val restored = BackupSerializer.deserialize(v2Payload)
+
+        // The v1 tables survive untouched — this is the data the user actually cares about.
+        assertEquals(fullSnapshot().periods, restored.periods)
+        assertEquals(fullSnapshot().flowLogs, restored.flowLogs)
+        assertEquals(fullSnapshot().symptomDefinitions, restored.symptomDefinitions)
+        assertEquals(fullSnapshot().symptomLogs, restored.symptomLogs)
+        assertEquals(fullSnapshot().userProfile, restored.userProfile)
+
+        // Tables that did not exist yet read as "no rows", which is the state that version was in.
+        assertEquals(emptyList<Any>(), restored.trackerLogs)
+        assertEquals(emptyList<Any>(), restored.weightLogs)
+        assertEquals(emptyList<Any>(), restored.bbtLogs)
+        assertEquals(emptyList<Any>(), restored.sleepSessions)
+    }
+
+    /**
+     * A v1-era payload predates the profile_avatar table AND the v2 appearance columns. Both must
+     * degrade to null rather than throwing — the columns are all nullable, which is what makes
+     * tolerating an older payload safe (schema is additive-only, Part F.3).
+     */
+    @Test
+    fun v1SchemaVersion_missingAvatarAndAppearanceColumns_readsAsNull() {
+        val v1Profile = JSONObject()
+            .put("id", UserProfileEntity.SINGLETON_ID)
+            .put("birthYear", 1995)
+            .put("createdAt", 500)
+            .put("updatedAt", 600)
+        val v1Payload = JSONObject(BackupSerializer.serialize(fullSnapshot()))
+            .put("schemaVersion", 1)
+            .put("userProfile", v1Profile)
+            .apply {
+                remove("profileAvatar")  // table added in v2
+                remove("trackerLogs")
+                remove("weightLogs")
+                remove("bbtLogs")
+                remove("sleepSessions")
+            }
+            .toString()
+
+        val restored = BackupSerializer.deserialize(v1Payload)
+
+        assertNull(restored.profileAvatar)
+        val profile = restored.userProfile!!
+        assertEquals(1995, profile.birthYear)
+        assertNull(profile.themeId)             // v2 column
+        assertNull(profile.weightUnitCode)      // v4 column
+        assertNull(profile.tempUnitCode)        // v5 column
+        assertNull(profile.healthConnectEnabled)
+    }
+
+    /** A present-but-corrupt later table is still a malformed file, not an old one. */
+    @Test
+    fun corruptLaterTable_isMalformedNotTreatedAsAbsent() {
+        val broken = JSONObject(BackupSerializer.serialize(fullSnapshot()))
+            .put("weightLogs", org.json.JSONArray().put(JSONObject().put("id", 1)))
+            .toString()
+        assertThrows(MalformedBackupException::class.java) { BackupSerializer.deserialize(broken) }
     }
 
     @Test

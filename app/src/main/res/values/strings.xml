@@ -965,7 +965,7 @@
     <!-- Errors (each maps from a BackupError; no health data, safe to display) -->
     <string name="backup_error_title">That didn\'t work</string>
     <string name="backup_error_wrong_passphrase">That passphrase didn\'t open the file. It may be the wrong passphrase, or the file may be damaged.</string>
-    <string name="backup_error_incompatible">This backup was made with a different version of Sable, so it can\'t be restored here.</string>
+    <string name="backup_error_incompatible">This backup was made by a newer version of Sable. Update Sable, then try again — your backup is fine.</string>
     <string name="backup_error_malformed">This file isn\'t a Sable backup, or it\'s incomplete.</string>
     <string name="backup_error_io">Couldn\'t read or write the file. Please try again.</string>
     <string name="backup_error_unknown">Something went wrong. Your existing data is unchanged.</string>
@@ -1044,5 +1044,22 @@
     <string name="wipe_confirm">Delete everything</string>
     <string name="wipe_working">Erasing…</string>
     <string name="wipe_failed">Some files could not be removed, but the encryption key was destroyed, so the data is unreadable. Restart your phone and try again if you want the files gone too.</string>
+
+
+    <!-- ══════════════════════════════════════════════════════════════════════════════════════
+         DATABASE RECOVERY (Part F.2 key-loss vector).
+
+         Shown when the encrypted DB exists but its key material is gone. The copy is deliberately
+         honest: it does NOT promise recovery, because none is possible — a non-exportable Keystore
+         key is exactly what makes the privacy guarantee real, and pretending otherwise would be the
+         kind of false reassurance the whole product positions against.
+         ══════════════════════════════════════════════════════════════════════════════════════ -->
+    <string name="recovery_title">Sable can\'t unlock your data</string>
+    <string name="recovery_body">Your data is still on this phone, but the key that decrypts it is gone. That usually happens after a device reset, a restore from another phone, or a repair that cleared the phone\'s secure storage.\n\nThere is no way to recover it. The key was held in this phone\'s hardware and never left it — that is what kept your data private, and it is also why nobody, including us, can unlock it now.</string>
+    <string name="recovery_backup_note">If you made an encrypted backup, you can restore it after starting fresh: Settings → Backup → Restore.</string>
+    <string name="recovery_erase_button">Erase and start fresh</string>
+    <string name="recovery_erasing">Erasing…</string>
+    <string name="recovery_confirm_title">Erase and start fresh?</string>
+    <string name="recovery_confirm_body">This removes the unreadable data and restarts Sable as if it were newly installed. Nothing readable is lost, because none of it can be decrypted.</string>
 
 </resources>

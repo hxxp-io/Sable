@@ -138,10 +138,24 @@ class DatabaseKeyManager(
         val cipher = Cipher.getInstance(AES_GCM_NO_PADDING).apply { init(Cipher.ENCRYPT_MODE, wrappingKey) }
         val iv = cipher.iv // GCM: cipher-generated 12-byte IV; never reuse an IV with the same key.
         val ciphertext = cipher.doFinal(passphrase)
-        prefs.edit()
+        // commit(), NOT apply(). apply() writes asynchronously, which opens a small but real
+        // data-loss window: the caller creates the DATABASE FILE immediately after this returns, so if
+        // the process is killed before the async write lands, the next launch sees a database with no
+        // key material — the Part F.2 orphan state, and the user's first session is unrecoverable.
+        // A synchronous write here costs a few milliseconds, once, on first run only.
+        val persisted = prefs.edit()
             .putString(PREF_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
             .putString(PREF_WRAPPED, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
-            .apply()
+            .commit()
+        if (!persisted) {
+            // Never let a DB be created against a key we could not store. Roll back the half-state so
+            // the next launch takes the clean first-run branch instead of the unrecoverable one.
+            clearKeyMaterialInternal()
+            throw DatabaseKeyUnrecoverableException(
+                "Could not persist the wrapped database key; refusing to create a database that " +
+                    "could not be reopened.",
+            )
+        }
         return passphrase
     }
 
