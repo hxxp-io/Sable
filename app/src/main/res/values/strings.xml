@@ -969,4 +969,80 @@
     <string name="backup_error_malformed">This file isn\'t a Sable backup, or it\'s incomplete.</string>
     <string name="backup_error_io">Couldn\'t read or write the file. Please try again.</string>
     <string name="backup_error_unknown">Something went wrong. Your existing data is unchanged.</string>
+
+    <!-- ══════════════════════════════════════════════════════════════════════════════════════
+         PRIVACY POLICY (in-app, full text).
+
+         Google Play's User Data policy requires "a privacy policy link or text WITHIN the app
+         itself" as well as a URL in Play Console. Shipping the whole policy in-app satisfies the
+         in-app half honestly and works offline, which matters for an app with no network permission.
+
+         HONESTY RULE: every sentence here must remain true of the CODE. If a future change adds a
+         network call, an SDK, or a new export path, this text changes in the same commit.
+         ══════════════════════════════════════════════════════════════════════════════════════ -->
+    <string name="privacy_policy_title">Privacy policy</string>
+    <string name="settings_entry_privacy">Privacy policy</string>
+    <string name="settings_entry_privacy_summary">The full policy, in plain words</string>
+
+    <string name="privacy_short_title">The short version</string>
+    <string name="privacy_short_body">Sable does not collect your data. There is no account, no server, and no analytics. Everything you log stays encrypted on this phone until you choose to export it. We cannot see your data, and neither can anyone else — because it is never sent anywhere.</string>
+
+    <string name="privacy_collect_title">What Sable collects</string>
+    <string name="privacy_collect_body">Nothing. Sable has no user accounts, no sign-in, and no server to send anything to. It does not request the internet permission, so it cannot transmit your information even in principle. There are no advertising, analytics, attribution, or crash-reporting libraries in the app.</string>
+
+    <string name="privacy_store_title">What you log, and where it lives</string>
+    <string name="privacy_store_body">Sable stores what you enter — period dates, flow, symptoms and moods, weight, basal temperature, sleep, and your optional profile details and photo — in a database on this device. That database is encrypted with AES-256. The encryption key is generated on your phone and held in the Android Keystore, in secure hardware where the device provides it. The key never leaves the device and is never included in any backup.</string>
+
+    <string name="privacy_cloud_title">Automatic backups are switched off</string>
+    <string name="privacy_cloud_body">Sable disables Android\'s automatic cloud backup. Your encrypted database is never copied to Google Drive or transferred to a new device by the system. The trade-off is deliberate and important: if you lose this phone, reset it, or uninstall Sable, the data is gone unless you made an encrypted backup yourself.</string>
+
+    <string name="privacy_hc_title">Health Connect</string>
+    <string name="privacy_hc_body">If — and only if — you turn it on and grant permission, Sable can read basal body temperature and sleep from Health Connect, an app already on your phone. This is read-only: Sable never writes to Health Connect. It happens only while Sable is open, never in the background. Anything read is stored in the same encrypted database as the rest of your data. You can revoke the permission at any time in Android settings or from Sable\'s Health Connect screen.</string>
+
+    <string name="privacy_leaves_title">What can leave this device, and only when you ask</string>
+    <string name="privacy_leaves_body">Three things, each one an explicit action you take:\n\n• An encrypted backup. You choose the passphrase and where the file is saved. Without that passphrase the file cannot be read — including by us. Keep it somewhere safe; there is no recovery.\n\n• A doctor summary PDF. This is deliberately NOT encrypted, so a clinician can open it. Once you save or share it, it is an ordinary file outside Sable\'s protection.\n\n• A profile photo you pick. It is read from the picker you choose and then stored encrypted inside Sable.\n\nSable never uploads any of these. Where the file goes afterwards is entirely up to you — if you save it to a cloud folder, that cloud provider\'s policy applies to it, not this one.</string>
+
+    <string name="privacy_delete_title">Deleting your data</string>
+    <string name="privacy_delete_body">Settings → Storage → Delete everything permanently erases the database and destroys the encryption key, which makes any remaining trace unreadable. Uninstalling Sable has the same effect. Neither can be undone, and neither touches encrypted backup files you have already saved elsewhere — delete those yourself if you want them gone.</string>
+
+    <string name="privacy_children_title">Children</string>
+    <string name="privacy_children_body">Sable is suitable for people who menstruate, including teenagers. Because it collects nothing and sends nothing, it does not gather personal information from anyone, of any age.</string>
+
+    <string name="privacy_changes_title">Changes to this policy</string>
+    <string name="privacy_changes_body">If Sable ever changes what it does with your data, this policy changes in the same update, and the change is described here rather than buried. Sable\'s design goal is that this page stays boring.</string>
+
+    <string name="privacy_contact_title">Contact</string>
+    <string name="privacy_contact_body">Questions about privacy in Sable can be sent to the developer address published on the app\'s Google Play listing.</string>
+
+    <!-- Shown only when a hosted policy URL has been configured (see PrivacyPolicy.kt). -->
+    <string name="privacy_url_label">This policy is also published at:</string>
+
+    <!-- ══════════════════════════════════════════════════════════════════════════════════════
+         MEDICAL DISCLAIMER.
+
+         Part D #5: the app never diagnoses. Previously the ONLY "not a medical device" sentence in
+         the product lived inside the exported PDF, which a user may never generate. It now also
+         appears on About and at the foot of Insights — the screen that shows clinical framing.
+         ══════════════════════════════════════════════════════════════════════════════════════ -->
+    <string name="disclaimer_title">Sable is not a medical device</string>
+    <string name="disclaimer_body">Sable helps you notice patterns in what you log. It does not diagnose, treat, or give medical advice, and its estimates can be wrong. Nothing here replaces a conversation with a clinician — if something concerns you, or a pattern Sable highlights worries you, please speak to one. Sable must never be used to prevent pregnancy.</string>
+    <string name="disclaimer_short">Not a medical device. Sable does not diagnose or give medical advice, and must not be used as contraception.</string>
+
+    <!-- ══════════════════════════════════════════════════════════════════════════════════════
+         TRUE DELETE (Tier-1 #7, §B.4). Destructive and irreversible, so the flow is deliberately
+         effortful: a warning, a typed confirmation, the wipe, then a process restart.
+         ══════════════════════════════════════════════════════════════════════════════════════ -->
+    <string name="storage_danger_title">Delete everything</string>
+    <string name="storage_danger_body">Permanently erase every period, symptom, weight, temperature and profile detail on this phone, and destroy the key that decrypts them. This cannot be undone. Encrypted backups you have already saved elsewhere are not affected.</string>
+    <string name="storage_danger_button">Delete everything</string>
+
+    <string name="wipe_dialog_title">Delete everything?</string>
+    <string name="wipe_dialog_body">This erases everything you have logged and destroys the encryption key. There is no undo and no recovery — not even with a support request, because nothing is held anywhere else.\n\nIf you might want this data later, cancel and make an encrypted backup first.</string>
+    <string name="wipe_confirm_word">DELETE</string>
+    <string name="wipe_confirm_label">Type %1$s to confirm</string>
+    <string name="wipe_cancel">Cancel</string>
+    <string name="wipe_confirm">Delete everything</string>
+    <string name="wipe_working">Erasing…</string>
+    <string name="wipe_failed">Some files could not be removed, but the encryption key was destroyed, so the data is unreadable. Restart your phone and try again if you want the files gone too.</string>
+
 </resources>

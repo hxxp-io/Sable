@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
@@ -66,6 +67,14 @@ fun SettingsHomeScreen(onOpen: (SettingsRoute) -> Unit, onExit: () -> Unit) {
                 titleRes = R.string.settings_entry_backup,
                 summaryRes = R.string.settings_entry_backup_summary,
                 onClick = { onOpen(SettingsRoute.BACKUP) },
+            )
+            // Play's User Data policy expects the policy to be readily reachable, so it gets a
+            // top-level row of its own as well as a link from About.
+            SettingsEntryRow(
+                icon = Icons.Filled.PrivacyTip,
+                titleRes = R.string.settings_entry_privacy,
+                summaryRes = R.string.settings_entry_privacy_summary,
+                onClick = { onOpen(SettingsRoute.PRIVACY_POLICY) },
             )
             SettingsEntryRow(
                 icon = Icons.Filled.Info,

@@ -21,7 +21,10 @@ EMULATOR="$SDK/emulator/emulator.exe"
 GRADLE="$REPO/tools/gradle-9.6.1-all/gradle-9.6.1/bin/gradle.bat"
 
 AVD="${SABLE_AVD:-sable_test}"
-PKG="com.hxxp.sable"
+# The DEBUG build carries applicationIdSuffix ".debug" so it can coexist with a release build on the
+# same device (that separation is what makes release smoke-testing cheap). The instrumentation APK
+# derives its id from the same suffixed base, hence "<id>.test".
+PKG="com.hxxp.sable.debug"
 RUNNER="$PKG.test/androidx.test.runner.AndroidJUnitRunner"
 WINDOW_END="${1:-}"
 
@@ -88,6 +91,6 @@ fi
 echo "${SUMMARY#*System.out: }"
 
 step "Launch"
-"$ADB" shell am start -n "$PKG/.ui.MainActivity"
+"$ADB" shell am start -n "$PKG/com.hxxp.sable.ui.MainActivity"
 echo
 echo "Sable is running on the emulator with demo data loaded."

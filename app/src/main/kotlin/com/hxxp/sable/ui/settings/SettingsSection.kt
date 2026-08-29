@@ -23,7 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 
 /** The Settings sub-pages. HOME is the entry list; the rest are the individual pages. */
-enum class SettingsRoute { HOME, PROFILE, APPEARANCE, HEALTH_CONNECT, STORAGE, BACKUP, ABOUT }
+enum class SettingsRoute { HOME, PROFILE, APPEARANCE, HEALTH_CONNECT, STORAGE, BACKUP, ABOUT, PRIVACY_POLICY }
 
 /**
  * The Settings section, rendered full-screen over the main bottom-nav app. A tiny in-app back stack:
@@ -45,7 +45,13 @@ fun SettingsSection(onExit: () -> Unit) {
             SettingsRoute.HEALTH_CONNECT -> com.hxxp.sable.ui.health.HealthConnectScreen(onBack = { route = SettingsRoute.HOME })
             SettingsRoute.STORAGE -> StorageScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
             SettingsRoute.BACKUP -> BackupScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
-            SettingsRoute.ABOUT -> AboutScreen(onBack = { route = SettingsRoute.HOME })
+            SettingsRoute.ABOUT -> AboutScreen(
+                onBack = { route = SettingsRoute.HOME },
+                onOpenPrivacyPolicy = { route = SettingsRoute.PRIVACY_POLICY },
+            )
+            // Back from the policy returns to ABOUT, not HOME: it is reached FROM About, and
+            // dropping the user two levels would lose their place.
+            SettingsRoute.PRIVACY_POLICY -> PrivacyPolicyScreen(onBack = { route = SettingsRoute.ABOUT })
         }
     }
 }

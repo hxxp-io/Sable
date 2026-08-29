@@ -34,8 +34,21 @@ class SableApplication : Application() {
      * (see [CycleRepositoryImpl]), so the first touch is naturally off-main. Do not access this
      * property directly from the main thread.
      */
-    val database: SableDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val databaseDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         SableDatabaseFactory.create(this)
+    }
+    val database: SableDatabase by databaseDelegate
+
+    /**
+     * Closes the database ONLY if it has actually been opened.
+     *
+     * Deliberately not `database.close()`: touching the lazy property would OPEN the encrypted DB
+     * (and run migrations) purely in order to close it again — and on a device whose key material is
+     * unrecoverable that open THROWS. Used by the true-delete flow, which must not resurrect the very
+     * database it is about to destroy.
+     */
+    fun closeDatabaseIfOpen() {
+        if (databaseDelegate.isInitialized()) runCatching { database.close() }
     }
 
     /** Injectable clock/calendar source (real, system-backed). */

@@ -162,6 +162,18 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history, state.maskingActive)
             if (state.flowHistory.perCyclePeaks.size >= MIN_CHART_POINTS) FlowTrendChartCard(state.flowHistory)
         }
+
+        // The medical disclaimer closes the page unconditionally — including in the empty state, so it
+        // is present from first launch. Insights is where Sable does its most clinical-sounding talking
+        // (FIGO reference ranges, "worth mentioning to a clinician" flags, an HMB/anemia screen), so
+        // Part D #5's "the app never diagnoses" needs to be visible HERE, not only inside an exported
+        // PDF the user may never generate.
+        Text(
+            text = stringResource(R.string.disclaimer_short),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 

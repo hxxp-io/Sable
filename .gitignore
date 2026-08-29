@@ -35,14 +35,23 @@ captures/
 *.ap_
 *.dex
 *.class
-release/
+# Anchored to the repo root: a bare `release/` would also swallow a legitimate
+# `app/src/release/` source set (release-only manifest overlay, resources, network config).
+/release/
 
 # Signing / secrets — HARD RULE: never commit key material (Part E / Part F)
+# The whole directory, by name — extension patterns alone are NOT sufficient: the previously
+# committed `keystore/sable-apk-keystore` had no extension and slipped past every pattern below.
+keystore/
 *.jks
 *.keystore
 keystore.properties
 signing.properties
 *.p12
+*.pem
+*.pfx
+*-keystore
+*_keystore
 
 # Kotlin
 .kotlin/

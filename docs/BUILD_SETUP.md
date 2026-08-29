@@ -93,9 +93,87 @@ and `MigrationTestHelper` validate against it. `androidTest` reads them as asset
   confirmed 2026-07). Permanent **once published**; nothing is published yet so it's still changeable
   until the first store upload. The code namespace + Kotlin package have also been renamed to
   `com.hxxp.sable` (the `com.example.sable` placeholder is fully gone).
-- **Release signing config** — still needed: create/secure a keystore, wire a **gitignored** signing
-  config (the keystore is never committed) before any store upload.
+- **Release signing config** — DONE (see §7). Still needed from the human: generate the real upload
+  key and supply its credentials via a gitignored `keystore.properties`.
 - **git push / publish** — commits are on local `main` (`c9f5a92`, `2e133d8`). The GitHub repo
   `hxxp-rhys/Sable` is not published yet and GitHub Desktop's OAuth token isn't shared with the git CLI,
   so **push/publish must be done via GitHub Desktop ("Publish repository")** or by authenticating the CLI.
 - **Launcher icon** — the committed adaptive icon is a discreet placeholder; the real brand icon is a design task.
+
+
+---
+
+## 7. Release signing (Part E — no key material in version control)
+
+### 7.1 The committed keystore is BURNED — do not use it
+
+`keystore/sable-apk-keystore` (a PKCS#12 containing a private key) was committed in `072676a` and
+remained tracked through `fde2494`, i.e. it exists in this repository's git history and on the
+GitHub remote. It has now been **untracked** (`git rm --cached`) and `keystore/` is ignored
+wholesale, but *untracking does not remove it from history*.
+
+**Treat that key as compromised.** It must never be used to sign a published build:
+
+- Generate a **fresh** upload key (below) before the first store upload.
+- Do not reuse the old alias or password.
+- The repo is private today, which is the only reason this is not an active incident. History was
+  deliberately **not** rewritten (that needs a force-push and breaks every existing clone) — the
+  mitigation is that the key is never used, not that the bytes are gone.
+- If the repo is ever made public, purge history first (`git filter-repo --path keystore/ --invert-paths`).
+
+Note also that nothing in the repo records that key's alias, password, algorithm, or validity — so
+it is simultaneously exposed and unusable. There is nothing to lose by replacing it.
+
+### 7.2 Generating the real upload key
+
+Play App Signing means this key only ever signs *uploads*; Google holds the app signing key. Even so
+it authenticates you to your own account — losing it means a Play support request.
+
+```bash
+keytool -genkeypair -v   -keystore keystore/sable-upload.jks -storetype PKCS12   -alias sable-upload -keyalg RSA -keysize 4096   -validity 10000   -dname "CN=<publisher name>, O=<publisher name>, C=GB"
+```
+
+`-validity 10000` (~27 years) clears Play's requirement that the key stay valid past 22 Oct 2033.
+Back the file up somewhere that is **not** this repository.
+
+### 7.3 Supplying the credentials
+
+Local — create `keystore.properties` at the repo root (gitignored; copy `keystore.properties.example`):
+
+```properties
+storeFile=keystore/sable-upload.jks
+storePassword=…
+keyAlias=sable-upload
+keyPassword=…
+```
+
+CI — set `SABLE_KEYSTORE_FILE`, `SABLE_KEYSTORE_PASSWORD`, `SABLE_KEY_ALIAS`, `SABLE_KEY_PASSWORD`
+as repository secrets. `app/build.gradle.kts` reads the properties file first, then the environment.
+
+If neither is present the release build still succeeds but emits an **unsigned** artifact. That is
+deliberate (so CI without secrets works), which is why there is a gate:
+
+```bash
+gradle :app:verifyReleaseSigning :app:bundleRelease
+```
+
+`verifyReleaseSigning` fails with an explanatory message when credentials are missing. Always run it
+in the same invocation as `bundleRelease` when the output is intended for upload.
+
+### 7.4 Verifying an artifact before upload
+
+```bash
+# The store-required artifact type is the App Bundle, not the APK:
+gradle :app:verifyReleaseSigning :app:bundleRelease
+# → app/build/outputs/bundle/release/app-release.aab
+
+# Confirm the APK path is genuinely signed (v1+v2+v3):
+"$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner.bat" verify --verbose --print-certs   app/build/outputs/apk/release/app-release.apk
+```
+
+### 7.5 Debug and release coexist
+
+`debug` now carries `applicationIdSuffix = ".debug"` (and `versionNameSuffix = "-debug"`), so the
+R8-minified release build installs **alongside** the debug app instead of requiring an uninstall.
+This is what makes the Part F.6 release smoke-test (install release → log → kill → reopen → export)
+cheap enough to actually perform. The demo-emulator skill installs `com.hxxp.sable.debug`.
