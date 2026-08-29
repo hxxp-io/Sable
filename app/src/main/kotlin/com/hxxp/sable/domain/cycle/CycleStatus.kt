@@ -97,14 +97,27 @@ object CycleStatus {
 
         val cycleDay = anchor?.let { (todayEpochDay - it.startDate + 1).toInt() }
 
-        // Today is a bleeding day if it is inside some period's [start, end]. A null end = still open.
-        // Pick the LATEST-starting covering period, so that when several periods cover today the one
-        // Home acts on ("ended today"/"reopen") is the most recent — the same rule the cycle-day `anchor`
-        // uses. The two usually resolve to the same row, but not always: a later period that already
-        // ended before today wins the anchor while an older, still-open one covers today. That is
-        // intended — the anchor dates the current CYCLE, the covering row is the bleed being edited.
+        // Today is a bleeding day if it falls inside some period's EFFECTIVE coverage. That is not
+        // simply [start, end]: an un-ended period is bounded by the next period's start and by a
+        // staleness cap, because nothing in the app reminds the user to close one and an open row
+        // would otherwise assert "still bleeding" indefinitely
+        // (see CycleCalculations.coverageEndEpochDay).
+        //
+        // Pick the LATEST-starting covering period, so that when several cover today the one Home acts
+        // on ("ended today"/"reopen") is the most recent — the same rule the cycle-day `anchor` uses.
+        val sortedStarts = periods.map { it.startDate }.sorted()
+        fun nextStartAfter(start: Long): Long? = sortedStarts.firstOrNull { it > start }
+
         val covering = periods
-            .filter { p -> p.startDate <= todayEpochDay && (p.endDate == null || todayEpochDay <= p.endDate) }
+            .filter { p ->
+                val end = CycleCalculations.coverageEndEpochDay(
+                    startEpochDay = p.startDate,
+                    endEpochDay = p.endDate,
+                    nextPeriodStartEpochDay = nextStartAfter(p.startDate),
+                    todayEpochDay = todayEpochDay,
+                )
+                p.startDate <= todayEpochDay && end != null && todayEpochDay <= end
+            }
             .maxByOrNull { it.startDate }
 
         // ENDED_TODAY is keyed on `end == today`, NOT on "has an end date". A stored end can sit in the

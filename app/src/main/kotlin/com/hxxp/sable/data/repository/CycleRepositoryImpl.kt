@@ -83,6 +83,20 @@ class CycleRepositoryImpl(
                 val dao = periodDaoProvider()
                 val period = dao.getById(periodId) ?: return@withContext SetEndResult.NotFound
                 if (endEpochDay < period.startDate) return@withContext SetEndResult.EndBeforeStart
+                // A bleed cannot still be running once the NEXT period has started. Refusing here is
+                // what stops a forgotten open period being closed months later into a multi-month
+                // "bleed" that would then pollute the duration chart, the typical-duration median and
+                // the prolonged-bleeding flag.
+                // minOrNull, not firstOrNull: we need the NEAREST following start. The DAO's ORDER BY
+                // makes those coincide in production, but relying on the caller's ordering for a
+                // correctness bound is exactly the kind of implicit coupling that breaks silently.
+                val nextStart = dao.getAllOrderedByStart()
+                    .map { it.startDate }
+                    .filter { it > period.startDate }
+                    .minOrNull()
+                if (nextStart != null && endEpochDay >= nextStart) {
+                    return@withContext SetEndResult.EndAfterNextPeriod
+                }
                 dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
                 SetEndResult.Updated
             }

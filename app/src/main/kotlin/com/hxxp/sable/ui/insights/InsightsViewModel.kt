@@ -69,20 +69,30 @@ class InsightsViewModel(
     private val repository: CycleRepository,
     private val settings: SettingsRepository,
     private val predictionEngine: PeriodPredictionEngine,
-    time: TimeProvider,
+    private val time: TimeProvider,
 ) : ViewModel() {
 
-    /** "Today" captured once per ViewModel (adequate for a session), matching HomeViewModel. */
-    private val today: Long = time.todayEpochDay()
-    private val currentYear: Int = LocalDate.ofEpochDay(today).year
+    /**
+     * "Today", re-read from the clock on EVERY access.
+     *
+     * It used to be captured once when the ViewModel was constructed. ViewModels outlive the screen:
+     * open Sable at 23:50, background it, come back at 00:20 with no process death (the common case)
+     * and every write still landed on YESTERDAY - including "period started today", the cycle anchor
+     * that every downstream calculation derives from, with no in-app affordance to notice or correct
+     * it. A getter costs one LocalDate.now() per read and removes the whole class of bug.
+     */
+    private val today: Long get() = time.todayEpochDay()
+
+    private val currentYear: Int get() = LocalDate.ofEpochDay(today).year
 
     /**
      * First day of FIGO's ~6-month abnormal-bleeding reference window (SCIENCE-FRAMEWORK.md §4). Real
      * calendar-month arithmetic lives here so [CycleFlagEngine] stays pure epoch-day math.
      */
-    private val aubWindowStart: Long = LocalDate.ofEpochDay(today)
-        .minusMonths(ClinicalConstants.AUB_REFERENCE_WINDOW_MONTHS.toLong())
-        .toEpochDay()
+    private val aubWindowStart: Long
+        get() = LocalDate.ofEpochDay(today)
+            .minusMonths(ClinicalConstants.AUB_REFERENCE_WINDOW_MONTHS.toLong())
+            .toEpochDay()
 
     val uiState: StateFlow<InsightsUiState> =
         combine(
@@ -91,7 +101,14 @@ class InsightsViewModel(
             repository.observeFlowLogs(),
         ) { periods, profile, flowLogs ->
             val ageYears = profile?.birthYear?.let { currentYear - it }
-            val history = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = ageYears)
+            val history = CycleHistoryCalculator.compute(
+                periods = periods,
+                todayEpochDay = today,
+                ageYears = ageYears,
+                // Same window the flag engine uses, so the summary verdict and the clinician
+                // flag on this screen can never disagree about the same cycles.
+                regularityWindowStartEpochDay = aubWindowStart,
+            )
             val flowHistory = FlowHistoryCalculator.compute(flowLogs, periods)
             val pbacScores = PbacCalculator.compute(flowLogs, periods)
             val hmbScore = pbacScores.lastOrNull()

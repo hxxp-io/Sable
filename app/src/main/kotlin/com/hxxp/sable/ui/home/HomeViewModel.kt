@@ -23,11 +23,14 @@ import com.hxxp.sable.domain.cycle.CycleStatus
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
 import java.time.LocalDate
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -164,33 +167,51 @@ class HomeViewModel(
     private val repository: CycleRepository,
     private val predictionEngine: PeriodPredictionEngine,
     private val settings: SettingsRepository,
-    time: TimeProvider,
+    private val time: TimeProvider,
 ) : ViewModel() {
 
-    /** "Today" is captured once per ViewModel; adequate for a session (Phase-2 scope). */
-    private val today: Long = time.todayEpochDay()
-
-    /** Current calendar year (derived from "today", clock-free) — used to turn birth_year into age. */
-    private val currentYear: Int = LocalDate.ofEpochDay(today).year
+    /**
+     * "Today", re-read from the clock on EVERY access.
+     *
+     * It used to be captured once when the ViewModel was constructed. ViewModels outlive the screen:
+     * open Sable at 23:50, background it, come back at 00:20 with no process death (the common case)
+     * and every write still landed on YESTERDAY - including "period started today", the cycle anchor
+     * that every downstream calculation derives from, with no in-app affordance to notice or correct
+     * it. A getter costs one LocalDate.now() per read and removes the whole class of bug.
+     */
+    private val today: Long get() = time.todayEpochDay()
 
     private val messageChannel = Channel<HomeMessage>(Channel.BUFFERED)
     val messages: Flow<HomeMessage> = messageChannel.receiveAsFlow()
 
+    /**
+     * Emits the current day, re-evaluated whenever the upstream is (re)started.
+     *
+     * `observeFlowForDate` binds a DAY into a query, so the getter alone is not enough here: the flow
+     * would stay pinned to whatever day the ViewModel was built on. flatMapLatest over this re-derives
+     * the whole chain, and SharingStarted.WhileSubscribed restarts it when the screen is re-subscribed
+     * after being away - which is exactly when the date is likely to have changed.
+     */
+    private val todayFlow: Flow<Long> = flow { emit(time.todayEpochDay()) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<HomeUiState> =
-        combine(
-            repository.observePeriods(),
-            repository.observeFlowForDate(today),
-            settings.observeProfile(),
-        ) { periods, todayFlow, profile ->
-            // All assembly lives in the pure [buildHomeUiState] so it can be unit-tested without a device.
-            buildHomeUiState(
-                periods = periods,
-                todayFlowIntensityCode = todayFlow?.intensityCode,
-                profile = profile,
-                todayEpochDay = today,
-                currentYear = currentYear,
-                predictionEngine = predictionEngine,
-            )
+        todayFlow.flatMapLatest { todayEpochDay ->
+            combine(
+                repository.observePeriods(),
+                repository.observeFlowForDate(todayEpochDay),
+                settings.observeProfile(),
+            ) { periods, todayFlow, profile ->
+                // All assembly lives in the pure [buildHomeUiState] so it can be unit-tested without a device.
+                buildHomeUiState(
+                    periods = periods,
+                    todayFlowIntensityCode = todayFlow?.intensityCode,
+                    profile = profile,
+                    todayEpochDay = todayEpochDay,
+                    currentYear = LocalDate.ofEpochDay(todayEpochDay).year,
+                    predictionEngine = predictionEngine,
+                )
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),

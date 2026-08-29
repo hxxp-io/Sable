@@ -36,10 +36,19 @@ data class TemperatureUiState(
 class TemperatureViewModel(
     private val bbtRepository: BbtRepository,
     private val settings: SettingsRepository,
-    time: TimeProvider,
+    private val time: TimeProvider,
 ) : ViewModel() {
 
-    private val today: Long = time.todayEpochDay()
+    /**
+     * "Today", re-read from the clock on EVERY access.
+     *
+     * It used to be captured once when the ViewModel was constructed. ViewModels outlive the screen:
+     * open Sable at 23:50, background it, come back at 00:20 with no process death (the common case)
+     * and every write still landed on YESTERDAY - including "period started today", the cycle anchor
+     * that every downstream calculation derives from, with no in-app affordance to notice or correct
+     * it. A getter costs one LocalDate.now() per read and removes the whole class of bug.
+     */
+    private val today: Long get() = time.todayEpochDay()
 
     val uiState: StateFlow<TemperatureUiState> =
         combine(bbtRepository.observeAll(), settings.observeProfile()) { logs, profile ->

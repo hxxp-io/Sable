@@ -107,4 +107,34 @@ class CalendarModelTest {
         assertEquals(((firstOfMonth.dayOfWeek.value - DayOfWeek.MONDAY.value) + 7) % 7, leadingMon)
         assertEquals((firstOfMonth.dayOfWeek.value % 7), leadingSun) // Sunday=7 → offset value%7
     }
+
+    // ── Open-period bounding (regression) ───────────────────────────────────
+
+    /** An un-closed period used to paint an ever-growing block of "bleeding" days up to today. */
+    @Test
+    fun coveredDays_openPeriodStopsAtTheStaleBound() {
+        val covered = CalendarModel.coveredPeriodDays(listOf(period(100, null)), todayEpochDay = 200)
+        assertEquals(16, covered.size) // OPEN_PERIOD_STALE_AFTER_DAYS
+        assertTrue(covered.contains(100L))
+        assertTrue(covered.contains(115L))
+        assertFalse(covered.contains(116L))
+    }
+
+    /** A later period start bounds an earlier un-closed one. */
+    @Test
+    fun coveredDays_openPeriodIsClampedByTheNextStart() {
+        val covered = CalendarModel.coveredPeriodDays(
+            listOf(period(100, null, id = 1), period(105, 108, id = 2)),
+            todayEpochDay = 200,
+        )
+        assertEquals(setOf(100L, 101L, 102L, 103L, 104L, 105L, 106L, 107L, 108L), covered)
+    }
+
+    /** A CLOSED period keeps its recorded end - staleness must never rewrite stated data. */
+    @Test
+    fun coveredDays_longButClosedPeriodIsRespected() {
+        val covered = CalendarModel.coveredPeriodDays(listOf(period(100, 130)), todayEpochDay = 200)
+        assertEquals(31, covered.size)
+    }
+
 }

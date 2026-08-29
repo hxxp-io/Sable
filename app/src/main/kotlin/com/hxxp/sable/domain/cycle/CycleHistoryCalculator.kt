@@ -46,7 +46,9 @@ data class CycleHistory(
     val cycleLengthMinDays: Int?,
     val cycleLengthMaxDays: Int?,
     // REGULARITY (needs ≥2 completed cycles):
-    val cycleLengthVariationDays: Int?, // max − min
+    // Judged over the FIGO reference window with probable un-logged skips excluded, so it agrees
+    // with CycleFlagEngine. The CHARTS above intentionally keep every logged cycle.
+    val cycleLengthVariationDays: Int?, // max − min over the regularity window
     val isRegular: Boolean?, // vs the age-banded threshold; null until enough data
     val regularityThresholdDays: Int, // the threshold used, exposed so the UI can explain the "why"
     // DURATION summary (needs ≥1 period with an end date):
@@ -69,10 +71,16 @@ data class CycleHistory(
  */
 object CycleHistoryCalculator {
 
+    /**
+     * @param regularityWindowStartEpochDay first day of the FIGO reference window used for the
+     *   REGULARITY verdict only. Null keeps the legacy all-history behaviour (used by tests and by
+     *   callers that have no calendar context); production passes the ~6-month AUB window start.
+     */
     fun compute(
         periods: List<PeriodEntity>,
         todayEpochDay: Long,
         ageYears: Int?,
+        regularityWindowStartEpochDay: Long? = null,
     ): CycleHistory {
         val sorted = periods.sortedBy { it.startDate }
         val threshold = ClinicalConstants.regularityVariationMaxDays(ageYears)
@@ -105,7 +113,32 @@ object CycleHistoryCalculator {
         val ongoingStart = sorted.lastOrNull()?.startDate
         val ongoingDay = ongoingStart?.takeIf { it <= todayEpochDay }?.let { (todayEpochDay - it + 1).toInt() }
 
-        val variation = CycleCalculations.cycleLengthVariationDays(lengths) // null if < 2 lengths
+        // REGULARITY is judged on a DIFFERENT set from the charts, and deliberately so.
+        //
+        // It used to be max-min over ALL logged history with no skip guard, which made it wrong in two
+        // compounding ways. max-min is monotone non-decreasing, so the verdict could only ever get
+        // worse as a user logged more - one unusual cycle years ago marked her irregular forever. And a
+        // single un-logged period (two 28-day cycles recorded as one 56-day one) is absence of data,
+        // not evidence of variability, yet it moved the spread by 28 days.
+        //
+        // The flag engine on the SAME screen already windows and skip-guards, so the summary line and
+        // the clinician flag could state opposite things about the same cycles. Both now apply the FIGO
+        // reference window and CycleCalculations.isLikelyUnloggedSkip.
+        //
+        // The CHARTS keep every point: they are a descriptive record of what she logged, and silently
+        // hiding cycles from a chart would be its own dishonesty. Only the VERDICT is windowed.
+        val regularityLengths = cyclePoints
+            .filter { regularityWindowStartEpochDay == null || it.startEpochDay >= regularityWindowStartEpochDay }
+            .map { it.lengthDays }
+            .let { inWindow ->
+                val windowMedian = inWindow.medianOrNull()?.toDouble()
+                if (windowMedian == null) {
+                    inWindow
+                } else {
+                    inWindow.filterNot { CycleCalculations.isLikelyUnloggedSkip(it, windowMedian) }
+                }
+            }
+        val variation = CycleCalculations.cycleLengthVariationDays(regularityLengths) // null if < 2
 
         return CycleHistory(
             cycleLengths = cyclePoints,

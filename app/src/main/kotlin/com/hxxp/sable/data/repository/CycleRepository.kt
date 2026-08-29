@@ -34,7 +34,12 @@ interface CycleRepository {
      */
     suspend fun logPeriodStart(startEpochDay: Long): LogPeriodResult
 
-    /** Set the last bleeding day of the given period. Rejected if [endEpochDay] < the period's start. */
+    /**
+     * Set the last bleeding day of the given period.
+     *
+     * Rejected if [endEpochDay] precedes the period's start, or if it falls on/after the NEXT logged
+     * period's start — a bleed cannot still be running when the following one has already begun.
+     */
     suspend fun setPeriodEnd(periodId: Long, endEpochDay: Long): SetEndResult
 
     /** Re-open a period (clear its end date) — e.g. the user tapped "ended today" by mistake. */
@@ -85,4 +90,14 @@ sealed interface SetEndResult {
 
     /** [endEpochDay] was before the period's start — refused (would be a negative duration). */
     data object EndBeforeStart : SetEndResult
+
+    /**
+     * [endEpochDay] fell on or after the NEXT logged period's start — refused.
+     *
+     * Without this bound, a period the user forgot to close could be closed months later: tapping
+     * "End period here" on any day resolved to the oldest open row regardless of what had been logged
+     * since, producing e.g. a 39-day "bleed" that then entered the duration trend chart, the typical-
+     * duration median, and the prolonged-bleeding clinician flag as if it were real.
+     */
+    data object EndAfterNextPeriod : SetEndResult
 }

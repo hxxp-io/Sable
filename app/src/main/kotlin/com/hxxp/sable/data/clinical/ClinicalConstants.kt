@@ -43,6 +43,22 @@ object ClinicalConstants {
     /** Documented alternate lower bound from StatPearls ("2–7 days"). Not the active threshold. */
     const val BLEEDING_DURATION_ALTERNATE_MAX_DAYS: Int = 7
     /**
+     * How long an OPEN period (one the user never closed) keeps counting as bleeding.
+     *
+     * [JUDGMENT] — not a clinical threshold. Nothing in the app ever reminds the user to close a
+     * period (Phase 7 reminders do not exist), so an un-ended period previously covered every day from
+     * its start to today, forever: the calendar painted a growing month-long bleed, Home asserted in
+     * the present tense that she was still bleeding on cycle day 40, and the phase calculator held her
+     * in MENSTRUAL indefinitely.
+     *
+     * Set to twice [BLEEDING_DURATION_NORMAL_MAX_DAYS]: comfortably beyond any genuine period (FIGO
+     * calls >8 days prolonged, so 16 never truncates a real bleed a user is still living through),
+     * while short enough that a forgotten one stops masquerading as current. This bounds DISPLAY and
+     * LIVE STATE only — the stored row is untouched, so the user can still close it accurately later
+     * and the true duration is preserved.
+     */
+    const val OPEN_PERIOD_STALE_AFTER_DAYS: Int = BLEEDING_DURATION_NORMAL_MAX_DAYS * 2
+    /**
      * Fallback period (bleeding) length in days for DISPLAY only (the cycle graphic's "period" range),
      * used when the user hasn't logged enough period end-dates to estimate their own. Average menstrual
      * bleeding is ~5 days (normal 2–7). Provenance: StatPearls/FIGO 2018 [T2]. Grade: 🟢

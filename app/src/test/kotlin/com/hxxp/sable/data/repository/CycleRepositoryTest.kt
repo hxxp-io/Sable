@@ -122,6 +122,43 @@ class CycleRepositoryTest {
         assertEquals(SetEndResult.NotFound, r.setPeriodEnd(999L, 104L))
     }
 
+    /**
+     * Regression: a period the user forgot to close could be closed months later, because the only
+     * validation was "end >= start". Tapping "End period here" on a much later day produced a
+     * multi-month "bleed" that then entered the duration trend chart, the typical-duration median and
+     * the prolonged-bleeding clinician flag as if it were real.
+     */
+    @Test
+    fun setPeriodEnd_onOrAfterTheNextPeriodStart_isRefused() = runTest {
+        val (r, pDao, _) = repo()
+        val first = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.logPeriodStart(130L) // a later period exists; the first was never closed
+
+        // Day 138 belongs to the LATER cycle - the first period cannot still be running.
+        assertEquals(SetEndResult.EndAfterNextPeriod, r.setPeriodEnd(first, 138L))
+        assertNull(pDao.current().first { it.id == first }.endDate) // untouched
+
+        // The boundary itself is refused: an end ON the next start would overlap it.
+        assertEquals(SetEndResult.EndAfterNextPeriod, r.setPeriodEnd(first, 130L))
+
+        // The day before the next start is still legitimate.
+        assertEquals(SetEndResult.Updated, r.setPeriodEnd(first, 129L))
+        assertEquals(129L, pDao.current().first { it.id == first }.endDate)
+    }
+
+    /** The NEAREST following start bounds the end, not merely some later one. */
+    @Test
+    fun setPeriodEnd_usesTheNearestFollowingStart() = runTest {
+        val (r, _, _) = repo()
+        val first = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        // Inserted out of chronological order on purpose: the bound must not depend on row order.
+        r.logPeriodStart(200L)
+        r.logPeriodStart(130L)
+
+        assertEquals(SetEndResult.EndAfterNextPeriod, r.setPeriodEnd(first, 135L))
+        assertEquals(SetEndResult.Updated, r.setPeriodEnd(first, 129L))
+    }
+
     @Test
     fun clearPeriodEnd_reopensPeriod() = runTest {
         val (r, pDao, _) = repo()

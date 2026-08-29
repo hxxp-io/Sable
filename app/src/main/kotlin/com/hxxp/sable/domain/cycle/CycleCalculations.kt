@@ -37,6 +37,40 @@ object CycleCalculations {
         return (endEpochDay - startEpochDay + 1).toInt()
     }
 
+    /**
+     * The last day a period should be treated as COVERING, for display and live-state purposes.
+     *
+     * Three bounds, whichever is tightest:
+     *  • today — the future is never painted as bleeding;
+     *  • the day before [nextPeriodStartEpochDay] — a new period starting is proof the previous one
+     *    finished, whatever the old row says;
+     *  • for an OPEN period only, [ClinicalConstants.OPEN_PERIOD_STALE_AFTER_DAYS] after its start —
+     *    see that constant for why an un-ended period must not run forever.
+     *
+     * A CLOSED period keeps its recorded end (only clamped by the two structural bounds): the user
+     * stated it explicitly, so staleness must not rewrite her data.
+     *
+     * Returns null when the period covers nothing (an invalid row whose end precedes its start, or a
+     * start that is still in the future).
+     */
+    fun coverageEndEpochDay(
+        startEpochDay: Long,
+        endEpochDay: Long?,
+        nextPeriodStartEpochDay: Long?,
+        todayEpochDay: Long,
+    ): Long? {
+        val structuralBound = minOf(
+            todayEpochDay,
+            nextPeriodStartEpochDay?.minus(1) ?: Long.MAX_VALUE,
+        )
+        val end = if (endEpochDay != null) {
+            minOf(endEpochDay, structuralBound)
+        } else {
+            minOf(startEpochDay + ClinicalConstants.OPEN_PERIOD_STALE_AFTER_DAYS - 1, structuralBound)
+        }
+        return if (end < startEpochDay) null else end
+    }
+
     /** FREQUENCY: is one cycle length within the FIGO normal band [24, 38] days? */
     fun isCycleLengthNormal(cycleLengthDays: Int): Boolean =
         cycleLengthDays in

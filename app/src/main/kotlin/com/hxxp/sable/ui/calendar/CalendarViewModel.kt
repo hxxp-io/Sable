@@ -57,10 +57,19 @@ data class DayDetail(
 
 class CalendarViewModel(
     private val repository: CycleRepository,
-    time: TimeProvider,
+    private val time: TimeProvider,
 ) : ViewModel() {
 
-    private val today: Long = time.todayEpochDay()
+    /**
+     * "Today", re-read from the clock on EVERY access.
+     *
+     * It used to be captured once when the ViewModel was constructed. ViewModels outlive the screen:
+     * open Sable at 23:50, background it, come back at 00:20 with no process death (the common case)
+     * and every write still landed on YESTERDAY - including "period started today", the cycle anchor
+     * that every downstream calculation derives from, with no in-app affordance to notice or correct
+     * it. A getter costs one LocalDate.now() per read and removes the whole class of bug.
+     */
+    private val today: Long get() = time.todayEpochDay()
     private val firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
 
     private val displayedMonth = MutableStateFlow(YearMonth.from(LocalDate.ofEpochDay(today)))
@@ -108,7 +117,17 @@ class CalendarViewModel(
         flows: List<FlowLogEntity>,
     ): DayDetail {
         val openPeriod = periods.filter { it.endDate == null }.maxByOrNull { it.startDate }
-        val endableId = openPeriod?.takeIf { it.startDate <= date }?.id
+        val endableId = openPeriod
+            ?.takeIf { it.startDate <= date }
+            // A bleed cannot still be running once the NEXT period has begun. Without this, tapping
+            // "End period here" on any later day resolved to the oldest un-closed row regardless of
+            // what had been logged since - closing a forgotten period months later into a multi-month
+            // "bleed" that then entered the duration chart, the typical-duration median and the
+            // prolonged-bleeding flag as though it were real. The repository refuses this too
+            // (SetEndResult.EndAfterNextPeriod); hiding the affordance keeps the UI honest rather than
+            // offering a button that silently does nothing.
+            ?.takeIf { open -> periods.none { it.startDate > open.startDate && it.startDate <= date } }
+            ?.id
         val flowRow = flows.firstOrNull { it.date == date }
         return DayDetail(
             epochDay = date,
