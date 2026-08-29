@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -68,6 +70,11 @@ fun CalendarScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // The ONLY screen that lacked one. The grid needs ~470dp (header + 6 week rows + legend);
+            // the manifest sets no screenOrientation, so in landscape the content area is ~200dp and
+            // the last week rows plus the legend were clipped with no way to reach them. Large
+            // display/font sizes do the same in portrait.
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -175,9 +182,13 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
         else -> MaterialTheme.colorScheme.onSurface
     }
 
+    // ORDER MATTERS for the touch target. Modifiers apply outside-in, so `.heightIn(48).padding(2)`
+    // reserved 48dp and then INSET the clickable area to 44dp - under the 48dp accessibility floor
+    // the UX guide calls non-negotiable. Padding first makes it outer spacing, leaving the full 48dp
+    // interactive.
     var cellModifier = modifier
-        .heightIn(min = 48.dp)
         .padding(2.dp)
+        .heightIn(min = 48.dp)
         .clip(RoundedCornerShape(12.dp))
     if (cell.inPeriod) cellModifier = cellModifier.background(periodBg)
     if (cell.isToday) cellModifier = cellModifier.border(2.dp, accent, RoundedCornerShape(12.dp))

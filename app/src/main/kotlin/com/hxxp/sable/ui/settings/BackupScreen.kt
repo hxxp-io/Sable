@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +55,10 @@ fun BackupScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val phase by viewModel.backupPhase.collectAsStateWithLifecycle()
 
     // The user picks the destination/source first, then enters the passphrase in a dialog.
-    var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    // Saveable so the pending destination survives recreation too - otherwise the passphrase dialog
+    // could come back with nowhere to write.
+    var pendingExportUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var pendingImportUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val suggestedName = remember { "sable-backup-${LocalDate.now()}.sable" }
 
@@ -70,6 +74,12 @@ fun BackupScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         Column(
             modifier = modifier
                 .verticalScroll(rememberScrollState())
+                // enableEdgeToEdge() sets decorFitsSystemWindows=false, so the platform no longer
+                // resizes the window for the keyboard - and targetSdk 36 (Android 16) removes the
+                // opt-out, so this must be handled in Compose. Scaffold's default contentWindowInsets
+                // is systemBars, NOT ime, so without this the soft keyboard covers the field being
+                // typed into.
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -178,9 +188,12 @@ private fun InfoCard(titleRes: Int, bodyRes: Int) {
 
 @Composable
 private fun ExportPassphraseDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var passphrase by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var reveal by remember { mutableStateOf(false) }
+    // rememberSaveable, not remember: a rotation (or a system-initiated recreation while the user is
+    // in their password manager) previously dropped the dialog's state silently, aborting the flow -
+    // and on export that could leave a 0-byte file at the chosen destination that looks like a backup.
+    var passphrase by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    var reveal by rememberSaveable { mutableStateOf(false) }
 
     val tooShort = passphrase.length < MIN_PASSPHRASE
     val mismatch = confirm.isNotEmpty() && passphrase != confirm
@@ -226,8 +239,8 @@ private fun ExportPassphraseDialog(onConfirm: (String) -> Unit, onDismiss: () ->
 
 @Composable
 private fun ImportPassphraseDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var passphrase by remember { mutableStateOf("") }
-    var reveal by remember { mutableStateOf(false) }
+    var passphrase by rememberSaveable { mutableStateOf("") }
+    var reveal by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

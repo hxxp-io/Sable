@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -76,6 +79,13 @@ fun LogDaySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // With skipPartiallyExpanded the sheet's Expanded anchor clamps at offset 0, so any
+                // content taller than the window was simply CLIPPED with no way to reach it. Expanding
+                // the optional PBAC detail stacks title + start/end buttons + two chip blocks + two
+                // steppers + clot controls, which overflows a normal phone at default font size and
+                // certainly does at large type - taking the Close button with it.
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -86,6 +87,12 @@ fun TemperatureScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                // enableEdgeToEdge() sets decorFitsSystemWindows=false, so the platform no longer
+                // resizes the window for the keyboard - and targetSdk 36 (Android 16) removes the
+                // opt-out, so this must be handled in Compose. Scaffold's default contentWindowInsets
+                // is systemBars, NOT ime, so without this the soft keyboard covers the field being
+                // typed into.
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

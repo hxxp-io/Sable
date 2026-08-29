@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -114,7 +115,20 @@ fun AppearanceScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 
             // ── Material You ──
             SectionHeader(stringResource(R.string.appearance_dynamic))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            // Whole-row toggleable so TalkBack announces the summary WITH the switch state and role,
+            // rather than an unlabelled "Off, switch".
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = appearance.dynamicColor && dynamicAvailable,
+                        onValueChange = { viewModel.setDynamicColor(it) },
+                        enabled = dynamicAvailable,
+                        role = Role.Switch,
+                    ),
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = stringResource(
@@ -127,7 +141,7 @@ fun AppearanceScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Switch(
                     checked = appearance.dynamicColor && dynamicAvailable,
-                    onCheckedChange = { viewModel.setDynamicColor(it) },
+                    onCheckedChange = null,
                     enabled = dynamicAvailable,
                 )
             }

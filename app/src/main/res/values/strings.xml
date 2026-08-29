@@ -89,7 +89,10 @@
     <string name="home_legend_pre_period">Pre-period</string>
     <!-- Task 1: labels drawn directly on the ring's markers (dot + ticks), replacing the old caption. -->
     <string name="home_wheel_label_today">Today</string>
-    <string name="home_wheel_label_ovulation">Ovulation</string>
+    <!-- HONESTY RULE (CLAUDE.md B.3 / Wilcox 2000): ovulation ranges day 10-22 and only ~10% of
+         women with regular 28-day cycles ovulate on day 14, so the ring marker must never read as
+         a stated fact. The tick still anchors the fertile band visually; the label says estimate. -->
+    <string name="home_wheel_label_ovulation">Est. ovulation</string>
     <string name="home_wheel_label_next_cycle">Next cycle</string>
     <!-- Non-negotiable: a fertile-window/ovulation output must always carry a non-contraception caution. -->
     <string name="home_wheel_fertility_caution">Fertile days are an estimate — not reliable for preventing pregnancy.</string>

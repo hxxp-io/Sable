@@ -34,9 +34,11 @@ export JAVA_HOME
 
 step() { printf '\n=== %s ===\n' "$1"; }
 
-# The repo lives under a file-sync tool that renames colliding files to "<name> (# Name clash … #)".
-# Its copies inside app/build/ desync Gradle's incremental caches, so sweep them before building.
-find "$REPO/app/build" -iname "*# Name clash*" -exec rm -rf {} + 2>/dev/null || true
+# The repo lives under a file-sync tool that renames colliding files to "<name> (# <reason> <date> <id> #)".
+# Observed reasons include "Name clash", "Temporary renamed" and "Edit conflict" - the last of these
+# duplicates .dex entries and fails mergeProjectDex with "Type ... is defined multiple times". Match the
+# generic "(#...#)" shape rather than one reason, so a new marker kind cannot break the build again.
+find "$REPO/app/build" -name "*(#*#)*" -exec rm -rf {} + 2>/dev/null || true
 
 step "Emulator"
 if "$ADB" devices | grep -qw "device"; then
