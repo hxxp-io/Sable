@@ -22,23 +22,6 @@
       stay separate, then build the repository/ViewModel/UI with severity + add/hide/rename. Blocks the
       PMS/PMDD read-out.
 
-- [ ] **Edit period start/end dates** (investigated 2026-12-19). Today there is no real edit:
-      - A CLOSED period's end can't be changed at all — the calendar only offers "Period ended this
-        day" for the newest open period, and "Reopen" exists only on Today, on the end day itself.
-        (`CycleRepository.setPeriodEnd` already accepts closed periods; only the UI blocks it.)
-      - The start can only be "moved" by Remove + re-add, which silently deletes the end date too.
-      - `logPeriodStart` doesn't stop a start being logged inside an existing bleed, which makes a
-        fake 2–5-day "cycle" that skews the averages, predictions and flags.
-      - An older open period can't be closed while a newer one is also open.
-      Build: `movePeriodStart` + edit-end-of-closed-period in the repository, with validation (end ≥
-      start, no overlap with the previous bleed, before the next start, not in the future, unique
-      start); an "Edit dates" action in the calendar day sheet (date pickers); a guard on starting
-      inside a bleed. Decide what happens to flow logs: they are keyed by DATE, not linked to a
-      period, so moving or shortening a period can leave flow days outside the bleed, where they
-      can skew the flow-trend and heavy-bleeding (PBAC) numbers. Recalculation is automatic — no derived value is stored; every screen
-      recomputes from the observed `periods` table — but prove it with tests. When reminders
-      exist, reschedule them after an edit.
-
 ## Release blockers (before the first Play upload)
 
 - [ ] Generate the real upload key (`docs/BUILD_SETUP.md` §7.2) and enrol in Play App Signing. The
@@ -99,10 +82,21 @@
       §7.6 records that it was (2026-08-29). Reconcile.
 - [ ] `CONTEXT-claude-code.md` and `RESEARCH-REPORT-laymans.md` are referenced by CLAUDE.md but are
       not in the repo — recover them or update the references.
+- [ ] "Remove period start" in the calendar sheet deletes the whole period, end date included, with
+      no confirmation. Now that dates can be edited, relabel it "Remove this period" and confirm first.
+- [ ] No UI test picks a day inside the Material date picker (the pickable-day rule and the
+      millis ↔ epoch-day conversion are unit-tested instead).
 - [ ] Remove the sync tool's leftover conflict copies: the `app/build (# Temporary renamed
       2026-07-19 …#)` folder, four `.git/index (# Name clash … #)` files (Jul 30 – Aug 1) and a
       few under `.gradle/`. None are in the source tree.
 
 ## Done
+
+- [x] 2026-12-19 — **Edit period start/end dates** from the calendar: "Edit period dates" on any
+      period day (date pickers limited to valid days; "still going" for the latest period only);
+      a period can't be started inside another; "Move period start to this day" up to 7 days before
+      a logged start. Every derived value (cycle lengths, prediction, phase, flags, PBAC, doctor
+      summary) recomputes from the edited rows — covered by tests. Flow logs are kept as logged.
+- [x] 2026-12-19 — CI: setup-android no longer requests the removed SDK `tools` package.
 
 - [x] 2026-12-19 — Project to-do list created; backups to `D:\Projects\Sable App` set up.

@@ -222,6 +222,9 @@
     <!-- Transient confirmations (discreet) -->
     <string name="msg_period_started">Period start logged</string>
     <string name="msg_period_already">Already logged for today</string>
+    <!-- Today already falls inside a logged period, so a second start would split one bleed into a
+         fake short cycle. Points at the fix (the calendar's edit) without blame. -->
+    <string name="msg_period_inside_existing">Today is already part of a logged period. To change its dates, tap it in the calendar.</string>
     <string name="msg_period_ended">Marked as ended</string>
     <string name="msg_period_reopened">Reopened</string>
     <string name="msg_flow_saved">Flow saved</string>
@@ -245,6 +248,43 @@
     <string name="sheet_period_start_add">Bleeding started this day</string>
     <string name="sheet_period_start_remove">Remove period start</string>
     <string name="sheet_period_end_here">Period ended this day</string>
+    <!-- Shown on a day that belongs to a logged period, above the edit action. -->
+    <string name="sheet_period_summary_closed">This period: %1$s to %2$s</string>
+    <string name="sheet_period_summary_open">This period: from %1$s, no end date yet</string>
+    <string name="sheet_period_edit">Edit period dates</string>
+    <!-- Offered a few days before a logged start, in place of "Bleeding started this day": a second
+         start that close would be the same period, logged late - not a new cycle. -->
+    <string name="sheet_period_move_start_why">You have a period starting %1$s. If it actually started on this day, move its start here.</string>
+    <string name="sheet_period_move_start">Move period start to this day</string>
+
+    <!-- Edit period dates dialog. Plain and calm: a correction, not a mistake to apologise for. The
+         recalc note tells the user the one thing they can't see - that everything after these dates
+         follows the edit. -->
+    <string name="edit_period_title">Edit period dates</string>
+    <string name="edit_period_started">Started</string>
+    <string name="edit_period_ended">Ended</string>
+    <string name="edit_period_still_going">No end date yet</string>
+    <string name="edit_period_still_going_toggle">Still going (no end date yet)</string>
+    <string name="edit_period_summary_ongoing">You can add the end date any time.</string>
+    <plurals name="edit_period_summary_days">
+        <item quantity="one">%d day long</item>
+        <item quantity="other">%d days long</item>
+    </plurals>
+    <string name="edit_period_recalc_note">Cycle lengths, predictions and insights update to match. Days in the future, or that would overlap another period, can\'t be picked.</string>
+    <!-- Spoken label for a date button: "Started: 3 Dec 2026. Change date" -->
+    <string name="edit_period_date_button_a11y">%1$s: %2$s. Change date</string>
+    <string name="edit_period_save">Save</string>
+    <string name="edit_period_cancel">Cancel</string>
+    <string name="edit_period_pick_ok">OK</string>
+    <string name="edit_period_error_future">Dates can\'t be in the future.</string>
+    <string name="edit_period_error_end_before_start">The end date can\'t be before the start date.</string>
+    <string name="edit_period_error_overlaps_previous">That would overlap your previous period. If that one\'s dates are off, edit it first.</string>
+    <string name="edit_period_error_overlaps_next">That would run into your next period.</string>
+    <string name="edit_period_error_must_have_end">Only your most recent period can be left without an end date.</string>
+    <!-- Deliberately makes no claim about whether the write happened: an error could in principle come
+         after it, so "unchanged" would not always be true. -->
+    <string name="edit_period_error_failed">Something went wrong while saving. Check the dates in the calendar, then try again.</string>
+    <string name="edit_period_error_not_found">This period has changed or been removed. Close this and try again.</string>
     <string name="sheet_flow_label">Flow</string>
     <!-- Optional PBAC-style detail (decision A / Phase 2.4 substrate). Progressive disclosure: hidden
          behind one toggle, NEVER required, no reminders and no completeness pressure (DE-safe). The

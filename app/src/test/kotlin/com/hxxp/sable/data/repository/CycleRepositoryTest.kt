@@ -159,6 +159,131 @@ class CycleRepositoryTest {
         assertEquals(SetEndResult.Updated, r.setPeriodEnd(first, 129L))
     }
 
+    // ── Starting a period inside an existing one ─────────────────────────────────────────────
+
+    @Test
+    fun logPeriodStart_insideAClosedPeriod_isRefused() = runTest {
+        val (r, pDao, _) = repo(time = FakeTime(today = 200L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 104L)
+
+        assertEquals(LogPeriodResult.InsideExistingPeriod(id, 100L), r.logPeriodStart(102L))
+        assertEquals(LogPeriodResult.InsideExistingPeriod(id, 100L), r.logPeriodStart(104L)) // last day
+        assertEquals(1, pDao.current().size) // nothing inserted
+
+        assertTrue(r.logPeriodStart(105L) is LogPeriodResult.Inserted) // the day after is a new period
+    }
+
+    @Test
+    fun logPeriodStart_insideAnOpenPeriod_isRefused_untilItsStaleBound() = runTest {
+        val (r, pDao, _) = repo(time = FakeTime(today = 200L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id // never ended
+        assertEquals(LogPeriodResult.InsideExistingPeriod(id, 100L), r.logPeriodStart(103L))
+        // Past the stale bound the old row no longer covers the day, so a real new period can start.
+        val firstFree = 100L + com.hxxp.sable.data.clinical.ClinicalConstants.OPEN_PERIOD_STALE_AFTER_DAYS
+        assertTrue(r.logPeriodStart(firstFree) is LogPeriodResult.Inserted)
+        assertEquals(2, pDao.current().size)
+    }
+
+    // ── Editing dates ────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun updatePeriodDates_changesStartAndEnd_onTheSameRow() = runTest {
+        val time = FakeTime(today = 200L, now = 1_000L)
+        val (r, pDao, _) = repo(time = time)
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 104L)
+        time.now = 2_000L
+
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(id, 98L, 103L))
+        val row = pDao.current().single()
+        assertEquals(id, row.id) // same row: an update, not delete + re-insert
+        assertEquals(98L, row.startDate)
+        assertEquals(103L, row.endDate)
+        assertEquals(1_000L, row.createdAt)
+        assertEquals(2_000L, row.updatedAt)
+    }
+
+    @Test
+    fun updatePeriodDates_invalidEdit_writesNothing() = runTest {
+        val (r, pDao, _) = repo(time = FakeTime(today = 200L))
+        val first = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(first, 104L)
+        val second = (r.logPeriodStart(130L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(second, 134L)
+        val before = pDao.current()
+
+        assertEquals(
+            UpdatePeriodResult.Rejected(com.hxxp.sable.domain.cycle.PeriodDateRules.Verdict.OVERLAPS_NEXT),
+            r.updatePeriodDates(first, 100L, 131L),
+        )
+        assertEquals(
+            UpdatePeriodResult.Rejected(com.hxxp.sable.domain.cycle.PeriodDateRules.Verdict.OVERLAPS_PREVIOUS),
+            r.updatePeriodDates(second, 103L, 134L),
+        )
+        assertEquals(
+            UpdatePeriodResult.Rejected(com.hxxp.sable.domain.cycle.PeriodDateRules.Verdict.IN_FUTURE),
+            r.updatePeriodDates(second, 130L, 201L),
+        )
+        assertEquals(before, pDao.current())
+        assertEquals(UpdatePeriodResult.NotFound, r.updatePeriodDates(999L, 100L, 101L))
+    }
+
+    @Test
+    fun updatePeriodDates_unchangedDates_doNotTouchUpdatedAt() = runTest {
+        val time = FakeTime(today = 200L, now = 1_000L)
+        val (r, pDao, _) = repo(time = time)
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        time.now = 5_000L
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(id, 100L, null))
+        assertEquals(1_000L, pDao.current().single().updatedAt)
+    }
+
+    @Test
+    fun updatePeriodDates_leavesFlowLogsAlone() = runTest {
+        // Flow logs are the user's own per-day observations; shortening a period must not delete them.
+        val (r, _, fDao) = repo(time = FakeTime(today = 200L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 105L)
+        r.setFlow(105L, FlowIntensity.LIGHT.code)
+        r.updatePeriodDates(id, 100L, 103L)
+        assertEquals(105L, fDao.current().single().date)
+    }
+
+    /**
+     * The point of the feature: an edited start or end must flow through to everything derived from
+     * it. Nothing derived is stored, so this checks the real calculators recompute from the edited rows -
+     * both cycles touching the moved start change length, the bleed's duration changes, and the
+     * prediction (anchored on the latest start) moves with it.
+     */
+    @Test
+    fun editedDates_recalculateEverythingDownstream() = runTest {
+        val today = 300L
+        val (r, pDao, _) = repo(time = FakeTime(today = today))
+        val ids = listOf(100L, 128L, 156L, 184L, 212L).map { start ->
+            (r.logPeriodStart(start) as LogPeriodResult.Inserted).id.also { r.setPeriodEnd(it, start + 4) }
+        }
+        val engine = com.hxxp.sable.domain.prediction.PeriodPredictionEngineImpl()
+        fun history() = com.hxxp.sable.domain.cycle.CycleHistoryCalculator.compute(pDao.current(), today, ageYears = 30)
+        fun prediction() = engine.predictNextPeriod(pDao.current().map { it.startDate }, 30, today)
+
+        assertEquals(listOf(28, 28, 28, 28), history().cycleLengths.map { it.lengthDays })
+        val before = prediction()!!
+
+        // The third period actually started 3 days later and lasted 2 days longer than logged.
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(ids[2], 159L, 165L))
+        assertEquals(listOf(28, 31, 25, 28), history().cycleLengths.map { it.lengthDays })
+        assertEquals(7, history().periodDurations.first { it.startEpochDay == 159L }.durationDays)
+
+        // Moving the LATEST start moves the forecast with it.
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(ids[4], 214L, 218L))
+        val after = prediction()!!
+        assertTrue(
+            "prediction should move later with the later anchor (was ${before.likelyStartEpochDay}, now ${after.likelyStartEpochDay})",
+            after.likelyStartEpochDay > before.likelyStartEpochDay,
+        )
+    }
+
     @Test
     fun clearPeriodEnd_reopensPeriod() = runTest {
         val (r, pDao, _) = repo()

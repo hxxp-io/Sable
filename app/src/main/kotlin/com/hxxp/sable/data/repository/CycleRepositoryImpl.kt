@@ -5,6 +5,7 @@ import com.hxxp.sable.data.db.dao.PeriodDao
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.time.TimeProvider
+import com.hxxp.sable.domain.cycle.PeriodDateRules
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -65,8 +66,15 @@ class CycleRepositoryImpl(
             withContext(io) {
                 val dao = periodDaoProvider()
                 val existing = dao.getStartingBetween(startEpochDay, startEpochDay).firstOrNull()
+                val covering = if (existing == null) {
+                    PeriodDateRules.periodCovering(startEpochDay, dao.getAllOrderedByStart(), time.todayEpochDay())
+                } else {
+                    null
+                }
                 if (existing != null) {
                     LogPeriodResult.AlreadyExists(existing.id)
+                } else if (covering != null) {
+                    LogPeriodResult.InsideExistingPeriod(covering.id, covering.startDate)
                 } else {
                     val now = time.nowEpochMillis()
                     val id = dao.insert(
@@ -99,6 +107,35 @@ class CycleRepositoryImpl(
                 }
                 dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
                 SetEndResult.Updated
+            }
+        }
+
+    override suspend fun updatePeriodDates(
+        periodId: Long,
+        startEpochDay: Long,
+        endEpochDay: Long?,
+    ): UpdatePeriodResult =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = periodDaoProvider()
+                val period = dao.getById(periodId) ?: return@withContext UpdatePeriodResult.NotFound
+                if (period.startDate == startEpochDay && period.endDate == endEpochDay) {
+                    return@withContext UpdatePeriodResult.Updated // nothing to change; don't touch updatedAt
+                }
+                val verdict = PeriodDateRules.validate(
+                    period = period,
+                    newStartEpochDay = startEpochDay,
+                    newEndEpochDay = endEpochDay,
+                    allPeriods = dao.getAllOrderedByStart(),
+                    todayEpochDay = time.todayEpochDay(),
+                )
+                if (verdict != PeriodDateRules.Verdict.OK) return@withContext UpdatePeriodResult.Rejected(verdict)
+                // Same row, same id: an UPDATE, so the unique start_date index can't collide — the
+                // rules keep the new start strictly between the neighbours' starts.
+                dao.update(
+                    period.copy(startDate = startEpochDay, endDate = endEpochDay, updatedAt = time.nowEpochMillis()),
+                )
+                UpdatePeriodResult.Updated
             }
         }
 

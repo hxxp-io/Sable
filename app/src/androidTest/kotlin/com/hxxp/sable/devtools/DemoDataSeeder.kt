@@ -160,6 +160,9 @@ class DemoDataSeeder {
         val periodId = when (result) {
             is com.hxxp.sable.data.repository.LogPeriodResult.Inserted -> result.id
             is com.hxxp.sable.data.repository.LogPeriodResult.AlreadyExists -> result.id
+            // The schedule never overlaps periods, so this means the seeder itself is broken.
+            is com.hxxp.sable.data.repository.LogPeriodResult.InsideExistingPeriod ->
+                error("Demo schedule overlaps the period that started on day ${result.startEpochDay}")
         }
         cycles.setPeriodEnd(periodId, start.plusDays((durationDays - 1).toLong()).toEpochDay())
 

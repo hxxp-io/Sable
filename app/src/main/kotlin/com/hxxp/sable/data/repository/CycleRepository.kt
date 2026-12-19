@@ -2,6 +2,7 @@ package com.hxxp.sable.data.repository
 
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.cycle.PeriodDateRules
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -31,8 +32,30 @@ interface CycleRepository {
      * Record a period whose first bleeding day is [startEpochDay]. Idempotent w.r.t. the day: if a
      * period already starts that day it is NOT duplicated (the unique index on start_date would abort
      * an insert anyway — we detect it first and report it cleanly).
+     *
+     * Refused if the day is already part of an existing period
+     * ([PeriodDateRules.periodCovering]): starting a second period inside
+     * one bleed would create a fake 2–5-day "cycle" that skews every average, prediction and flag.
      */
     suspend fun logPeriodStart(startEpochDay: Long): LogPeriodResult
+
+    /**
+     * Change a period's start and/or end date (null end = still going, allowed only for the most
+     * recent period). Validated by [PeriodDateRules.validate]; nothing is
+     * written unless the edit is valid.
+     *
+     * Everything derived from periods — cycle lengths, predictions, phase, flags, the heavy-flow
+     * screen, the doctor summary — is recomputed from the observed table, so a successful edit
+     * updates all of them with no further work. Flow logs are deliberately NOT touched: they are the
+     * user's own per-day observations, keyed by date, and deleting them on an edit would destroy data
+     * the user entered. Their effect follows the edit: the heavy-flow (PBAC) score is bounded to the
+     * bleeding episode, so a flow day left outside a shortened period stops counting toward it, while
+     * the per-cycle flow trend (FlowHistoryCalculator) buckets start-to-start, so a flow day vacated by
+     * moving a start LATER now belongs to the previous cycle and can raise that cycle's peak - the
+     * same as any between-period flow the user logs. [JUDGMENT] - keeping her data beats guessing
+     * that a logged day was wrong.
+     */
+    suspend fun updatePeriodDates(periodId: Long, startEpochDay: Long, endEpochDay: Long?): UpdatePeriodResult
 
     /**
      * Set the last bleeding day of the given period.
@@ -79,6 +102,20 @@ sealed interface LogPeriodResult {
 
     /** A period already started on that day (id given); nothing was changed. */
     data class AlreadyExists(val id: Long) : LogPeriodResult
+
+    /** The day is already part of the period [id] that started on [startEpochDay]; nothing was changed. */
+    data class InsideExistingPeriod(val id: Long, val startEpochDay: Long) : LogPeriodResult
+}
+
+/** Outcome of [CycleRepository.updatePeriodDates]. */
+sealed interface UpdatePeriodResult {
+    data object Updated : UpdatePeriodResult
+
+    /** The period id was not found (e.g. deleted in another screen meanwhile). */
+    data object NotFound : UpdatePeriodResult
+
+    /** The edit broke a rule; nothing was written. */
+    data class Rejected(val verdict: PeriodDateRules.Verdict) : UpdatePeriodResult
 }
 
 /** Outcome of [CycleRepository.setPeriodEnd]. */

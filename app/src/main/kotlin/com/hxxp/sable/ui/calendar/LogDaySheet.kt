@@ -30,7 +30,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +48,9 @@ import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
+import com.hxxp.sable.data.repository.UpdatePeriodResult
 import com.hxxp.sable.ui.common.FlowIntensitySelector
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -56,6 +60,10 @@ import java.time.format.FormatStyle
  * disclosure (UX-UI-GUIDE.md §3): the common actions (mark start, set flow) are front-and-centre; the
  * "ended this day" action appears only when there is an open period it can close. All actions are
  * ≥48dp; colours from theme roles.
+ *
+ * On a day that belongs to a logged period, the sheet names that period's dates and offers "Edit
+ * period dates" ([EditPeriodDatesDialog]); "Bleeding started this day" is NOT offered there, because a
+ * second start inside one bleed would split it into a fake short cycle (the repository refuses it too).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,8 +76,17 @@ fun LogDaySheet(
     onSetFlow: (Long, FlowIntensity) -> Unit,
     onClearFlow: (Long) -> Unit,
     onSetFlowDetail: (epochDay: Long, clotSize: ClotSize?, productType: ProductType?, productCount: Int?, floodingCount: Int?) -> Unit,
+    onEditPeriodDates: suspend (periodId: Long, startEpochDay: Long, endEpochDay: Long?) -> UpdatePeriodResult,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editingPeriodId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+    var moveRefusal by rememberSaveable(detail.epochDay) { mutableStateOf<String?>(null) }
+    // If an edit moved this day out of the period being edited, the dialog left composition without
+    // closing; forget it, so it can't pop back up if the day later belongs to that period again.
+    LaunchedEffect(detail.period?.id) {
+        if (detail.period?.id != editingPeriodId) editingPeriodId = null
+    }
     val dateLabel = remember(detail.epochDay) {
         LocalDate.ofEpochDay(detail.epochDay)
             .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
@@ -102,7 +119,36 @@ fun LogDaySheet(
                 ) {
                     Text(stringResource(R.string.sheet_period_start_remove))
                 }
-            } else {
+            } else if (detail.movablePeriod != null) {
+                val movable = detail.movablePeriod
+                Text(
+                    text = stringResource(R.string.sheet_period_move_start_why, formatMedium(movable.startEpochDay)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        // Bounds were checked when the sheet was built; the repository re-validates,
+                        // and any refusal or error is shown rather than swallowed.
+                        scope.launch {
+                            moveRefusal = runPeriodEdit {
+                                onEditPeriodDates(movable.id, detail.epochDay, movable.endEpochDay)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.sheet_period_move_start))
+                }
+                moveRefusal?.let { code ->
+                    Text(
+                        text = refusalMessage(code),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            } else if (detail.period == null) {
                 Button(
                     onClick = { onStartPeriod(detail.epochDay) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -117,6 +163,29 @@ fun LogDaySheet(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.sheet_period_end_here))
+                }
+            }
+
+            detail.period?.let { period ->
+                Text(
+                    text = periodSummary(period),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Polite live region: after an edit or a move, TalkBack hears the new dates.
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                OutlinedButton(
+                    onClick = { editingPeriodId = period.id },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.sheet_period_edit))
+                }
+                if (editingPeriodId == period.id) {
+                    EditPeriodDatesDialog(
+                        period = period,
+                        onDismiss = { editingPeriodId = null },
+                        onSave = { start, end -> onEditPeriodDates(period.id, start, end) },
+                    )
                 }
             }
 
@@ -293,6 +362,20 @@ private fun clotLabel(clot: ClotSize): String = stringResource(
         ClotSize.LARGE -> R.string.clot_large
     },
 )
+
+/** "This period: 3 Dec 2026 to 7 Dec 2026", or "…from 3 Dec 2026, no end date yet" while it is open. */
+@Composable
+private fun periodSummary(period: PeriodOnDay): String {
+    val start = formatMedium(period.startEpochDay)
+    return period.endEpochDay?.let { end ->
+        stringResource(R.string.sheet_period_summary_closed, start, formatMedium(end))
+    } ?: stringResource(R.string.sheet_period_summary_open, start)
+}
+
+@Composable
+private fun formatMedium(epochDay: Long): String = remember(epochDay) {
+    LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+}
 
 /** Sanity ceiling on the steppers (layout guard, not a clinical value — nothing clinical caps counts). */
 private const val MAX_DETAIL_COUNT = 30

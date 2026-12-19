@@ -161,7 +161,7 @@ internal fun buildHomeUiState(
 }
 
 /** One-off, user-facing outcomes. The UI maps these to (discreet) string resources — keeps the VM testable. */
-enum class HomeMessage { PERIOD_STARTED, PERIOD_ALREADY_LOGGED, PERIOD_ENDED, PERIOD_REOPENED, FLOW_SAVED, FLOW_CLEARED }
+enum class HomeMessage { PERIOD_STARTED, PERIOD_ALREADY_LOGGED, PERIOD_INSIDE_EXISTING, PERIOD_ENDED, PERIOD_REOPENED, FLOW_SAVED, FLOW_CLEARED }
 
 class HomeViewModel(
     private val repository: CycleRepository,
@@ -222,6 +222,7 @@ class HomeViewModel(
         val message = when (repository.logPeriodStart(today)) {
             is LogPeriodResult.Inserted -> HomeMessage.PERIOD_STARTED
             is LogPeriodResult.AlreadyExists -> HomeMessage.PERIOD_ALREADY_LOGGED
+            is LogPeriodResult.InsideExistingPeriod -> HomeMessage.PERIOD_INSIDE_EXISTING
         }
         messageChannel.send(message)
     }

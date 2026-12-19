@@ -62,6 +62,7 @@ class LogDaySheetTest {
                         captured.flooding = flooding
                         captured.calls++
                     },
+                    onEditPeriodDates = { _, _, _ -> com.hxxp.sable.data.repository.UpdatePeriodResult.Updated },
                 )
             }
         }
