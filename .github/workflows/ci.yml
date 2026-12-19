@@ -55,6 +55,12 @@ jobs:
 
       - name: Set up the Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default list also asks for the legacy `tools` package, which Google has
+          # removed from the SDK repository - sdkmanager then fails before anything builds (first seen
+          # 2026-12-19). platform-tools is all this job needs; AGP downloads the platform and
+          # build-tools it requires itself.
+          packages: platform-tools
 
       - name: Assemble debug
         run: ./gradlew :app:assembleDebug --stacktrace
