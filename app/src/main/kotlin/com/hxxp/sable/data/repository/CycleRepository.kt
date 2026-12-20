@@ -46,14 +46,19 @@ interface CycleRepository {
      *
      * Everything derived from periods — cycle lengths, predictions, phase, flags, the heavy-flow
      * screen, the doctor summary — is recomputed from the observed table, so a successful edit
-     * updates all of them with no further work. Flow logs are deliberately NOT touched: they are the
-     * user's own per-day observations, keyed by date, and deleting them on an edit would destroy data
-     * the user entered. Their effect follows the edit: the heavy-flow (PBAC) score is bounded to the
-     * bleeding episode, so a flow day left outside a shortened period stops counting toward it, while
-     * the per-cycle flow trend (FlowHistoryCalculator) buckets start-to-start, so a flow day vacated by
-     * moving a start LATER now belongs to the previous cycle and can raise that cycle's peak - the
-     * same as any between-period flow the user logs. [JUDGMENT] - keeping her data beats guessing
-     * that a logged day was wrong.
+     * updates all of them with no further work.
+     *
+     * Flow logged on days the period gives up ([PeriodDateRules.vacatedDays]) is DELETED in the same
+     * transaction - the user's explicit decision (2026-12-20): narrowing a period's dates says those
+     * days were not bleeding days, and leaving their flow behind kept a flow dot on the calendar and
+     * pushed a phantom bleed into the previous cycle's flow trend (FlowHistoryCalculator buckets
+     * start-to-start). The edit dialog says how many days will be cleared before the user saves. The
+     * calendar's "Move period start to this day" also calls this, with no dialog - safe because it only
+     * moves a start earlier, which never gives up a day (see vacatedDays). Only
+     * `flow_logs` rows are cleared: flow colour/texture notes (tracker rows) are optional appearance
+     * vocabulary that feeds no calculation and may exist without any period, so they are left alone.
+     * Flow logged on days that were never part of the period (e.g. spotting between periods) is never
+     * touched.
      */
     suspend fun updatePeriodDates(periodId: Long, startEpochDay: Long, endEpochDay: Long?): UpdatePeriodResult
 

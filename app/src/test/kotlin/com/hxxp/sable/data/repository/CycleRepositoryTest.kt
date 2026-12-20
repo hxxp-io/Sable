@@ -78,6 +78,11 @@ class CycleRepositoryTest {
             rows.value.filter { it.date in fromEpochDay..toEpochDay }.sortedBy { it.date }
         override fun observeAll(): Flow<List<FlowLogEntity>> = rows
         override suspend fun getAll(): List<FlowLogEntity> = rows.value.sortedBy { it.date }
+        override suspend fun deleteBetween(fromEpochDay: Long, toEpochDay: Long): Int {
+            val gone = rows.value.count { it.date in fromEpochDay..toEpochDay }
+            rows.value = rows.value.filterNot { it.date in fromEpochDay..toEpochDay }
+            return gone
+        }
         override suspend fun deleteAll() { rows.value = emptyList() }
     }
 
@@ -85,11 +90,13 @@ class CycleRepositoryTest {
         periodDao: FakePeriodDao = FakePeriodDao(),
         flowDao: FakeFlowLogDao = FakeFlowLogDao(),
         time: FakeTime = FakeTime(),
+        transactions: TransactionRunner = TransactionRunner.NONE,
     ): Triple<CycleRepositoryImpl, FakePeriodDao, FakeFlowLogDao> {
         val r = CycleRepositoryImpl(
             periodDaoProvider = { periodDao },
             flowLogDaoProvider = { flowDao },
             time = time,
+            transactions = transactions,
             io = UnconfinedTestDispatcher(),
         )
         return Triple(r, periodDao, flowDao)
@@ -239,15 +246,117 @@ class CycleRepositoryTest {
         assertEquals(1_000L, pDao.current().single().updatedAt)
     }
 
+    private suspend fun CycleRepositoryImpl.flowOn(vararg days: Long) =
+        days.forEach { setFlow(it, FlowIntensity.MEDIUM.code) }
+
     @Test
-    fun updatePeriodDates_leavesFlowLogsAlone() = runTest {
-        // Flow logs are the user's own per-day observations; shortening a period must not delete them.
+    fun updatePeriodDates_shorteningTheEnd_clearsFlowOnTheGivenUpDays() = runTest {
         val (r, _, fDao) = repo(time = FakeTime(today = 200L))
         val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
         r.setPeriodEnd(id, 105L)
-        r.setFlow(105L, FlowIntensity.LIGHT.code)
+        r.flowOn(100L, 101L, 102L, 103L, 104L, 105L)
+
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(id, 100L, 103L))
+        assertEquals(listOf(100L, 101L, 102L, 103L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun updatePeriodDates_movingTheStartLater_clearsTheHead_andKeepsSpottingThatWasNeverInThePeriod() = runTest {
+        val (r, _, fDao) = repo(time = FakeTime(today = 200L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 104L)
+        // 95 and 120 are spotting between periods - never part of this period, so never touched.
+        r.flowOn(95L, 100L, 101L, 102L, 103L, 104L, 120L)
+
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(id, 102L, 104L))
+        assertEquals(listOf(95L, 102L, 103L, 104L, 120L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun updatePeriodDates_lengtheningOrUnchanged_clearsNothing() = runTest {
+        val (r, _, fDao) = repo(time = FakeTime(today = 200L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 104L)
+        r.flowOn(98L, 100L, 104L, 106L)
+
+        r.updatePeriodDates(id, 100L, 104L) // unchanged
+        r.updatePeriodDates(id, 98L, 106L) // wider on both sides
+        assertEquals(listOf(98L, 100L, 104L, 106L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun updatePeriodDates_closingAnOpenPeriodEarly_clearsTheDaysItWasPaintedOver() = runTest {
+        // An open period is painted up to today (here, day 106): ending it on 103 gives up 104–106.
+        val (r, _, fDao) = repo(time = FakeTime(today = 106L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.flowOn(100L, 103L, 104L, 106L)
+
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(id, 100L, 103L))
+        assertEquals(listOf(100L, 103L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun movingAnOpenPeriodsStartEarlier_keepsFlowNearToday() = runTest {
+        // Regression: an open period is painted to a stale bound tied to its start, so moving the start
+        // earlier (the no-dialog "Move period start to this day" button) used to count today as given up
+        // and silently delete today's flow.
+        val (r, _, fDao) = repo(time = FakeTime(today = 109L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.flowOn(100L, 105L, 109L)
+
+        assertEquals(UpdatePeriodResult.Updated, r.updatePeriodDates(id, 93L, null))
+        assertEquals(listOf(100L, 105L, 109L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun updatePeriodDates_refusedEdit_clearsNothing() = runTest {
+        val (r, _, fDao) = repo(time = FakeTime(today = 200L))
+        val first = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(first, 104L)
+        r.logPeriodStart(130L)
+        r.flowOn(100L, 104L)
+
+        // Would shrink the end, but runs the start into the next period: refused, so nothing moves.
+        assertTrue(r.updatePeriodDates(first, 131L, 131L) is UpdatePeriodResult.Rejected)
+        assertEquals(listOf(100L, 104L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun updatePeriodDates_writesTheDatesAndTheCleanupInOneTransaction() = runTest {
+        val log = mutableListOf<String>()
+        val pDao = FakePeriodDao()
+        val fDao = FakeFlowLogDao()
+        var inside = false
+        val recording = object : TransactionRunner {
+            override suspend fun <R> run(block: suspend () -> R): R {
+                inside = true
+                try { return block() } finally { inside = false; log += "commit" }
+            }
+        }
+        val tracking = object : PeriodDao by pDao {
+            override suspend fun update(period: PeriodEntity) { log += "update(inside=$inside)"; pDao.update(period) }
+        }
+        val trackingFlow = object : FlowLogDao by fDao {
+            override suspend fun deleteBetween(fromEpochDay: Long, toEpochDay: Long): Int {
+                log += "delete(inside=$inside)"
+                return fDao.deleteBetween(fromEpochDay, toEpochDay)
+            }
+        }
+        val r = CycleRepositoryImpl(
+            periodDaoProvider = { tracking },
+            flowLogDaoProvider = { trackingFlow },
+            time = FakeTime(today = 200L),
+            transactions = recording,
+            io = UnconfinedTestDispatcher(),
+        )
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.setPeriodEnd(id, 105L)
+        r.flowOn(105L)
+        log.clear()
+
         r.updatePeriodDates(id, 100L, 103L)
-        assertEquals(105L, fDao.current().single().date)
+        assertEquals(listOf("update(inside=true)", "delete(inside=true)", "commit"), log)
+        assertTrue(fDao.current().isEmpty())
     }
 
     /**

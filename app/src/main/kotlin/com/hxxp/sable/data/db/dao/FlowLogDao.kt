@@ -45,6 +45,14 @@ interface FlowLogDao {
     @Query("SELECT * FROM flow_logs ORDER BY log_date ASC")
     suspend fun getAll(): List<FlowLogEntity>
 
+    /**
+     * Delete every flow log dated [fromEpochDay]..[toEpochDay] inclusive. Used when a period's dates are
+     * edited and it no longer covers those days (see CycleRepository.updatePeriodDates). A range, not a
+     * list of dates, so it can never hit SQLite's bound-variable limit however long the range is.
+     */
+    @Query("DELETE FROM flow_logs WHERE log_date BETWEEN :fromEpochDay AND :toEpochDay")
+    suspend fun deleteBetween(fromEpochDay: Long, toEpochDay: Long): Int
+
     @Query("DELETE FROM flow_logs")
     suspend fun deleteAll()
 }

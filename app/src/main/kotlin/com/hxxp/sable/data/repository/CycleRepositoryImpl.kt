@@ -30,6 +30,11 @@ class CycleRepositoryImpl(
     private val periodDaoProvider: () -> PeriodDao,
     private val flowLogDaoProvider: () -> FlowLogDao,
     private val time: TimeProvider,
+    /**
+     * Wraps multi-row writes in one DB transaction - Room's in production (see [TransactionRunner]).
+     * Deliberately has NO default: a construction site that forgot it would silently lose atomicity.
+     */
+    private val transactions: TransactionRunner,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : CycleRepository {
 
@@ -122,19 +127,30 @@ class CycleRepositoryImpl(
                 if (period.startDate == startEpochDay && period.endDate == endEpochDay) {
                     return@withContext UpdatePeriodResult.Updated // nothing to change; don't touch updatedAt
                 }
+                val allPeriods = dao.getAllOrderedByStart()
+                val today = time.todayEpochDay() // read once: validation and cleanup must agree on it
                 val verdict = PeriodDateRules.validate(
                     period = period,
                     newStartEpochDay = startEpochDay,
                     newEndEpochDay = endEpochDay,
-                    allPeriods = dao.getAllOrderedByStart(),
-                    todayEpochDay = time.todayEpochDay(),
+                    allPeriods = allPeriods,
+                    todayEpochDay = today,
                 )
                 if (verdict != PeriodDateRules.Verdict.OK) return@withContext UpdatePeriodResult.Rejected(verdict)
-                // Same row, same id: an UPDATE, so the unique start_date index can't collide — the
-                // rules keep the new start strictly between the neighbours' starts.
-                dao.update(
-                    period.copy(startDate = startEpochDay, endDate = endEpochDay, updatedAt = time.nowEpochMillis()),
-                )
+                val vacated = PeriodDateRules.vacatedDays(period, startEpochDay, endEpochDay, allPeriods, today)
+                // One transaction: the new dates and the flow cleanup land together or not at all, so
+                // no screen ever shows the period moved with its old flow still on the given-up days.
+                transactions.run {
+                    // Same row, same id: an UPDATE, so the unique start_date index can't collide — the
+                    // rules keep the new start strictly between the neighbours' starts.
+                    dao.update(
+                        period.copy(startDate = startEpochDay, endDate = endEpochDay, updatedAt = time.nowEpochMillis()),
+                    )
+                    if (vacated.isNotEmpty()) {
+                        val flowDao = flowLogDaoProvider()
+                        vacated.forEach { days -> flowDao.deleteBetween(days.first, days.last) }
+                    }
+                }
                 UpdatePeriodResult.Updated
             }
         }

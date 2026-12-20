@@ -87,4 +87,17 @@ class BuildDayDetailTest {
         assertTrue(d.period!!.bounds.mayBeOngoing)
         assertEquals(3L, d.endablePeriodId)
     }
+
+    @Test
+    fun thePeriodCarriesItsOwnFlowDays_andCountsWhatAnEditWouldClear() {
+        val flows = listOf(420L, 430L, 433L, 434L).map {
+            com.hxxp.sable.data.db.entity.FlowLogEntity(date = it, intensityCode = 3, createdAt = 0L, updatedAt = 0L)
+        }
+        val period = buildDayDetail(432, periods, flows, today).period!!
+        assertEquals(listOf(430L, 433L, 434L), period.flowDays) // 420 is between periods, not this one's
+        assertEquals(2, period.flowDaysClearedBy(430, 432)) // gives up 433–434
+        assertEquals(1, period.flowDaysClearedBy(431, 434)) // gives up 430
+        assertEquals(0, period.flowDaysClearedBy(430, 434)) // unchanged
+        assertEquals(0, period.flowDaysClearedBy(428, 436)) // only widened
+    }
 }

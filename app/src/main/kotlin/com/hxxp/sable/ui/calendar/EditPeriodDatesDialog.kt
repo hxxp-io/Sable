@@ -140,6 +140,17 @@ fun EditPeriodDatesDialog(
                     enabled = !ongoing,
                     onClick = { picker = PickerTarget.END },
                 )
+                // Said BEFORE saving, because saving deletes it: flow logged on days these dates give up.
+                // Right under the dates the user just changed, so it is on screen at large text sizes
+                // too (the scrolling body can otherwise push it below an always-visible Save).
+                val flowDaysCleared = remember(period, start, endOrNull) { period.flowDaysClearedBy(start, endOrNull) }
+                if (flowDaysCleared > 0) {
+                    Text(
+                        text = pluralStringResource(R.plurals.edit_period_flow_cleared, flowDaysCleared, flowDaysCleared),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 if (bounds.mayBeOngoing) {
                     Row(
                         modifier = Modifier

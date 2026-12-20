@@ -16,6 +16,7 @@ import com.hxxp.sable.data.repository.UpdatePeriodResult
 import com.hxxp.sable.data.time.TimeProvider
 import com.hxxp.sable.domain.calendar.CalendarModel
 import com.hxxp.sable.domain.calendar.DayCell
+import com.hxxp.sable.domain.cycle.CycleCalculations
 import com.hxxp.sable.domain.cycle.PeriodDateRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -43,15 +44,42 @@ data class CalendarUiState(
 
 /**
  * The logged period a tapped day belongs to, with the range of dates its edit dialog may offer.
- * @property bounds  from [PeriodDateRules.boundsFor] — the SAME rules the repository enforces, so the
- *                   date pickers can grey out exactly the days an edit would be refused for.
+ * @property bounds         from [PeriodDateRules.boundsFor] — the SAME rules the repository enforces,
+ *                          so the date pickers can grey out exactly the days an edit would be refused for.
+ * @property previousStartEpochDay  the previous period's start (null if this is the first period).
+ * @property previousEndEpochDay    the previous period's end (null if never ended or no previous).
+ * @property flowDays       the days with logged flow among this period's covered days. With the
+ *                          neighbours' dates, these let the dialog say via [PeriodDateRules.vacatedDays]
+ *                          how many days of flow an edit will clear — the same rule the repository
+ *                          applies when it saves.
+ * @property todayEpochDay  the "today" these were computed against.
  */
 data class PeriodOnDay(
     val id: Long,
     val startEpochDay: Long,
     val endEpochDay: Long?,
     val bounds: PeriodDateRules.Bounds,
-)
+    val previousStartEpochDay: Long? = null,
+    val previousEndEpochDay: Long? = null,
+    val flowDays: List<Long> = emptyList(),
+    val todayEpochDay: Long = bounds.latestDayEpochDay,
+) {
+    /** How many [flowDays] saving these dates would clear (0 when the dates are unchanged). */
+    fun flowDaysClearedBy(newStartEpochDay: Long, newEndEpochDay: Long?): Int {
+        if (flowDays.isEmpty()) return 0
+        val vacated = PeriodDateRules.vacatedDays(
+            oldStartEpochDay = startEpochDay,
+            oldEndEpochDay = endEpochDay,
+            newStartEpochDay = newStartEpochDay,
+            newEndEpochDay = newEndEpochDay,
+            previousStartEpochDay = previousStartEpochDay,
+            previousEndEpochDay = previousEndEpochDay,
+            nextStartEpochDay = bounds.nextStartEpochDay,
+            todayEpochDay = todayEpochDay,
+        )
+        return flowDays.count { day -> vacated.any { day in it } }
+    }
+}
 
 /**
  * Context for the tapped day, driving the logging bottom sheet.
@@ -225,15 +253,29 @@ internal fun buildDayDetail(
         productType = ProductType.fromCode(flowRow?.productTypeCode),
         productCount = flowRow?.productCount,
         floodingCount = flowRow?.floodingCount,
-        period = covering?.let {
-            PeriodOnDay(
-                id = it.id,
-                startEpochDay = it.startDate,
-                endEpochDay = it.endDate,
-                bounds = PeriodDateRules.boundsFor(it, periods, today),
-            )
-        },
-        movablePeriod = movable?.let { (p, b) -> PeriodOnDay(p.id, p.startDate, p.endDate, b) },
+        period = covering?.let { periodOnDay(it, PeriodDateRules.boundsFor(it, periods, today), periods, flows, today) },
+        movablePeriod = movable?.let { (p, b) -> periodOnDay(p, b, periods, flows, today) },
+    )
+}
+
+private fun periodOnDay(
+    period: PeriodEntity,
+    bounds: PeriodDateRules.Bounds,
+    periods: List<PeriodEntity>,
+    flows: List<FlowLogEntity>,
+    today: Long,
+): PeriodOnDay {
+    val previous = periods.filter { it.id != period.id && it.startDate < period.startDate }.maxByOrNull { it.startDate }
+    val coveredTo = CycleCalculations.coverageEndEpochDay(period.startDate, period.endDate, bounds.nextStartEpochDay, today)
+    return PeriodOnDay(
+        id = period.id,
+        startEpochDay = period.startDate,
+        endEpochDay = period.endDate,
+        bounds = bounds,
+        previousStartEpochDay = previous?.startDate,
+        previousEndEpochDay = previous?.endDate,
+        flowDays = if (coveredTo == null) emptyList() else flows.map { it.date }.filter { it in period.startDate..coveredTo },
+        todayEpochDay = today,
     )
 }
 

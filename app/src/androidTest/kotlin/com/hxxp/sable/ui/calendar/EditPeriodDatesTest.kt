@@ -33,7 +33,7 @@ class EditPeriodDatesTest {
 
     private fun fmt(day: Long) = LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
-    private fun period(endDay: Long? = end, mayBeOngoing: Boolean = false) = PeriodOnDay(
+    private fun period(endDay: Long? = end, mayBeOngoing: Boolean = false, flowDays: List<Long> = emptyList()) = PeriodOnDay(
         id = 7L,
         startEpochDay = start,
         endEpochDay = endDay,
@@ -43,7 +43,23 @@ class EditPeriodDatesTest {
             mayBeOngoing = mayBeOngoing,
             nextStartEpochDay = if (mayBeOngoing) null else start + 26,
         ),
+        flowDays = flowDays,
     )
+
+    /**
+     * A clickable date-picker day cell announcing [date] - matched on its month name, year and day number
+     * rather than one formatted string, so it holds in any locale ("Thursday, March 12, 2026" in en-US,
+     * "Thursday 12 March 2026" in en-GB). Clickable excludes the picker's headline, which shows the
+     * selected date as text too.
+     */
+    private fun dayCell(date: LocalDate) = androidx.compose.ui.test.hasClickAction() and
+        androidx.compose.ui.test.SemanticsMatcher("day cell for $date") { node ->
+            val key = androidx.compose.ui.semantics.SemanticsProperties.Text
+            val text = if (key in node.config) node.config[key].joinToString(" ") { it.text } else ""
+            val month = date.format(DateTimeFormatter.ofPattern("MMMM", java.util.Locale.getDefault()))
+            text.contains(month) && text.contains(date.year.toString()) &&
+                Regex("\\b${date.dayOfMonth}\\b").containsMatchIn(text.replace(date.year.toString(), ""))
+        }
 
     private data class Saved(var calls: Int = 0, var id: Long? = null, var start: Long? = null, var end: Long? = -1L)
 
@@ -185,5 +201,26 @@ class EditPeriodDatesTest {
         showSheet(dayInside())
         rule.onNodeWithText("Edit period dates").performScrollTo().performClick()
         rule.onNodeWithText("Still going (no end date yet)").assertDoesNotExist()
+    }
+
+    @Test
+    fun pickingAnEarlierEnd_warnsThatFlowOnTheGivenUpDaysWillBeRemoved() {
+        // Flow on every day of the period; ending it two days early gives up 2 of them.
+        val saved = Saved()
+        showSheet(dayInside(period(flowDays = (start..end).toList())), saved)
+        rule.onNodeWithText("Edit period dates").performScrollTo().performClick()
+        rule.onNodeWithText("outside these dates will be removed", substring = true).assertDoesNotExist() // unchanged yet
+
+        // Pick the new end in the real date picker (its day cells are announced with the full date).
+        rule.onNodeWithContentDescription("Ended: ${fmt(end)}. Change date").performClick()
+        val newEnd = end - 2
+        rule.onNode(dayCell(LocalDate.ofEpochDay(newEnd))).performClick()
+        rule.onNodeWithText("OK").performClick()
+
+        rule.onNodeWithText("3 days long").assertExists()
+        rule.onNodeWithText("Flow you logged on 2 days outside these dates will be removed, including any details.").assertExists()
+        rule.onNodeWithText("Save").performClick()
+        rule.waitForIdle()
+        assertEquals(newEnd, saved.end)
     }
 }

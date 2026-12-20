@@ -1,6 +1,7 @@
 package com.hxxp.sable
 
 import android.app.Application
+import androidx.room.withTransaction
 import com.hxxp.sable.data.backup.BackupRepository
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.SableDatabaseFactory
@@ -13,6 +14,7 @@ import com.hxxp.sable.data.repository.CycleRepositoryImpl
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.repository.SleepRepository
 import com.hxxp.sable.data.repository.TrackerRepository
+import com.hxxp.sable.data.repository.TransactionRunner
 import com.hxxp.sable.data.repository.WeightRepository
 import com.hxxp.sable.data.time.SystemTimeProvider
 import com.hxxp.sable.data.time.TimeProvider
@@ -71,6 +73,10 @@ class SableApplication : Application() {
             periodDaoProvider = { database.periodDao() },
             flowLogDaoProvider = { database.flowLogDao() },
             time = timeProvider,
+            transactions = object : TransactionRunner {
+                // Called only inside the repository's IO context, so the DB still never opens on main.
+                override suspend fun <R> run(block: suspend () -> R): R = database.withTransaction { block() }
+            },
         )
     }
 

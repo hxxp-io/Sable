@@ -270,6 +270,10 @@
         <item quantity="one">%d day long</item>
         <item quantity="other">%d days long</item>
     </plurals>
+    <plurals name="edit_period_flow_cleared">
+        <item quantity="one">Flow you logged on %d day outside these dates will be removed, including any details.</item>
+        <item quantity="other">Flow you logged on %d days outside these dates will be removed, including any details.</item>
+    </plurals>
     <string name="edit_period_recalc_note">Cycle lengths, predictions and insights update to match. Days in the future, or that would overlap another period, can\'t be picked.</string>
     <!-- Spoken label for a date button: "Started: 3 Dec 2026. Change date" -->
     <string name="edit_period_date_button_a11y">%1$s: %2$s. Change date</string>

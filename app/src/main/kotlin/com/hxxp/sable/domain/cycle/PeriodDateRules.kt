@@ -110,6 +110,87 @@ object PeriodDateRules {
         epochDay == current || (epochDay <= latest && (earliest == null || epochDay >= earliest))
 
     /**
+     * The days [period] covers now but will no longer cover once its dates become
+     * [newStartEpochDay]..[newEndEpochDay] — the days an edit gives up. Flow logged on them is cleared
+     * with the edit (CycleRepository.updatePeriodDates), so a day the user has just said was NOT part of
+     * the period stops showing bleeding.
+     *
+     * At most two runs of days: the head given up by a later start, and the tail given up by an earlier
+     * END THE USER CHOSE. Nothing else counts as given up:
+     *  • Left "still going" (no end), the tail is never given up. An open period is painted only to a
+     *    stale bound tied to its start (CycleCalculations.coverageEndEpochDay), so moving its start
+     *    EARLIER pulls that painted tail in - but the user widened the period, she did not say those
+     *    days stopped. This is also why "Move period start to this day" (which only ever moves a start
+     *    earlier, with no dialog) can never delete anything.
+     *  • Days the previous period takes over: moving a start later can extend an un-ended previous
+     *    period's covered days (bounded by this one's start); those are still painted as a period.
+     */
+    fun vacatedDays(
+        period: PeriodEntity,
+        newStartEpochDay: Long,
+        newEndEpochDay: Long?,
+        allPeriods: List<PeriodEntity>,
+        todayEpochDay: Long,
+    ): List<LongRange> {
+        val others = allPeriods.filter { it.id != period.id }
+        val prev = others.filter { it.startDate < period.startDate }.maxByOrNull { it.startDate }
+        val next = others.filter { it.startDate > period.startDate }.minByOrNull { it.startDate }
+        return vacatedDays(
+            oldStartEpochDay = period.startDate,
+            oldEndEpochDay = period.endDate,
+            newStartEpochDay = newStartEpochDay,
+            newEndEpochDay = newEndEpochDay,
+            previousStartEpochDay = prev?.startDate,
+            previousEndEpochDay = prev?.endDate,
+            nextStartEpochDay = next?.startDate,
+            todayEpochDay = todayEpochDay,
+        )
+    }
+
+    /**
+     * [vacatedDays] from the neighbours' dates alone, for the edit dialog (which holds those, not the
+     * whole period list). Only the previous period matters: every earlier period is bounded by a start
+     * the edit doesn't move, and the next period's coverage doesn't depend on this one.
+     */
+    fun vacatedDays(
+        oldStartEpochDay: Long,
+        oldEndEpochDay: Long?,
+        newStartEpochDay: Long,
+        newEndEpochDay: Long?,
+        previousStartEpochDay: Long?,
+        previousEndEpochDay: Long?,
+        nextStartEpochDay: Long?,
+        todayEpochDay: Long,
+    ): List<LongRange> {
+        val oldCoverageEnd = CycleCalculations.coverageEndEpochDay(
+            oldStartEpochDay, oldEndEpochDay, nextStartEpochDay, todayEpochDay,
+        ) ?: return emptyList()
+        val stillCovered = listOfNotNull(
+            CycleCalculations.coverageEndEpochDay(newStartEpochDay, newEndEpochDay, nextStartEpochDay, todayEpochDay)
+                ?.let { newStartEpochDay..it },
+            // No end chosen: the user gave up no tail (see above), only a head if the start moved later.
+            if (newEndEpochDay == null) newStartEpochDay..oldCoverageEnd else null,
+            previousStartEpochDay?.let { prevStart ->
+                // The previous period, re-bounded by THIS period's NEW start.
+                CycleCalculations.coverageEndEpochDay(prevStart, previousEndEpochDay, newStartEpochDay, todayEpochDay)
+                    ?.let { prevStart..it }
+            },
+        )
+        var remaining = listOf(oldStartEpochDay..oldCoverageEnd)
+        for (covered in stillCovered) remaining = remaining.flatMap { it.without(covered) }
+        return remaining
+    }
+
+    /** This range with [other] taken out: zero, one or two ranges. */
+    private fun LongRange.without(other: LongRange): List<LongRange> {
+        if (other.isEmpty() || other.last < first || other.first > last) return listOf(this)
+        return listOfNotNull(
+            (first until other.first).takeUnless { it.isEmpty() },
+            (other.last + 1..last).takeUnless { it.isEmpty() },
+        )
+    }
+
+    /**
      * The period whose covered days include [epochDay], if any — using the same coverage the calendar
      * paints, so "this day is part of a period" means the same thing everywhere.
      *

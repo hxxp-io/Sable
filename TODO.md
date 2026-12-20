@@ -84,11 +84,11 @@
       not in the repo — recover them or update the references.
 - [ ] "Remove period start" in the calendar sheet deletes the whole period, end date included, with
       no confirmation. Now that dates can be edited, relabel it "Remove this period" and confirm first.
-- [ ] No UI test picks a day inside the Material date picker (the pickable-day rule and the
-      millis ↔ epoch-day conversion are unit-tested instead).
 - [ ] Remove the sync tool's leftover conflict copies: the `app/build (# Temporary renamed
       2026-07-19 …#)` folder, four `.git/index (# Name clash … #)` files (Jul 30 – Aug 1) and a
-      few under `.gradle/`. None are in the source tree.
+      few under `.gradle/`. None are in the source tree. (2026-12-20: one in
+      `.gradle/configuration-cache` broke a build with a Kryo "Buffer underflow"; deleting that
+      cache folder fixed it.)
 
 ## Done
 
@@ -96,7 +96,11 @@
       period day (date pickers limited to valid days; "still going" for the latest period only);
       a period can't be started inside another; "Move period start to this day" up to 7 days before
       a logged start. Every derived value (cycle lengths, prediction, phase, flags, PBAC, doctor
-      summary) recomputes from the edited rows — covered by tests. Flow logs are kept as logged.
+      summary) recomputes from the edited rows — covered by tests.
+- [x] 2026-12-20 — Editing period dates now **clears flow logged on the days the period gives up**
+      (your call), in the same transaction; the dialog says how many days before you save. Flow
+      between periods, and flow colour/texture notes, are left alone. First UI test that picks a
+      day in the real date picker.
 - [x] 2026-12-19 — CI: setup-android no longer requests the removed SDK `tools` package.
 
 - [x] 2026-12-19 — Project to-do list created; backups to `D:\Projects\Sable App` set up.

@@ -169,4 +169,84 @@ class PeriodDateRulesTest {
         assertEquals(recent, PeriodDateRules.periodCovering(today, listOf(recent), today))
         assertNull(PeriodDateRules.periodCovering(today + 1, listOf(recent), today))
     }
+
+    // ── vacatedDays (flow on these days is cleared when an edit is saved) ─────────────────────
+
+    private fun vacated(period: PeriodEntity, start: Long, end: Long?, periods: List<PeriodEntity> = all) =
+        PeriodDateRules.vacatedDays(period, start, end, periods, today)
+
+    @Test
+    fun vacated_aLaterStart_givesUpTheHead_anEarlierEnd_givesUpTheTail() {
+        assertEquals(listOf(930L..931L), vacated(b, 932, 935))
+        assertEquals(listOf(934L..935L), vacated(b, 930, 933))
+        assertEquals(listOf(930L..931L, 934L..935L), vacated(b, 932, 933))
+    }
+
+    @Test
+    fun vacated_nothing_whenUnchangedOrOnlyWidened() {
+        assertEquals(emptyList<LongRange>(), vacated(b, 930, 935))
+        assertEquals(emptyList<LongRange>(), vacated(b, 928, 937))
+    }
+
+    @Test
+    fun vacated_movingTheWholePeriod_givesUpAllItsOldDays() {
+        assertEquals(listOf(930L..935L), vacated(b, 940, 945))
+    }
+
+    @Test
+    fun vacated_endingAnOpenPeriod_givesUpWhatTheCalendarPaintedForIt() {
+        // d (986, open) is painted to today (1000): ending it on 990 gives up 991–1000.
+        assertEquals(listOf(991L..1000L), vacated(d, 986, 990))
+    }
+
+    @Test
+    fun vacated_excludesDaysAnUnendedPreviousPeriodTakesOver() {
+        // The previous period has no end, so it is painted up to the day before ours starts. Moving our
+        // start later hands those days to it - still period days, so they are not "given up".
+        val prev = p(1, 910, null)
+        val ours = p(2, 920, 925)
+        assertEquals(emptyList<LongRange>(), vacated(ours, 923, 925, listOf(prev, ours)))
+    }
+
+    @Test
+    fun vacated_excludesOnlyThePartAnUnendedPreviousPeriodTakesOver() {
+        // prev (900, open) is painted to min(915 stale bound, day before ours). Moving ours from 910 to
+        // 925 frees 910..924; prev takes back 910..915, so only 916..924 is given up.
+        val prev = p(1, 900, null)
+        val ours = p(2, 910, 930)
+        assertEquals(listOf(916L..924L), vacated(ours, 925, 930, listOf(prev, ours)))
+    }
+
+    @Test
+    fun vacated_theNeighbourOverload_agreesWithThePeriodListOverload() {
+        listOf(b to (932L to 933L), d to (986L to 990L), a to (902L to 903L)).forEach { (period, dates) ->
+            val (start, end) = dates
+            val others = all.filter { it.id != period.id }
+            val prev = others.filter { it.startDate < period.startDate }.maxByOrNull { it.startDate }
+            val next = others.filter { it.startDate > period.startDate }.minByOrNull { it.startDate }
+            assertEquals(
+                vacated(period, start, end),
+                PeriodDateRules.vacatedDays(
+                    period.startDate, period.endDate, start, end, prev?.startDate, prev?.endDate, next?.startDate, today,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun vacated_anOpenPeriodLeftOpen_neverGivesUpItsTail() {
+        // An open period is painted to a stale bound tied to its start. Moving the start from 995 to 980
+        // pulls that bound in from 1000 (today) to 980 + 15 = 995, which would cut 996..1000 - but the
+        // user only WIDENED the period, so nothing may be given up.
+        val recent = p(5, 995, null) // painted 995..1000
+        val periods = listOf(a, b, c, recent)
+        assertEquals(emptyList<LongRange>(), vacated(recent, 980, null, periods))
+        // Same for re-opening ("still going") a closed bleed longer than the stale bound.
+        val long = p(6, 960, 979)
+        assertEquals(emptyList<LongRange>(), vacated(long, 960, null, listOf(a, b, long)))
+        // A later start, still open, gives up only the head.
+        assertEquals(listOf(995L..996L), vacated(recent, 997, null, periods))
+        // Choosing an end is what gives up a tail.
+        assertEquals(listOf(999L..1000L), vacated(recent, 995, 998, periods))
+    }
 }
