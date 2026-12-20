@@ -100,4 +100,17 @@ class BuildDayDetailTest {
         assertEquals(0, period.flowDaysClearedBy(430, 434)) // unchanged
         assertEquals(0, period.flowDaysClearedBy(428, 436)) // only widened
     }
+
+    @Test
+    fun theEndablePeriod_carriesItsFlowDays_soTheSheetCanCountWhatEndingHereRemoves() {
+        // Period 3 (458, open) is painted to 458 + 15 = 473 (today is 500). Flow on 460, 465, 470.
+        val flows = listOf(460L, 465L, 470L).map {
+            com.hxxp.sable.data.db.entity.FlowLogEntity(date = it, intensityCode = 3, createdAt = 0L, updatedAt = 0L)
+        }
+        val endable = buildDayDetail(462, periods, flows, today).endablePeriod!!
+        assertEquals(3L, endable.id)
+        assertEquals(2, endable.flowDaysClearedBy(endable.startEpochDay, 462)) // 465 and 470
+        assertEquals(0, endable.flowDaysClearedBy(endable.startEpochDay, 473)) // the painted end itself
+        assertEquals(0, endable.flowDaysClearedBy(endable.startEpochDay, 480)) // past it: widened
+    }
 }

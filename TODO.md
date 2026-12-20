@@ -101,6 +101,8 @@
       (your call), in the same transaction; the dialog says how many days before you save. Flow
       between periods, and flow colour/texture notes, are left alone. First UI test that picks a
       day in the real date picker.
+- [x] 2026-12-20 — "Period ended this day" in the calendar clears flow on the later days it cuts
+      off too, and asks first when it would (one tap when there's nothing to remove).
 - [x] 2026-12-19 — CI: setup-android no longer requests the removed SDK `tools` package.
 
 - [x] 2026-12-19 — Project to-do list created; backups to `D:\Projects\Sable App` set up.

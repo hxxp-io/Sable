@@ -309,6 +309,46 @@ class CycleRepositoryTest {
     }
 
     @Test
+    fun setPeriodEnd_beforeThePaintedEnd_clearsFlowOnTheCutOffDays() = runTest {
+        // Open since 100, painted to today (108). Ending it on 104 gives up 105–108.
+        val (r, pDao, fDao) = repo(time = FakeTime(today = 108L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.flowOn(95L, 100L, 104L, 105L, 108L)
+
+        assertEquals(SetEndResult.Updated, r.setPeriodEnd(id, 104L))
+        assertEquals(104L, pDao.current().single().endDate)
+        assertEquals(listOf(95L, 100L, 104L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun setPeriodEnd_today_orAfterAStaleBound_clearsNothing() = runTest {
+        // Home's "period ended today": a period is never painted past today, so nothing is given up.
+        val (r, _, fDao) = repo(time = FakeTime(today = 108L))
+        val id = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.flowOn(100L, 108L)
+        assertEquals(SetEndResult.Updated, r.setPeriodEnd(id, 108L))
+        assertEquals(listOf(100L, 108L), fDao.current().map { it.date }.sorted())
+
+        // A forgotten open period (painted only to 50 + 15 = 65) ended later than that: widened, not cut.
+        val (r2, _, fDao2) = repo(time = FakeTime(today = 108L))
+        val old = (r2.logPeriodStart(50L) as LogPeriodResult.Inserted).id
+        r2.flowOn(50L, 60L)
+        assertEquals(SetEndResult.Updated, r2.setPeriodEnd(old, 70L))
+        assertEquals(listOf(50L, 60L), fDao2.current().map { it.date }.sorted())
+    }
+
+    @Test
+    fun setPeriodEnd_refused_clearsNothing() = runTest {
+        val (r, _, fDao) = repo(time = FakeTime(today = 200L))
+        val first = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id
+        r.logPeriodStart(130L)
+        r.flowOn(100L, 110L)
+        assertEquals(SetEndResult.EndBeforeStart, r.setPeriodEnd(first, 99L))
+        assertEquals(SetEndResult.EndAfterNextPeriod, r.setPeriodEnd(first, 131L))
+        assertEquals(listOf(100L, 110L), fDao.current().map { it.date }.sorted())
+    }
+
+    @Test
     fun updatePeriodDates_refusedEdit_clearsNothing() = runTest {
         val (r, _, fDao) = repo(time = FakeTime(today = 200L))
         val first = (r.logPeriodStart(100L) as LogPeriodResult.Inserted).id

@@ -67,6 +67,7 @@ class EditPeriodDatesTest {
         detail: DayDetail,
         saved: Saved = Saved(),
         result: UpdatePeriodResult = UpdatePeriodResult.Updated,
+        ended: MutableList<Pair<Long, Long>> = mutableListOf(),
     ) {
         rule.setContent {
             SableTheme {
@@ -75,7 +76,7 @@ class EditPeriodDatesTest {
                     onDismiss = {},
                     onStartPeriod = {},
                     onRemovePeriodStart = {},
-                    onEndPeriod = { _, _ -> },
+                    onEndPeriod = { id, day -> ended += id to day },
                     onSetFlow = { _, _ -> },
                     onClearFlow = {},
                     onSetFlowDetail = { _, _, _, _, _ -> },
@@ -222,5 +223,47 @@ class EditPeriodDatesTest {
         rule.onNodeWithText("Save").performClick()
         rule.waitForIdle()
         assertEquals(newEnd, saved.end)
+    }
+
+    // ── "Period ended this day" ──────────────────────────────────────────────────────────────
+
+    /**
+     * The open latest period, tapped [daysIn] days after it began. It is painted start..start+15 (the
+     * 16-day stale bound for a period with no end; today, start+25, is later).
+     */
+    private fun endableDay(daysIn: Long, flowDays: List<Long>): DayDetail {
+        val open = period(endDay = null, mayBeOngoing = true, flowDays = flowDays)
+        return DayDetail(
+            epochDay = start + daysIn, isPeriodStart = false, flow = null,
+            endablePeriodId = open.id, endablePeriod = open, period = open,
+        )
+    }
+
+    @Test
+    fun endingHere_withNoLaterFlow_isStillOneTap() {
+        val ended = mutableListOf<Pair<Long, Long>>()
+        showSheet(endableDay(3, flowDays = listOf(start, start + 1)), ended = ended)
+        rule.onNodeWithText("Period ended this day").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(7L to start + 3), ended)
+        rule.onNodeWithText("End period").assertDoesNotExist()
+    }
+
+    @Test
+    fun endingHere_beforeLaterFlow_asksFirst_andCancelEndsNothing() {
+        val ended = mutableListOf<Pair<Long, Long>>()
+        showSheet(endableDay(3, flowDays = listOf(start, start + 4, start + 6)), ended = ended)
+        rule.onNodeWithText("Period ended this day").performScrollTo().performClick()
+        rule.onNodeWithText("End this period on ${fmt(start + 3)}?").assertExists()
+        rule.onNodeWithText("Flow you logged on 2 later days of this period will be removed, including any details.")
+            .assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<Pair<Long, Long>>(), ended)
+
+        rule.onNodeWithText("Period ended this day").performScrollTo().performClick()
+        rule.onNodeWithText("End period").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(7L to start + 3), ended)
     }
 }

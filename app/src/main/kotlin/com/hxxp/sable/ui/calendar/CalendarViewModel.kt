@@ -85,6 +85,8 @@ data class PeriodOnDay(
  * Context for the tapped day, driving the logging bottom sheet.
  * @property endablePeriodId  the id of an OPEN period (no end yet) that could be ended on this day
  *                            (its start ≤ this day), or null if none applies.
+ * @property endablePeriod    that same period with its flow days, so the sheet can say how many days
+ *                            of flow ending it here would remove ([PeriodOnDay.flowDaysClearedBy]).
  * @property period           the logged period whose days include this one (as the calendar paints
  *                            it), or null — drives "Edit period dates" and hides "Bleeding started this
  *                            day", which would split that period in two.
@@ -98,6 +100,7 @@ data class DayDetail(
     val isPeriodStart: Boolean,
     val flow: FlowIntensity?,
     val endablePeriodId: Long?,
+    val endablePeriod: PeriodOnDay? = null,
     val period: PeriodOnDay? = null,
     val movablePeriod: PeriodOnDay? = null,
     // Optional PBAC-style detail (Phase 2.4 substrate) — round-tripped so the sheet edits, not clobbers.
@@ -226,7 +229,7 @@ internal fun buildDayDetail(
     today: Long,
 ): DayDetail {
     val openPeriod = periods.filter { it.endDate == null }.maxByOrNull { it.startDate }
-    val endableId = openPeriod
+    val endable = openPeriod
         ?.takeIf { it.startDate <= date }
         // A bleed cannot still be running once the NEXT period has begun. Without this, tapping
         // "End period here" on any later day resolved to the oldest un-closed row regardless of
@@ -236,7 +239,6 @@ internal fun buildDayDetail(
         // (SetEndResult.EndAfterNextPeriod); hiding the affordance keeps the UI honest rather than
         // offering a button that silently does nothing.
         ?.takeIf { open -> periods.none { it.startDate > open.startDate && it.startDate <= date } }
-        ?.id
     val flowRow = flows.firstOrNull { it.date == date }
     val covering = PeriodDateRules.periodCovering(date, periods, today)
     val nextAfter = periods.filter { it.startDate > date }.minByOrNull { it.startDate }
@@ -248,7 +250,8 @@ internal fun buildDayDetail(
         epochDay = date,
         isPeriodStart = periods.any { it.startDate == date },
         flow = FlowIntensity.fromCode(flowRow?.intensityCode),
-        endablePeriodId = endableId,
+        endablePeriodId = endable?.id,
+        endablePeriod = endable?.let { periodOnDay(it, PeriodDateRules.boundsFor(it, periods, today), periods, flows, today) },
         clotSize = ClotSize.fromCode(flowRow?.clotSizeCode),
         productType = ProductType.fromCode(flowRow?.productTypeCode),
         productCount = flowRow?.productCount,

@@ -103,14 +103,26 @@ class CycleRepositoryImpl(
                 // minOrNull, not firstOrNull: we need the NEAREST following start. The DAO's ORDER BY
                 // makes those coincide in production, but relying on the caller's ordering for a
                 // correctness bound is exactly the kind of implicit coupling that breaks silently.
-                val nextStart = dao.getAllOrderedByStart()
+                val allPeriods = dao.getAllOrderedByStart()
+                val nextStart = allPeriods
                     .map { it.startDate }
                     .filter { it > period.startDate }
                     .minOrNull()
                 if (nextStart != null && endEpochDay >= nextStart) {
                     return@withContext SetEndResult.EndAfterNextPeriod
                 }
-                dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
+                // Ending an open period before the last day the calendar paints for it gives those days
+                // up: clear their flow with the end, as a date edit does (see updatePeriodDates).
+                val vacated = PeriodDateRules.vacatedDays(
+                    period, period.startDate, endEpochDay, allPeriods, time.todayEpochDay(),
+                )
+                transactions.run {
+                    dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
+                    if (vacated.isNotEmpty()) {
+                        val flowDao = flowLogDaoProvider()
+                        vacated.forEach { days -> flowDao.deleteBetween(days.first, days.last) }
+                    }
+                }
                 SetEndResult.Updated
             }
         }

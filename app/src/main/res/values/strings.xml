@@ -248,6 +248,13 @@
     <string name="sheet_period_start_add">Bleeding started this day</string>
     <string name="sheet_period_start_remove">Remove period start</string>
     <string name="sheet_period_end_here">Period ended this day</string>
+    <!-- Asked only when ending the period here would remove flow logged on later days of it. -->
+    <string name="sheet_end_confirm_title">End this period on %1$s?</string>
+    <plurals name="sheet_end_confirm_flow">
+        <item quantity="one">Flow you logged on %d later day of this period will be removed, including any details.</item>
+        <item quantity="other">Flow you logged on %d later days of this period will be removed, including any details.</item>
+    </plurals>
+    <string name="sheet_end_confirm_ok">End period</string>
     <!-- Shown on a day that belongs to a logged period, above the edit action. -->
     <string name="sheet_period_summary_closed">This period: %1$s to %2$s</string>
     <string name="sheet_period_summary_open">This period: from %1$s, no end date yet</string>

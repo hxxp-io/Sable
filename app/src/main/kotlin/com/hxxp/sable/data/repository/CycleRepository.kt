@@ -67,6 +67,12 @@ interface CycleRepository {
      *
      * Rejected if [endEpochDay] precedes the period's start, or if it falls on/after the NEXT logged
      * period's start — a bleed cannot still be running when the following one has already begun.
+     *
+     * Like [updatePeriodDates], flow logged on days the period gives up is deleted in the same
+     * transaction (the user's decision, 2026-12-20): ending an open period before the last day the
+     * calendar paints for it says those days were not bleeding days. The calendar's "Period ended this
+     * day" asks first whenever that would remove flow. Home's "period ended today" never removes any:
+     * a period is never painted past today.
      */
     suspend fun setPeriodEnd(periodId: Long, endEpochDay: Long): SetEndResult
 

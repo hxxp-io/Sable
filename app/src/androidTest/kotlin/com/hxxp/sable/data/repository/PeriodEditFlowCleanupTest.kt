@@ -69,14 +69,33 @@ class PeriodEditFlowCleanupTest {
         val failing = object : FlowLogDao by db.flowLogDao() {
             override suspend fun deleteBetween(fromEpochDay: Long, toEpochDay: Long): Int = error("disk full")
         }
-        val r = repo(flowDao = { failing })
-        val id = (r.logPeriodStart(900L) as LogPeriodResult.Inserted).id
-        r.setPeriodEnd(id, 905L)
-        r.setFlow(905L, FlowIntensity.MEDIUM.code)
+        // Set up through the working DAO (ending a period early also clears flow, which would fail here).
+        val setup = repo()
+        val id = (setup.logPeriodStart(900L) as LogPeriodResult.Inserted).id
+        setup.setPeriodEnd(id, 905L)
+        setup.setFlow(905L, FlowIntensity.MEDIUM.code)
 
+        val r = repo(flowDao = { failing })
         val thrown = runCatching { r.updatePeriodDates(id, 900L, 903L) }.exceptionOrNull()
         assertTrue(thrown is IllegalStateException)
         assertEquals(905L, db.periodDao().getById(id)!!.endDate) // the date change was rolled back
         assertEquals(listOf(905L), db.flowLogDao().getAll().map { it.date })
+
+        // The same holds for "Period ended this day" on an open period.
+        val open = (setup.logPeriodStart(950L) as LogPeriodResult.Inserted).id
+        setup.setFlow(960L, FlowIntensity.MEDIUM.code)
+        assertTrue(runCatching { r.setPeriodEnd(open, 955L) }.exceptionOrNull() is IllegalStateException)
+        assertEquals(null, db.periodDao().getById(open)!!.endDate)
+        assertEquals(listOf(905L, 960L), db.flowLogDao().getAll().map { it.date })
+    }
+
+    @Test
+    fun endingAnOpenPeriodEarly_losesFlowOnTheCutOffDays_only() = runBlocking {
+        val r = repo()
+        val id = (r.logPeriodStart(990L) as LogPeriodResult.Inserted).id // painted 990..1000 (today)
+        listOf(985L, 990L, 994L, 995L, 1000L).forEach { r.setFlow(it, FlowIntensity.MEDIUM.code) }
+
+        assertEquals(SetEndResult.Updated, r.setPeriodEnd(id, 994L))
+        assertEquals(listOf(985L, 990L, 994L), db.flowLogDao().getAll().map { it.date })
     }
 }
