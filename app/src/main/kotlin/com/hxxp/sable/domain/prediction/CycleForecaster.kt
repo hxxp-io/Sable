@@ -33,6 +33,9 @@ enum class MissedBleedAdvice { MONTHLY_PACK, EXTENDED_PACK, COPPER_IUD, GENERAL 
  * @property prediction the next period or planned bleed, always a range; null exactly when [noForecast] is set.
  * @property unloggedPlannedBleeds planned bleeds before this one that passed without it: spotting at another time doesn't count.
  * @property missedBleedAdvice set while it belongs on screen.
+ * @property fertileDaysKnown fertile days may be estimated from past cycles. Not on a hormonal or unknown method,
+ *           in the first cycles after one, or after an emergency pill: all can shift ovulation or stop it. Not once
+ *           an ovulation sign was logged either, because it can contradict what past cycles say.
  * @property emergencyPill an emergency pill was logged this cycle or in the last few weeks, so the next period may
  *           shift and nothing about ovulation can be read from the calendar.
  * @property emergencyPillAdvice its test and pain advice still applies: for the weeks after the pill, and until a
@@ -45,6 +48,7 @@ data class CycleForecast(
     val emergencyPill: Boolean = false,
     val emergencyPillAdvice: Boolean = false,
     val missedBleedAdvice: MissedBleedAdvice? = null,
+    val fertileDaysKnown: Boolean = prediction != null,
 )
 
 /**
@@ -64,11 +68,20 @@ object CycleForecaster {
         ageYears: Int?,
         todayEpochDay: Long,
         engine: PeriodPredictionEngine,
+        signs: CycleSigns = CycleSigns.NONE,
     ): CycleForecast {
         val starts = periodStartEpochDays.distinct().sorted()
         val use = timeline.current
+        val lastStart = starts.lastOrNull()
+        val emergencyPill = timeline.emergencyPillRecent ||
+            (lastStart != null && timeline.emergencyPillIn(lastStart, todayEpochDay))
+        // "Other" may be a hormonal method, and an emergency pill can act on ovulation: neither leaves a sign of
+        // it to rely on.
+        val usableSigns = if (emergencyPill || use?.method == ContraceptionType.OTHER) CycleSigns.NONE else signs
+        // An emergency pill gets one wide window for the whole cycle instead of one that moves each day.
+        val asOf = if (emergencyPill && lastStart != null) lastStart else todayEpochDay
         val base = when {
-            use == null || !timeline.maskingNow -> naturalCycle(starts, timeline, ageYears, todayEpochDay, engine)
+            use == null || !timeline.maskingNow -> naturalCycle(starts, timeline, ageYears, todayEpochDay, asOf, engine, usableSigns)
             use.method.suppressesCyclePrediction -> CycleForecast(null, NoForecast.METHOD_HAS_NO_RHYTHM)
             // Just stopped: one more withdrawal bleed is likely, then natural cycles have to show themselves.
             !use.covers(todayEpochDay) -> CycleForecast(null, NoForecast.AFTER_STOPPING)
@@ -79,11 +92,8 @@ object CycleForecaster {
                     pack(use, 84, ClinicalConstants.PACK_LENGTH_EXTENDED_DAYS, starts, todayEpochDay)
                 PackSchedule.CONTINUOUS -> CycleForecast(null, NoForecast.NO_PLANNED_BREAK)
                 null -> null
-            } ?: ownRhythm(starts, timeline, ageYears, todayEpochDay, engine)
+            } ?: ownRhythm(starts, timeline, ageYears, engine)
         }
-        val lastStart = starts.lastOrNull()
-        val emergencyPill = timeline.emergencyPillRecent ||
-            (lastStart != null && timeline.emergencyPillIn(lastStart, todayEpochDay))
         val forecast = if (emergencyPill) {
             base.copy(
                 prediction = base.prediction?.widenedForEmergencyPill(),
@@ -94,7 +104,15 @@ object CycleForecaster {
         } else {
             base
         }
-        return forecast.copy(missedBleedAdvice = adviceFor(timeline, todayEpochDay).takeIf { forecast.needsAdvice(timeline, todayEpochDay) })
+        return forecast.copy(
+            // A window that came and went was no sure thing, whatever set it.
+            prediction = forecast.prediction?.let {
+                if (it.latestStartEpochDay < todayEpochDay) it.copy(confidence = PredictionConfidence.LOW) else it
+            },
+            missedBleedAdvice = adviceFor(timeline, todayEpochDay).takeIf { forecast.needsAdvice(timeline, todayEpochDay) },
+            fertileDaysKnown = forecast.fertileDaysKnown && forecast.prediction?.ovulationSignLogged == false &&
+                !timeline.maskingNow && !emergencyPill && use?.method != ContraceptionType.OTHER,
+        )
     }
 
     private fun CycleForecast.needsAdvice(timeline: ContraceptionTimeline, today: Long): Boolean = when (noForecast) {
@@ -102,17 +120,17 @@ object CycleForecaster {
         // No date yet to pass on a pack with an unknown schedule, so its advice stands from the start.
         NoForecast.STILL_LEARNING -> timeline.maskingNow
         NoForecast.METHOD_HAS_NO_RHYTHM, NoForecast.NO_PLANNED_BREAK -> false
-        null -> unloggedPlannedBleeds > 0 || (prediction != null && prediction.latestStartEpochDay < today)
+        // By the first window from past cycles: the one on screen moves on each day, or when a test is logged, and
+        // a test can also read positive in pregnancy.
+        null -> unloggedPlannedBleeds > 0 || (prediction != null && prediction.firstExpectedByEpochDay < today)
     }
 
-    /** Null for someone who never entered birth control: there is no method whose instructions could apply. */
-    private fun adviceFor(timeline: ContraceptionTimeline, today: Long): MissedBleedAdvice? {
+    private fun adviceFor(timeline: ContraceptionTimeline, today: Long): MissedBleedAdvice {
         val use = timeline.current?.takeIf { it.covers(today) }
         return when {
             // Even while an earlier pill still counts as the current method for bleeding.
             timeline.uses.any { it.method == ContraceptionType.COPPER_IUD && it.covers(today) } -> MissedBleedAdvice.COPPER_IUD
-            use == null -> MissedBleedAdvice.GENERAL.takeIf { timeline.uses.isNotEmpty() }
-            !use.method.hasPackSchedule -> MissedBleedAdvice.GENERAL
+            use == null || !use.method.hasPackSchedule -> MissedBleedAdvice.GENERAL
             use.schedule == PackSchedule.EXTENDED_84_7 -> MissedBleedAdvice.EXTENDED_PACK
             else -> MissedBleedAdvice.MONTHLY_PACK
         }
@@ -123,22 +141,33 @@ object CycleForecaster {
         timeline: ContraceptionTimeline,
         ageYears: Int?,
         today: Long,
+        asOf: Long,
         engine: PeriodPredictionEngine,
+        signs: CycleSigns,
     ): CycleForecast {
         val counted = countedCycles(starts, timeline)
         val stopped = timeline.lastMaskedEpochDay
-            ?: return engine.over(starts, counted, ageYears, today)
+            ?: return engine.over(starts, counted, ageYears, asOf, signs)
 
         // The first cycles after stopping can run longer (up to nine months in one study, PMID 12396560), so
         // they are read on their own until there are enough of them to stand next to earlier natural ones.
         val sinceStopping = counted.filter { it > stopped }
         if (sinceStopping.isEmpty()) return CycleForecast(null, NoForecast.AFTER_STOPPING)
         if (sinceStopping.size < ClinicalConstants.PREDICTION_MIN_CYCLES_FOR_CONFIDENCE) {
-            val forecast = engine.over(starts, sinceStopping, ageYears, today)
-            return forecast.copy(prediction = forecast.prediction?.copy(reason = PredictionReason.AFTER_STOPPING))
+            val forecast = engine.over(starts, sinceStopping, ageYears, asOf, signs)
+            return forecast.copy(
+                prediction = forecast.prediction?.let {
+                    val saysMore = it.reason == PredictionReason.RUNNING_LONG || it.reason == PredictionReason.OVULATION_SIGN
+                    it.copy(
+                        reason = if (saysMore) it.reason else PredictionReason.AFTER_STOPPING,
+                        confidence = PredictionConfidence.LOW,
+                    )
+                },
+                fertileDaysKnown = false,
+            )
         }
         val recent = counted.filter { it > stopped || it >= today - ClinicalConstants.PRE_METHOD_CYCLE_MAX_AGE_DAYS }
-        val forecast = engine.over(starts, recent, ageYears, today)
+        val forecast = engine.over(starts, recent, ageYears, asOf, signs)
         return if (sinceStopping.size < ClinicalConstants.UNSETTLED_CYCLES_AFTER_STOPPING) forecast.neverHigh() else forecast
     }
 
@@ -147,11 +176,12 @@ object CycleForecaster {
         starts: List<Long>,
         timeline: ContraceptionTimeline,
         ageYears: Int?,
-        today: Long,
         engine: PeriodPredictionEngine,
     ): CycleForecast {
+        // As of the last bleed, so the window doesn't move: once it has passed, a pregnancy test may be due.
+        val asOf = starts.lastOrNull() ?: return CycleForecast(null, NoForecast.STILL_LEARNING)
         // Never HIGH: Sable is inferring a schedule it hasn't been told.
-        return engine.over(starts, countedCycles(starts, timeline), ageYears, today).neverHigh()
+        return engine.over(starts, countedCycles(starts, timeline), ageYears, asOf, CycleSigns.NONE).neverHigh()
     }
 
     private fun CycleForecast.neverHigh() = copy(
@@ -272,8 +302,15 @@ object CycleForecaster {
     private fun countedCycles(starts: List<Long>, timeline: ContraceptionTimeline): List<Long> =
         starts.zipWithNext().filter { (start, next) -> timeline.cycleCounts(start, next) }.map { it.first }
 
-    private fun PeriodPredictionEngine.over(starts: List<Long>, cycles: List<Long>, ageYears: Int?, today: Long): CycleForecast {
-        val prediction = predictNextPeriod(starts, ageYears, today, leaveOutCycleStarts = starts.dropLast(1).toSet() - cycles.toSet())
+    private fun PeriodPredictionEngine.over(
+        starts: List<Long>,
+        cycles: List<Long>,
+        ageYears: Int?,
+        asOf: Long,
+        signs: CycleSigns,
+    ): CycleForecast {
+        val leftOut = starts.dropLast(1).toSet() - cycles.toSet()
+        val prediction = predictNextPeriod(starts, ageYears, asOf, leftOut, signs)
         return CycleForecast(prediction, if (prediction == null) NoForecast.STILL_LEARNING else null)
     }
 
@@ -282,6 +319,7 @@ object CycleForecaster {
         return copy(
             earliestStartEpochDay = min(earliestStartEpochDay, likelyStartEpochDay - days),
             latestStartEpochDay = max(latestStartEpochDay, likelyStartEpochDay + days),
+            firstExpectedByEpochDay = max(latestStartEpochDay, likelyStartEpochDay + days),
             confidence = PredictionConfidence.LOW,
             reason = PredictionReason.EMERGENCY_PILL,
         )

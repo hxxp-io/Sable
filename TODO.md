@@ -49,17 +49,14 @@
 - [ ] **Predicted days on the calendar** — it shows logged history only. Draw the next-period range as a
       distinct outline/pattern with a label, never like logged days. First step of the
       multi-cycle calendar below.
-- [ ] **Re-centre the estimate as days pass** — the engine receives today's date but does not use it, so
-      the range stays put once a period runs long. Narrow to the days still possible, from the user's
-      own cycles (DATA-INTERCONNECTIONS A2).
-- [ ] **"How close were we?"** — replay past cycles through the engine and show how often the range held.
-      Build first as a test harness: it is also how to prove any prediction change is an improvement.
 - [ ] **Gentle motion and touch feedback** — only the tab cross-fade exists. Wheel marker eases to today,
       confirmation on logging, light haptics; off when the phone's reduced-motion setting is on.
-- [ ] **Cycle-note annotations feed the prediction (Phase 8.1)** — life events can be logged but
-      the engine ignores them; downweight/exclude annotated cycles as the engine KDoc promises.
-- [ ] **Fertile window tightened by body signals (Phase 8.2 / INSIGHTS 6.1)** — fuse BBT (logged,
-      not yet used), LH tests and cervical mucus; past-tense confirm only; non-contraception line.
+- [ ] **Fertile window tightened by body signals (Phase 8.2 / INSIGHTS 6.1)** — tests and temperatures
+      already move the period estimate (`OvulationSigns`) and hide the calendar's fertile days for that cycle.
+      Past-tense confirm only; non-contraception line.
+- [ ] **Check the prediction on real cycles** — the gains are proven on simulated cycles only. The Utah
+      "Hive" dataset (CC BY-NC 3.0, non-commercial) is a candidate: ask before downloading.
+- [ ] Learn how often a user's own window holds, and widen it if past estimates kept missing.
 - [ ] Multi-cycle forward calendar, next 1–3 periods with widening bands (INSIGHTS 3.3) — confirm
       the 3-cycle cap + √k widening first.
 - [ ] Premenstrual-window heads-up (INSIGHTS 3.5).
@@ -112,6 +109,11 @@
 
 ## Done
 
+- [x] 2026-12-23 — **Better predictions**: the window rules out days as they pass, ovulation tests and
+      temperature rises move it, and Insights shows how close past estimates were. On simulated cycles
+      (`PredictionAccuracyTest`): four days past the estimate, the average miss fell from 8.3 to 3.9 days;
+      after a positive test, from 2.7 to 1.6. Leaving out cycles with a logged event was tried and dropped:
+      it didn't make estimates better (DATA-INTERCONNECTIONS F1).
 - [x] 2026-12-23 — **Birth control**: method, pack schedule and dates, with past methods kept (schema v6).
       Pack users get a forecast from their pack, progestin-only methods get no date, and cycles affected by
       a hormonal method or emergency pill stay out of averages and patterns. Emergency pill can be logged.

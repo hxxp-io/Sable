@@ -303,7 +303,7 @@ class CycleWheelTest {
         setCycleContent(state)
 
         rule.onNodeWithContentDescription("Period ended today", substring = true).assertExists()
-        rule.onNodeWithContentDescription("past your usual", substring = true).assertExists()
+        rule.onNodeWithContentDescription("past Sable's estimate", substring = true).assertExists()
         rule.onNodeWithContentDescription("on your period", substring = true).assertDoesNotExist()
     }
 
@@ -340,9 +340,35 @@ class CycleWheelTest {
             todayEpochDay = today, prediction = pred, phase = CyclePhaseCalculator.estimate(33, false, 28),
         )
         setCycleContent(state)
-        rule.onNodeWithContentDescription("past your usual", substring = true).assertExists()
+        rule.onNodeWithContentDescription("past Sable's estimate", substring = true).assertExists()
         // The §B.3 clarifier specifically — "estimate" alone now matches both footnotes.
         rule.onNodeWithText("your cycle can vary", substring = true).assertExists()
+    }
+
+    @Test
+    fun anEstimateFromAnOvulationSign_carriesTheContraceptionCaution_withoutFertileDays() {
+        val pred = NextPeriodPrediction(
+            likelyStartEpochDay = today + 13, earliestStartEpochDay = today + 10, latestStartEpochDay = today + 16,
+            confidence = PredictionConfidence.MODERATE, basedOnCycleCount = 6, expectedCycleLengthDays = 30,
+            reason = PredictionReason.OVULATION_SIGN, ovulationSignLogged = true,
+        )
+        setCycleContent(HomeUiState.loading(today).copy(loading = false, hasAnyData = true, cycleDay = 17, prediction = pred))
+        rule.onNodeWithText("can be used to prevent pregnancy", substring = true).assertExists()
+        rule.onNodeWithText("Based on your ovulation sign", substring = true).assertExists()
+    }
+
+    @Test
+    fun runningLong_withAWindowThatMovedOn_countsFromTheFirstEstimate_andGivesTheNewOne() {
+        val pred = NextPeriodPrediction(
+            likelyStartEpochDay = today + 2, earliestStartEpochDay = today, latestStartEpochDay = today + 6,
+            confidence = PredictionConfidence.LOW, basedOnCycleCount = 6, expectedCycleLengthDays = 28,
+            reason = PredictionReason.RUNNING_LONG, expectedStartEpochDay = today - 5,
+        )
+        setCycleContent(
+            HomeUiState.loading(today).copy(loading = false, hasAnyData = true, cycleDay = 34, prediction = pred),
+        )
+        rule.onNodeWithContentDescription("5 days past Sable's estimate", substring = true).assertExists()
+        rule.onNodeWithText("If this is just a long cycle, likely within 6 days", substring = true).assertExists()
     }
 
     @Test

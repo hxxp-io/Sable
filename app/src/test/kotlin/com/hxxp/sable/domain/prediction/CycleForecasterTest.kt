@@ -224,7 +224,7 @@ class CycleForecasterTest {
     @Test
     fun testAdvice_fitsTheMethod_andTheMoment() {
         fun advice(today: Long, vararg uses: ContraceptionUse) = forecast(every(28, 4), day0 + today, *uses).missedBleedAdvice
-        assertNull("no birth control entered", advice(150))
+        assertEquals("no birth control entered", MissedBleedAdvice.GENERAL, advice(150))
         assertNull(advice(100, use(day0 - 50, method = ContraceptionType.COPPER_IUD)))
         assertEquals(MissedBleedAdvice.COPPER_IUD, advice(150, use(day0 - 50, method = ContraceptionType.COPPER_IUD)))
         assertEquals(
@@ -242,6 +242,55 @@ class CycleForecasterTest {
         val unknown = forecast(emptyList(), day0 + 60, use(day0))
         assertEquals(NoForecast.STILL_LEARNING, unknown.noForecast)
         assertEquals(MissedBleedAdvice.MONTHLY_PACK, unknown.missedBleedAdvice)
+    }
+
+    /** The window on screen moves on each day, or when a test is logged. The advice must not move with it. */
+    @Test
+    fun testAdvice_startsTheDayAfterTheFirstWindow_andStays() {
+        val iud = use(day0 - 400, method = ContraceptionType.COPPER_IUD)
+        val stoppedPill = use(day0 - 400, day0 - 10, schedule = PackSchedule.DAYS_21_7)
+        for (history in listOf(every(28, 7), listOf(24, 33, 27, 36, 25, 31).runningFold(day0) { d, l -> d + l }, listOf(day0, day0 + 30))) {
+            for (uses in listOf(emptyList(), listOf(iud), listOf(stoppedPill), listOf(stoppedPill, use(day0 - 10, method = ContraceptionType.COPPER_IUD)))) {
+                val end = forecast(history, history.last(), *uses.toTypedArray()).prediction!!.latestStartEpochDay
+                for (testDay in listOf(null, 17L, 24L, 33L, 38L)) for (today in history.last()..history.last() + 70) {
+                    val signs = CycleSigns(positiveTestDays = setOfNotNull(testDay?.plus(history.last())))
+                    val f = CycleForecaster.forecast(
+                        history, ContraceptionTimeline(uses, emptySet(), today), 30, today, PeriodPredictionEngineImpl(), signs,
+                    )
+                    if (today > end) assertTrue("$uses test $testDay day ${today - history.last()}", f.missedBleedAdvice != null)
+                    if (testDay == null && today <= end) assertNull("$uses day ${today - history.last()}", f.missedBleedAdvice)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun afterStopping_aLongCycleOrATestStillExplainsItself() {
+        val stopped = use(day0 - 400, day0 - 10, schedule = PackSchedule.DAYS_21_7)
+        fun on(day: Long, vararg tests: Long) = CycleForecaster.forecast(
+            listOf(day0, day0 + 30), ContraceptionTimeline(listOf(stopped), emptySet(), day0 + 30 + day), 30, day0 + 30 + day,
+            PeriodPredictionEngineImpl(), CycleSigns(positiveTestDays = tests.map { day0 + 30 + it }.toSet()),
+        )
+        assertEquals(PredictionReason.AFTER_STOPPING, on(5).prediction!!.reason)
+        assertEquals(PredictionReason.OVULATION_SIGN, on(16, 15).prediction!!.reason)
+        assertEquals(PredictionReason.RUNNING_LONG, on(42).prediction!!.reason)
+        for (f in listOf(on(5), on(16, 15), on(42))) {
+            assertEquals(PredictionConfidence.LOW, f.prediction!!.confidence)
+            assertEquals(false, f.fertileDaysKnown)
+        }
+    }
+
+    @Test
+    fun aPassedWindow_isLowConfidence_onAPackToo() {
+        val starts = every(28, 7)
+        for (schedule in listOf(PackSchedule.DAYS_21_7, null)) {
+            val pack = use(day0 - 400, schedule = schedule)
+            for (day in 0..36L) {
+                val p = forecast(starts, starts.last() + day, pack).prediction ?: continue
+                if (p.latestStartEpochDay < starts.last() + day) assertEquals("$schedule day $day", PredictionConfidence.LOW, p.confidence)
+            }
+            assertTrue(forecast(starts, starts.last() + 5, pack).prediction!!.confidence != PredictionConfidence.LOW)
+        }
     }
 
     /** Whatever happened once, regular bleeds since then set the date again. */

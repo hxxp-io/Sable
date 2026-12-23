@@ -61,6 +61,7 @@ import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
+import com.hxxp.sable.domain.prediction.PredictionTrackRecord
 import com.hxxp.sable.ui.common.birthControlEffectsRes
 import com.hxxp.sable.ui.common.flowLabel
 import com.hxxp.sable.ui.common.missedBleedAdviceRes
@@ -170,6 +171,7 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
                     missedBleedAdvice = missedBleedAdvice,
                 )
             }
+            if (state.trackRecord.isReady) TrackRecordCard(state.trackRecord)
             if (state.symptomPatterns.hasSymptomLogs) {
                 SymptomPatternCard(state.symptomPatterns, state.maskingActive)
             }
@@ -402,6 +404,46 @@ private fun ForecastNote(vararg bodyRes: Int, titleRes: Int = R.string.insights_
     }
 }
 
+/** What past estimates were worth, good or bad: the user's own evidence for how far to trust the next one. */
+@Composable
+private fun TrackRecordCard(record: PredictionTrackRecord) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.insights_track_record_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.insights_track_record_inside, record.scored, record.insideWindow),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = if (record.typicalMissDays == 0) {
+                    stringResource(R.string.insights_track_record_typical_same_day)
+                } else {
+                    pluralStringResource(
+                        R.plurals.insights_track_record_typical, record.typicalMissDays, record.typicalMissDays,
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.insights_track_record_width, record.typicalWidthDays),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.insights_track_record_how),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /**
  * The honest next-period forecast. §1 is categorical that this is a RANGE with a visible reason, never
  * "your period is on the 14th" — so this renders the engine's band as real dates plus the [PredictionReason]
@@ -428,7 +470,8 @@ private fun ForecastCard(
     // now" — entered at the LIKELY day, exactly like the wheel's "Any day" state, so the two surfaces
     // can never disagree mid-window), PASSED (past tense + honest re-centring).
     val windowHasPassed = prediction.latestStartEpochDay < todayEpochDay
-    val windowIsOpen = !windowHasPassed && todayEpochDay >= prediction.likelyStartEpochDay
+    val runningLong = prediction.reason == PredictionReason.RUNNING_LONG
+    val windowIsOpen = !windowHasPassed && todayEpochDay >= prediction.expectedStartEpochDay
 
     // The one disclosure the band cannot make itself: when the window sits at odds with the "typical
     // cycle length" number shown in the summary card directly above (the engine leans on the RECENT
@@ -437,13 +480,15 @@ private fun ForecastCard(
     // gap: her displayed typical length lying at or beyond the edge of the displayed window. (The old
     // second gate — "prior holds half the estimate", n ≤ κ — retired itself when κ_mean was corrected
     // to its EB-derived 0.25: no cycle count is ≤ 0.25, and the prior now holds ≤20% from the first log.)
-    val halfWidthDays = (prediction.latestStartEpochDay - prediction.likelyStartEpochDay).toInt()
+    val halfWidthDays = (prediction.firstExpectedByEpochDay - prediction.expectedStartEpochDay).toInt()
     val ownPatternShiftDays = ownTypicalCycleLengthDays
         ?.let { abs(it - prediction.expectedCycleLengthDays) }
         ?: 0
     // Suppressed under masking: "your cycles have typically run N days" is a cycle-pattern read, and the
     // masked reason line directly above says Sable doesn't make one from method-driven bleeding (E1/E6).
-    val windowSitsOffOwnPattern = !maskingActive &&
+    // A sign of ovulation or a long cycle moved the window: its own line already says so.
+    val windowSitsOffOwnPattern = !maskingActive && !runningLong &&
+        prediction.reason != PredictionReason.OVULATION_SIGN &&
         ownTypicalCycleLengthDays != null &&
         ownPatternShiftDays >= halfWidthDays
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -482,7 +527,7 @@ private fun ForecastCard(
                     },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                if (windowHasPassed) {
+                if (windowHasPassed || runningLong) {
                     // Re-centre with her OWN empirical odds — calm, factual, never "late". Suppressed
                     // under masking ("your cycles" odds are a cycle-pattern read, E1/E6) and at 0 tenths,
                     // where "running longer than your usual" would contradict her own history.
@@ -497,6 +542,8 @@ private fun ForecastCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                if (windowHasPassed) {
                     Text(
                         text = stringResource(
                             if (maskingActive) R.string.insights_forecast_passed_masked
@@ -532,7 +579,7 @@ private fun ForecastCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (windowSitsOffOwnPattern && ownTypicalCycleLengthDays != null) {
+                if (windowSitsOffOwnPattern) {
                     Text(
                         text = pluralStringResource(
                             R.plurals.insights_forecast_shift_note,
@@ -543,10 +590,18 @@ private fun ForecastCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // Every estimate a sign touched carries the caution; the ovulation reason above has its own.
+                if (prediction.ovulationSignLogged && prediction.reason != PredictionReason.OVULATION_SIGN) {
+                    Text(
+                        text = stringResource(R.string.home_wheel_sign_caution),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 // SCIENCE-FRAMEWORK.md §1 requires a VISIBLE confidence level beside the range, and the
                 // reason is not a stand-in: the engine can rate a REGULAR-reason user only MODERATE.
                 Text(
-                    text = forecastConfidence(prediction),
+                    text = forecastConfidence(prediction, windowHasPassed),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -593,6 +648,9 @@ private fun ForecastCard(
 private fun forecastWhy(prediction: NextPeriodPrediction, maskingActive: Boolean): String = when (prediction.reason) {
     PredictionReason.PACK_SCHEDULE -> stringResource(R.string.insights_forecast_why_pack)
     PredictionReason.EMERGENCY_PILL -> stringResource(R.string.insights_forecast_why_emergency_pill)
+    PredictionReason.OVULATION_SIGN -> stringResource(R.string.insights_forecast_why_ovulation_sign)
+    PredictionReason.RUNNING_LONG ->
+        stringResource(R.string.insights_forecast_why_running_long, formatShortDate(prediction.firstExpectedByEpochDay))
     PredictionReason.AFTER_STOPPING -> pluralStringResource(
         R.plurals.insights_forecast_why_after_stopping,
         prediction.basedOnCycleCount,
@@ -613,7 +671,8 @@ private fun forecastWhyFromCycles(prediction: NextPeriodPrediction, maskingActiv
             PredictionReason.SOMEWHAT_VARIABLE -> R.plurals.insights_forecast_why_somewhat_variable
             PredictionReason.IRREGULAR -> R.plurals.insights_forecast_why_irregular
             PredictionReason.LIFESTAGE_VARIABLE -> R.plurals.insights_forecast_why_lifestage
-            PredictionReason.PACK_SCHEDULE, PredictionReason.EMERGENCY_PILL, PredictionReason.AFTER_STOPPING ->
+            PredictionReason.PACK_SCHEDULE, PredictionReason.EMERGENCY_PILL, PredictionReason.AFTER_STOPPING,
+            PredictionReason.OVULATION_SIGN, PredictionReason.RUNNING_LONG ->
                 error("explained by forecastWhy")
         }
     },
@@ -627,11 +686,16 @@ private fun forecastWhyFromCycles(prediction: NextPeriodPrediction, maskingActiv
  * compact chip phrase, this needs a standalone line).
  */
 @Composable
-private fun forecastConfidence(prediction: NextPeriodPrediction): String = stringResource(
+private fun forecastConfidence(prediction: NextPeriodPrediction, windowHasPassed: Boolean): String = stringResource(
     when (prediction.confidence) {
         PredictionConfidence.LOW ->
-            if (prediction.reason == PredictionReason.EMERGENCY_PILL) R.string.insights_forecast_confidence_low_this_cycle
-            else R.string.insights_forecast_confidence_low
+            if (windowHasPassed || prediction.reason == PredictionReason.EMERGENCY_PILL ||
+                prediction.reason == PredictionReason.RUNNING_LONG
+            ) {
+                R.string.insights_forecast_confidence_low_this_cycle
+            } else {
+                R.string.insights_forecast_confidence_low
+            }
         PredictionConfidence.MODERATE -> R.string.insights_forecast_confidence_moderate
         PredictionConfidence.HIGH -> R.string.insights_forecast_confidence_high
     },

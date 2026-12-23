@@ -8,12 +8,14 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hxxp.sable.SableApplication
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.data.repository.BbtRepository
 import com.hxxp.sable.data.repository.ContraceptionRepository
 import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.domain.contraception.ContraceptionTimeline
 import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.domain.prediction.CycleForecaster
+import com.hxxp.sable.domain.prediction.CycleSigns
 import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.PeriodEntity
@@ -114,6 +116,7 @@ internal fun buildHomeUiState(
     todayEpochDay: Long,
     currentYear: Int,
     predictionEngine: PeriodPredictionEngine,
+    signs: CycleSigns = CycleSigns.NONE,
 ): HomeUiState {
     val status = CycleStatus.compute(periods, todayEpochDay)
     // Age (from optional birth_year) tunes the prediction band at life-stage extremes (A4).
@@ -124,6 +127,7 @@ internal fun buildHomeUiState(
         ageYears = ageYears,
         todayEpochDay = todayEpochDay,
         engine = predictionEngine,
+        signs = signs,
     )
     val prediction = forecast.prediction
     // The user's own median bleeding duration (from logged period end-dates) sizes the "period"
@@ -134,14 +138,8 @@ internal fun buildHomeUiState(
         ?: ClinicalConstants.PERIOD_LENGTH_DEFAULT_DAYS
 
     // Phase estimate for the cycle graphic — only when we have both a cycle day and a prediction,
-    // and NEVER on a hormonal method (E6): whether or not it stops ovulation, its bleeding says nothing
-    // about when ovulation happens, so phases drawn from a withdrawal bleed would be made up. The same goes
-    // for the first cycles after stopping one, and after an emergency pill: both can shift ovulation by days.
-    // "Other" might be hormonal, so it gets a period estimate but no fertile days either.
-    val phase = if (
-        status.cycleDay != null && prediction != null && !timeline.maskingNow && !forecast.emergencyPill &&
-        timeline.current?.method != ContraceptionType.OTHER && prediction.reason != PredictionReason.AFTER_STOPPING
-    ) {
+    // and only when past cycles can say something about fertile days ([CycleForecast.fertileDaysKnown], E6).
+    val phase = if (status.cycleDay != null && prediction != null && forecast.fertileDaysKnown) {
         CyclePhaseCalculator.estimate(
             cycleDay = status.cycleDay,
             // The RECORD, not the live state: the day a period is closed out is still a bleeding
@@ -168,7 +166,9 @@ internal fun buildHomeUiState(
         noForecast = forecast.noForecast,
         masksMenstruation = timeline.maskingNow,
         birthControl = timeline.current,
-        missedBleedAdvice = forecast.missedBleedAdvice,
+        // This tab opens first, where others may see it, so only people who told Sable about birth control, and so
+        // expect it to come up, get the advice here. Insights has it for everyone.
+        missedBleedAdvice = forecast.missedBleedAdvice.takeIf { timeline.uses.isNotEmpty() },
         emergencyPillAdvice = forecast.emergencyPillAdvice,
     )
 }
@@ -182,6 +182,7 @@ class HomeViewModel(
     private val settings: SettingsRepository,
     private val contraception: ContraceptionRepository,
     private val tracker: TrackerRepository,
+    private val temperatures: BbtRepository,
     private val time: TimeProvider,
 ) : ViewModel() {
 
@@ -217,17 +218,20 @@ class HomeViewModel(
                 repository.observeFlowForDate(todayEpochDay),
                 settings.observeProfile(),
                 contraception.observeUses(),
-                tracker.observeDaysWith(TrackerOption.ACTIVITY_EMERGENCY_PILL),
-            ) { periods, todayFlow, profile, uses, emergencyPillDays ->
+                combine(tracker.observeSelectionsByDay(), temperatures.observeAll(), ::Pair),
+            ) { periods, todayFlow, profile, uses, (selections, bbt) ->
                 // All assembly lives in the pure [buildHomeUiState] so it can be unit-tested without a device.
                 buildHomeUiState(
                     periods = periods,
                     todayFlowIntensityCode = todayFlow?.intensityCode,
                     profile = profile,
-                    timeline = ContraceptionTimeline.of(uses, emergencyPillDays, todayEpochDay),
+                    timeline = ContraceptionTimeline.of(
+                        uses, selections.filterValues { TrackerOption.ACTIVITY_EMERGENCY_PILL in it }.keys, todayEpochDay,
+                    ),
                     todayEpochDay = todayEpochDay,
                     currentYear = LocalDate.ofEpochDay(todayEpochDay).year,
                     predictionEngine = predictionEngine,
+                    signs = CycleSigns.from(selections, bbt.associate { it.date to it.tempMilliC }),
                 )
             }
         }.stateIn(
@@ -279,6 +283,7 @@ class HomeViewModel(
                     app.settingsRepository,
                     app.contraceptionRepository,
                     app.trackerRepository,
+                    app.bbtRepository,
                     app.timeProvider,
                 )
             }

@@ -2,7 +2,9 @@ package com.hxxp.sable.domain.prediction
 
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.domain.cycle.CycleCalculations
-import kotlin.math.max
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -31,6 +33,10 @@ import kotlin.math.sqrt
  *  5. **Age widening** (`lifestage-gynage-band-widening`) — teens / perimenopause (U-shaped variability)
  *     get a wider band + confidence capped at MODERATE; this is life-stage-normal, not "irregular".
  *
+ *  6. **This cycle's own signs** — a positive ovulation test or temperature rise moves the estimate, because
+ *     the time from ovulation to the next period varies less than the time before it ([OvulationSigns]).
+ *  7. **Days that pass** — each day without a period rules that day out ([OnsetWindow]).
+ *
  * Returns null when there isn't enough data to make ANY honest prediction (< 1 completed cycle).
  */
 class PeriodPredictionEngineImpl : PeriodPredictionEngine {
@@ -40,20 +46,21 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
         ageYears: Int?,
         todayEpochDay: Long,
         leaveOutCycleStarts: Set<Long>,
+        signs: CycleSigns,
     ): NextPeriodPrediction? {
         val starts = periodStartEpochDays.distinct().sorted()
         val lastStart = starts.lastOrNull() ?: return null
-        val allCycleLengths = starts.zipWithNext()
-            .filterNot { (start, _) -> start in leaveOutCycleStarts }
-            .map { (start, next) -> (next - start).toInt() }
-        if (allCycleLengths.size < ClinicalConstants.PREDICTION_MIN_CYCLES_TO_PREDICT) return null
+        val allCycles = starts.zipWithNext { start, next -> Cycle(start, next) }
+            .filterNot { it.start in leaveOutCycleStarts }
+        if (allCycles.size < ClinicalConstants.PREDICTION_MIN_CYCLES_TO_PREDICT) return null
 
         // (1) Recency window — only the most recent N cycles feed the estimate (drift tracking).
-        val recent = allCycleLengths.takeLast(ClinicalConstants.PREDICTION_RECENCY_WINDOW_CYCLES)
+        val recent = allCycles.takeLast(ClinicalConstants.PREDICTION_RECENCY_WINDOW_CYCLES)
 
         // (2) Skip-detection — drop near-doubling probable un-logged periods from the estimate.
-        val windowMedian = median(recent)
-        val used = recent.filterNot { isSkipCandidate(it, windowMedian) }.ifEmpty { recent }
+        val windowMedian = median(recent.map { it.length })
+        val logged = recent.filterNot { isSkipCandidate(it.length, windowMedian) }.ifEmpty { recent }
+        val used = logged.map { it.length }
         val n = used.size
 
         val personalCenter = median(used)
@@ -67,7 +74,7 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
         val wMean = n / (n + ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA_MEAN)
         val expectedLength =
             wMean * personalCenter + (1 - wMean) * ClinicalConstants.POP_MEAN_CYCLE_LENGTH_DAYS
-        val expectedLengthDays = expectedLength.roundToInt()
+        var expectedLengthDays = expectedLength.roundToInt()
 
         // (4) Band width from the user's OWN SD, shrunk toward an SD prior. Age extremes (teens /
         // perimenopause, U-shaped variability) use the WIDER between-woman prior — but the personal SD
@@ -80,25 +87,70 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
             else -> ClinicalConstants.POP_BETWEEN_WOMAN_SD_DAYS
         }
         val wSd = n / (n + ClinicalConstants.PREDICTION_SHRINKAGE_KAPPA_SD)
-        val effectiveSd = wSd * (personalSd ?: priorSd) + (1 - wSd) * priorSd
+        var effectiveSd = wSd * (personalSd ?: priorSd) + (1 - wSd) * priorSd
 
-        val halfWidth = max(
-            (ClinicalConstants.PREDICTION_BAND_COVERAGE_MULTIPLIER * effectiveSd).roundToInt(),
-            ClinicalConstants.PREDICTION_BAND_MIN_HALF_WIDTH_DAYS,
-        )
+        var confidence = confidenceTier(n, effectiveSd, ageAtypical)
+        var reason = reasonFor(n, effectiveSd, ageAtypical)
 
-        val likely = lastStart + expectedLengthDays
-        val confidence = confidenceTier(n, effectiveSd, ageAtypical)
+        val fromPastCycles = OnsetWindow(expectedLengthDays, effectiveSd).initial
+
+        // (6) A sign of ovulation in this cycle, weighed against the calendar by how far each is usually off. The
+        // further apart they are, the less this cycle is following the calendar, so the less the calendar counts.
+        val sign = OvulationSigns.inCycle(lastStart, todayEpochDay + 1, signs)
+        if (sign != null) {
+            val signLength = sign.epochDay - lastStart + daysFromSignToPeriod(sign.source, allCycles, signs)
+            val apart = abs(signLength - expectedLength)
+            val calendarSd = hypot(effectiveSd, apart * ClinicalConstants.OVULATION_SIGN_CALENDAR_DOUBT)
+            val signSd = ClinicalConstants.OVULATION_SIGN_TO_PERIOD_SD_DAYS
+            val signWeight = 1 / (signSd * signSd)
+            val calendarWeight = 1 / (calendarSd * calendarSd)
+            expectedLengthDays =
+                ((signLength * signWeight + expectedLength * calendarWeight) / (signWeight + calendarWeight)).roundToInt()
+            effectiveSd = min(calendarSd, signSd)
+            // A sign never raises confidence: one test can be wrong, and a few cycles stay few.
+            if (apart > ClinicalConstants.OVULATION_SIGNS_MAX_DISAGREEMENT_DAYS) {
+                confidence = minOf(confidence, PredictionConfidence.MODERATE)
+            }
+            reason = PredictionReason.OVULATION_SIGN
+        }
+
+        // (7) Rule out the days that have passed. Far past the estimate an unlogged period is likelier than a
+        // very long cycle, so the first window is shown as passed instead of moving on forever.
+        val day = (todayEpochDay - lastStart).toInt()
+        val onset = OnsetWindow(expectedLengthDays, effectiveSd)
+        val pastFirstWindow = day > onset.initial.latest
+        val movesOn = !pastFirstWindow || day < ClinicalConstants.PREDICTION_SKIP_MIN_FACTOR * expectedLengthDays
+        val window = if (movesOn) onset.on(day) else onset.initial
+        if (pastFirstWindow) {
+            confidence = PredictionConfidence.LOW
+            if (movesOn) reason = PredictionReason.RUNNING_LONG
+        }
 
         return NextPeriodPrediction(
-            likelyStartEpochDay = likely,
-            earliestStartEpochDay = likely - halfWidth,
-            latestStartEpochDay = likely + halfWidth,
+            likelyStartEpochDay = lastStart + window.likely,
+            earliestStartEpochDay = lastStart + window.earliest,
+            latestStartEpochDay = lastStart + window.latest,
             confidence = confidence,
             basedOnCycleCount = n,
             expectedCycleLengthDays = expectedLengthDays,
-            reason = reasonFor(n, effectiveSd, ageAtypical),
+            reason = reason,
+            expectedStartEpochDay = lastStart + expectedLengthDays,
+            firstExpectedByEpochDay = lastStart + min(fromPastCycles.latest, onset.initial.latest),
+            ovulationSignLogged = OvulationSigns.anyInCycle(lastStart, todayEpochDay + 1, signs),
         )
+    }
+
+    private data class Cycle(val start: Long, val next: Long) {
+        val length: Int get() = (next - start).toInt()
+    }
+
+    /** The user's own usual gap, leaning on the published one until there are a few cycles to learn from. */
+    private fun daysFromSignToPeriod(source: OvulationSource, cycles: List<Cycle>, signs: CycleSigns): Double {
+        val own = cycles.mapNotNull { cycle ->
+            OvulationSigns.inCycle(cycle.start, cycle.next, signs)?.takeIf { it.source == source }?.let { cycle.next - it.epochDay }
+        }.filter { it in ClinicalConstants.POP_LUTEAL_CI_LOW_DAYS..ClinicalConstants.POP_LUTEAL_CI_HIGH_DAYS + 1 }
+        val prior = ClinicalConstants.OVULATION_SIGN_PRIOR_CYCLES
+        return (own.sum() + prior * source.usualDaysToPeriod) / (own.size + prior)
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

@@ -36,6 +36,10 @@ enum class PredictionReason {
     AFTER_STOPPING,
     /** An emergency pill was taken this cycle, which can move the next period either way. */
     EMERGENCY_PILL,
+    /** An ovulation test or temperature rise this cycle says more about timing than past cycles do. */
+    OVULATION_SIGN,
+    /** The first window came and went, so the window now moves on with each day that passes. */
+    RUNNING_LONG,
 }
 
 /**
@@ -57,6 +61,12 @@ data class NextPeriodPrediction(
     val basedOnCycleCount: Int,
     val expectedCycleLengthDays: Int,
     val reason: PredictionReason,
+    /** The central estimate before any day was ruled out; [likelyStartEpochDay] moves on once days pass. */
+    val expectedStartEpochDay: Long = likelyStartEpochDay,
+    /** The end of the first window, or of the one from past cycles alone if that is earlier. Test advice goes by this. */
+    val firstExpectedByEpochDay: Long = latestStartEpochDay,
+    /** An ovulation test or temperature rise was logged this cycle, whether or not it moved this estimate. */
+    val ovulationSignLogged: Boolean = false,
 ) {
     init {
         require(earliestStartEpochDay <= likelyStartEpochDay) {
@@ -72,7 +82,8 @@ data class NextPeriodPrediction(
  * Period-prediction engine contract. The Phase-3 implementation must follow SCIENCE-FRAMEWORK.md §1:
  *   • robust central estimate (median / Huber mean — resistant to outlier cycles),
  *   • confidence band width derived from the user's own cycle-length SD,
- *   • downweight/exclude cycles the user annotated as disrupted (ties to Tier 2 #8),
+ *   • resistant to one disrupted cycle through the median; leaving out cycles with a logged event was tried and
+ *     dropped because it didn't make estimates better (DATA-INTERCONNECTIONS F1),
  *   • widen the band for the first ~3 cycles or high variability (say "still learning your pattern"),
  *   • target ~1.5–2 day RMSE for regular users — the UI must NOT imply better.
  *
@@ -89,5 +100,6 @@ interface PeriodPredictionEngine {
         ageYears: Int?,
         todayEpochDay: Long,
         leaveOutCycleStarts: Set<Long> = emptySet(),
+        signs: CycleSigns = CycleSigns.NONE,
     ): NextPeriodPrediction?
 }

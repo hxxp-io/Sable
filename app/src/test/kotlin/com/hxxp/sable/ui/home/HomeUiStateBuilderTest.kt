@@ -8,6 +8,7 @@ import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhase
 import com.hxxp.sable.domain.prediction.MissedBleedAdvice
+import com.hxxp.sable.domain.prediction.CycleSigns
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
 import com.hxxp.sable.domain.prediction.PredictionConfidence
@@ -43,6 +44,7 @@ class HomeUiStateBuilderTest {
             ageYears: Int?,
             todayEpochDay: Long,
             leaveOutCycleStarts: Set<Long>,
+            signs: CycleSigns,
         ): NextPeriodPrediction? {
             val last = periodStartEpochDays.maxOrNull() ?: return null
             return NextPeriodPrediction(
@@ -63,6 +65,7 @@ class HomeUiStateBuilderTest {
             ageYears: Int?,
             todayEpochDay: Long,
             leaveOutCycleStarts: Set<Long>,
+            signs: CycleSigns,
         ): NextPeriodPrediction? = null
     }
 
@@ -86,10 +89,24 @@ class HomeUiStateBuilderTest {
     @Test
     fun safetyAdvice_reachesTheScreen() {
         val periods = listOf(period(today - 100, today - 96), period(today - 72, today - 68), period(today - 44, today - 40))
-        assertNull(build(periods).missedBleedAdvice)
+        assertNull("this tab may be seen by others; Insights has it", build(periods).missedBleedAdvice)
         assertEquals(MissedBleedAdvice.COPPER_IUD, build(periods, on(ContraceptionType.COPPER_IUD)).missedBleedAdvice)
         assertEquals(false, build(periods).emergencyPillAdvice)
         assertEquals(true, build(periods, ContraceptionTimeline(emptyList(), setOf(today - 3), today)).emergencyPillAdvice)
+    }
+
+    @Test
+    fun fertileDays_areHiddenOnceAnOvulationSignIsLogged() {
+        val periods = listOf(period(today - 100, today - 96), period(today - 72, today - 68), period(today - 20, today - 16))
+        fun state(signs: CycleSigns) = buildHomeUiState(
+            periods = periods, todayFlowIntensityCode = null, profile = null,
+            timeline = ContraceptionTimeline(emptyList(), emptySet(), today), todayEpochDay = today, currentYear = currentYear,
+            predictionEngine = com.hxxp.sable.domain.prediction.PeriodPredictionEngineImpl(), signs = signs,
+        )
+        assertNotNull(state(CycleSigns.NONE).phase)
+        val signed = state(CycleSigns(positiveTestDays = setOf(today)))
+        assertEquals(true, signed.prediction!!.ovulationSignLogged)
+        assertNull("a guess from the calendar could say the fertile days are over", signed.phase)
     }
 
     // ── The record-vs-live-state wiring (the regression guard) ────────────────

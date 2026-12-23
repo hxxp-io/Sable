@@ -165,7 +165,7 @@ object ClinicalConstants {
     // Population calibration values (PRIORS ONLY — never override the user's own history).
     // SCIENCE-FRAMEWORK.md §0/§3. DO NOT hardcode a 14-day luteal phase.
     // Provenance: Natural Cycles 612,613 cycles, npj Digital Medicine 2019 [T1] 🟢;
-    //             Flo dataset, Hum Reprod Open 2020 hoaa011 [T1] 🟢.
+    //             Clearblue app dataset, Hum Reprod Open 2020 hoaa011 [T1] 🟢.
     // ─────────────────────────────────────────────────────────────────────────
     const val POP_MEAN_CYCLE_LENGTH_DAYS: Double = 29.3
     const val POP_MEAN_FOLLICULAR_DAYS: Double = 16.9
@@ -180,7 +180,8 @@ object ClinicalConstants {
     // ─────────────────────────────────────────────────────────────────────────
     // Prediction accuracy guardrail (SCIENCE-FRAMEWORK.md §1). Internal target RMSE for
     // regular users with sufficient history is ~1.5–2 days. The UI must NOT imply better.
-    // Provenance: Li et al., Sci Reports 2021 (RMSE ≈ 1.64 d, 16,524 cycles) [T1]. Grade: 🟢
+    // Provenance: de Paula Oliveira et al., Sci Reports 2021 (RMSE ≈ 1.64 d, 16,524 cycles) [T1]. That was one model on
+    // athletes' data, so for Sable's users it is a goal, not a measured result. Grade: 🟡
     // ─────────────────────────────────────────────────────────────────────────
     const val PREDICTION_TARGET_RMSE_DAYS_MIN: Double = 1.5
     const val PREDICTION_TARGET_RMSE_DAYS_MAX: Double = 2.0
@@ -232,7 +233,10 @@ object ClinicalConstants {
     const val PREDICTION_SHRINKAGE_KAPPA_SD: Double = 4.0
     /** Within-woman cycle-length SD prior (days) — the cold-start band-width prior (NOT the between-woman SD). */
     const val POP_WITHIN_WOMAN_SD_DAYS: Double = 2.6
-    /** Between-woman cycle-length SD (days) — the wider first-cycle band floor before personal SD exists. */
+    /**
+     * The wider first-cycle band floor before personal SD exists. Bull 2019's SD over all cycles pooled, so it
+     * includes within-woman spread: κ above, worked out from it, is an approximation [JUDGMENT].
+     */
     const val POP_BETWEEN_WOMAN_SD_DAYS: Double = 5.2
     /** Central-mass band multiplier: ±m·SD. ~1.28 ≈ 80% coverage under a normal (calibrated-confidence, A6). */
     const val PREDICTION_BAND_COVERAGE_MULTIPLIER: Double = 1.28
@@ -248,7 +252,7 @@ object ClinicalConstants {
      * accuracy the engine's own evidence base does not support. Prediction error is also not purely
      * cycle-length variance — model error is included in that RMSE — so the user's own SD alone must not
      * be allowed to drive the band below the model's demonstrated floor.
-     * Provenance: Li et al., Sci Reports 2021 (RMSE ≈ 1.64 d) [T1] 🟢; SCIENCE-FRAMEWORK.md §1.3.
+     * Provenance: de Paula Oliveira et al., Sci Reports 2021 (RMSE ≈ 1.64 d) [T1] 🟡; SCIENCE-FRAMEWORK.md §1.3.
      */
     const val PREDICTION_BAND_MIN_HALF_WIDTH_DAYS: Int = 2
     /** Only the most recent N cycles feed the robust estimate (recency-weighted drift tracking). */
@@ -264,6 +268,41 @@ object ClinicalConstants {
     /** Skip-detection tests near these integer multiples of the personal median (2× = one missed log, 3× = two). */
     const val PREDICTION_SKIP_MULTIPLE_MIN: Int = 2
     const val PREDICTION_SKIP_MULTIPLE_MAX: Int = 3
+    /** [JUDGMENT] Long cycles look commoner than short ones in Bull 2019's length table, so the late side is this much wider. */
+    const val PREDICTION_LATE_TO_EARLY_SPREAD: Double = 1.3
+    /** Once days have been ruled out, the window ends where this share of the remaining chance is reached. */
+    const val PREDICTION_WINDOW_END_SHARE: Double = 0.9
+    /** [JUDGMENT] Share of cycles that run much longer than the user's pattern, and by how many days on average. */
+    const val PREDICTION_LONG_CYCLE_SHARE: Double = 0.05
+    const val PREDICTION_LONG_CYCLE_EXTRA_DAYS: Double = 8.0
+
+    // ── Ovulation signs → next period (DATA-INTERCONNECTIONS B1/B2). Moves the estimate only; never contraception.
+    // [JUDGMENT] A period follows ovulation after about [POP_MEAN_LUTEAL_DAYS] (Bull 2019 [T1]). A positive test comes a
+    // day or so before ovulation and a temperature rise shows about the day after, so the gaps are that much longer
+    // and shorter, in whole days. Grade: 🟡
+    const val DAYS_FROM_POSITIVE_TEST_TO_PERIOD: Int = 14
+    const val DAYS_FROM_TEMPERATURE_RISE_TO_PERIOD: Int = 12
+    /** Luteal spread in Bull 2019, about 2.4 days. How far a home test is off comes on top of it, so 🟡. */
+    const val OVULATION_SIGN_TO_PERIOD_SD_DAYS: Double = 2.4
+    /** [JUDGMENT] How fast the calendar loses weight, per day it disagrees with the sign. Chosen on simulated cycles. */
+    const val OVULATION_SIGN_CALENDAR_DOUBT: Double = 0.5
+    /** [JUDGMENT] How many of the user's own cycles the published gap counts for. */
+    const val OVULATION_SIGN_PRIOR_CYCLES: Double = 1.5
+    /** [JUDGMENT] Signs before this cycle day are ignored: follicular phases this short are rare. */
+    const val OVULATION_SIGN_MIN_CYCLE_DAY: Int = 8
+    /** [JUDGMENT] A test and a temperature rise further apart than this cancel out; past cycles this far off cap confidence. */
+    const val OVULATION_SIGNS_MAX_DISAGREEMENT_DAYS: Int = 3
+    /** The "three over six" rule from fertility awareness teaching [T2], made stricter: all three at least 0.2 °C above. */
+    const val BBT_BASELINE_READINGS: Int = 6
+    const val BBT_RAISED_READINGS: Int = 3
+    const val BBT_SHIFT_MILLI_C: Int = 200
+    /** [JUDGMENT] The nine readings must fall within this many days to place the rise on a day. */
+    const val BBT_MAX_SPAN_DAYS: Int = 12
+
+    /** [JUDGMENT] Past estimates are summed up from this many cycles, and over the most recent ones only. */
+    const val TRACK_RECORD_MIN_CYCLES: Int = 3
+    const val TRACK_RECORD_MAX_CYCLES: Int = 12
+
     /** Age extremes (U-shaped variability, A4): below this age the band widens + confidence caps at MODERATE. */
     const val PREDICTION_AGE_YOUNG_MAX_YEARS: Int = 20
     /** Age extremes (A4): above this age the band widens + confidence caps at MODERATE (perimenopause). */

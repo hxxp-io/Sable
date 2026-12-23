@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -30,10 +31,12 @@ import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
+import com.hxxp.sable.domain.prediction.PredictionTrackRecord
 import com.hxxp.sable.domain.tracker.PatternTiming
 import com.hxxp.sable.domain.tracker.SymptomPattern
 import com.hxxp.sable.domain.tracker.SymptomPatternReport
 import com.hxxp.sable.ui.theme.SableTheme
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -607,6 +610,59 @@ class InsightsContentTest {
         rule.onNodeWithText("won't guess a date", substring = true).assertExists()
         rule.onNodeWithText("that's expected", substring = true).assertExists()
         rule.onNodeWithText("likely to start between", substring = true).assertDoesNotExist()
+    }
+
+    private fun showForecast(prediction: NextPeriodPrediction, today: Long = 90L, change: InsightsUiState.() -> InsightsUiState = { this }) =
+        rule.setContent { SableTheme { InsightsContent(forecastState(prediction, today = today).change()) } }
+
+    private fun assertShown(text: String) = rule.onNodeWithText(text, substring = true).assertExists()
+
+    @Test
+    fun aCycleRunningLong_getsANewWindow_notAPassedOne() {
+        val p = pred(earliest = 94, likely = 96, latest = 101, reason = PredictionReason.RUNNING_LONG, confidence = PredictionConfidence.LOW)
+        showForecast(p.copy(expectedStartEpochDay = 84, firstExpectedByEpochDay = 88), today = 94) {
+            copy(forecast = forecast.copy(missedBleedAdvice = MissedBleedAdvice.GENERAL))
+        }
+        assertShown("Sable first expected your period by")
+        assertShown("If this is just a long cycle")
+        assertShown("take a pregnancy test")
+        assertShown("any day now")
+        assertShown("it moves on each day")
+        assertShown("low for this cycle")
+        rule.onNodeWithText("That window has passed", substring = true).assertDoesNotExist()
+        // The whole word: the advice says "a week later".
+        rule.onAllNodesWithText("late", substring = true).fetchSemanticsNodes().forEach { node ->
+            val text = node.config[SemanticsProperties.Text].joinToString(" ")
+            assertFalse(text, Regex("\\blate\\b").containsMatchIn(text))
+        }
+    }
+
+    @Test
+    fun aPassedWindow_isLowForThisCycle_andKeepsTheCautionAfterASign() {
+        val p = pred(confidence = PredictionConfidence.LOW).copy(ovulationSignLogged = true)
+        showForecast(p, today = p.latestStartEpochDay + 20)
+        assertShown("low for this cycle")
+        assertShown("can be used to prevent pregnancy")
+        rule.onNodeWithText("more history will firm this up", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aForecastFromAnOvulationSign_saysSo_andThatItIsNotContraception() {
+        showForecast(pred(reason = PredictionReason.OVULATION_SIGN))
+        assertShown("about two weeks after a positive test")
+        assertShown("never a way to prevent pregnancy")
+    }
+
+    @Test
+    fun howCloseWerePastEstimates_isShownOnceThereAreEnough() {
+        var record by mutableStateOf(PredictionTrackRecord(2, 2, 1, 7))
+        rule.setContent { SableTheme { InsightsContent(forecastState(pred()).copy(trackRecord = record)) } }
+        rule.onNodeWithText("How close were past estimates?").assertDoesNotExist()
+        rule.runOnUiThread { record = PredictionTrackRecord(8, 5, 2, 7) }
+        rule.waitForIdle()
+        assertShown("Of the last 8 periods Sable could check, 5 started inside")
+        assertShown("Typically 2 days from the date")
+        assertShown("typically 7 days wide")
     }
 
     @Test

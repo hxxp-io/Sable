@@ -28,8 +28,8 @@
     <string name="home_wheel_any_day_label">your period is due around now</string>
     <string name="home_wheel_later">Running long</string>
     <plurals name="home_wheel_later_label">
-        <item quantity="one">%1$d day past your usual</item>
-        <item quantity="other">%1$d days past your usual</item>
+        <item quantity="one">%1$d day past the estimate</item>
+        <item quantity="other">%1$d days past the estimate</item>
     </plurals>
     <string name="home_wheel_period_now">Period</string>
     <string name="home_wheel_period_now_label">day %1$d</string>
@@ -59,6 +59,7 @@
         <item quantity="other">Based on your last %1$d cycles · %2$s</item>
     </plurals>
     <string name="home_wheel_conf_low">still building confidence</string>
+    <string name="home_wheel_conf_low_passed">low confidence this cycle</string>
     <string name="home_wheel_conf_moderate">moderate confidence</string>
     <string name="home_wheel_conf_high">high confidence</string>
     <string name="home_phase_menstrual">Period</string>
@@ -122,6 +123,16 @@
     <string name="home_wheel_nothing_logged_label">no bleeds logged for a while. Log the next one to restart estimates</string>
     <string name="home_a11y_nothing_logged">No bleeds logged for a while, so there is no date to show. Log the next one to restart estimates.</string>
     <!-- What the estimate rests on, when it isn't simply past cycles. %s is the confidence phrase. -->
+    <plurals name="home_wheel_history_ovulation_sign">
+        <item quantity="one">Based on your ovulation sign and last cycle · %2$s</item>
+        <item quantity="other">Based on your ovulation sign and last %1$d cycles · %2$s</item>
+    </plurals>
+    <plurals name="home_wheel_history_running_long">
+        <item quantity="one">If this is just a long cycle, likely within %1$d day · low confidence</item>
+        <item quantity="other">If this is just a long cycle, likely within %1$d days · low confidence</item>
+    </plurals>
+    <!-- Shown whenever an ovulation sign is logged this cycle, used or not: fertile days are hidden, never declared over. -->
+    <string name="home_wheel_sign_caution">You logged a sign of ovulation, so Sable doesn\'t guess fertile days this cycle. If you doubt a test, you can remove it from that day in the calendar. Nothing here can be used to prevent pregnancy.</string>
     <string name="home_wheel_history_pack">Based on your pack schedule · %1$s</string>
     <string name="home_wheel_history_emergency_pill">Wider than usual this cycle · low confidence</string>
     <string name="home_advice_in_insights">There\'s important advice for this cycle in Insights.</string>
@@ -142,8 +153,8 @@
     </plurals>
     <string name="home_a11y_next_any_day">Your period is estimated to be due around now.</string>
     <plurals name="home_a11y_next_later">
-        <item quantity="one">Your period is about %1$d day past your usual estimate.</item>
-        <item quantity="other">Your period is about %1$d days past your usual estimate.</item>
+        <item quantity="one">Your period is about %1$d day past Sable\'s estimate.</item>
+        <item quantity="other">Your period is about %1$d days past Sable\'s estimate.</item>
     </plurals>
     <string name="home_a11y_period_now">You are on your period.</string>
     <string name="home_a11y_learning">Still learning your pattern — not enough data for an estimate yet.</string>
@@ -832,7 +843,19 @@
     <string name="insights_state_expanded">Expanded</string>
     <string name="insights_state_collapsed">Collapsed</string>
     <string name="insights_forecast_how_body_pack">Sable counts from your last planned bleed, or from the first day you gave, and uses the schedule you chose. The window narrows once your bleeds have followed the schedule a few times. Spotting between planned bleeds doesn\'t move it, unless the next planned bleed doesn\'t come.\n\nPeople start packs late, skip breaks and miss bleeds, which is why Sable always shows a window instead of a single date.</string>
-    <string name="insights_forecast_how_body">Sable works from the periods you\'ve logged on this phone — your typical cycle length and how much it varies — and projects forward from your most recent period. It blends your history with a typical cycle length, leaning further on your own history the more you log. If you\'ve told Sable your age, that widens the window at ages when cycles are commonly more variable.\n\nEven with very regular cycles, a good estimate is usually only accurate to within a couple of days, which is why Sable always shows a window instead of a single date. A wider window usually means your cycles vary more — or simply that Sable doesn\'t have much history from you yet. Either way it isn\'t a mistake, and a confident single date would be the dishonest answer.</string>
+    <string name="insights_forecast_why_ovulation_sign">Based on the ovulation test or temperature rise you logged this cycle, together with your past cycles. A period usually starts about two weeks after a positive test. If you doubt a test, you can remove it from that day in the calendar. This is an estimate, never a way to prevent pregnancy.</string>
+    <string name="insights_forecast_why_running_long">Sable first expected your period by %1$s. If this is just a long cycle, the date above is a new estimate, and it moves on each day. If your period has started, log it to keep the next estimate on track.</string>
+    <!-- Past estimates, replayed on the phone. -->
+    <string name="insights_track_record_title">How close were past estimates?</string>
+    <string name="insights_track_record_inside">Of the last %1$d periods Sable could check, %2$d started inside the window it gives on the first day of a cycle.</string>
+    <plurals name="insights_track_record_typical">
+        <item quantity="one">Typically %1$d day from the date Sable thought most likely.</item>
+        <item quantity="other">Typically %1$d days from the date Sable thought most likely.</item>
+    </plurals>
+    <string name="insights_track_record_typical_same_day">Typically on the date Sable thought most likely.</string>
+    <string name="insights_track_record_width">The window was typically %1$d days wide. A wide window is easier to hit.</string>
+    <string name="insights_track_record_how">Sable re-ran each estimate using only what you\'d logged before that cycle. Cycles that look like a missed log, or that birth control affected, aren\'t counted.</string>
+    <string name="insights_forecast_how_body">Sable works from the periods you\'ve logged on this phone — your typical cycle length and how much it varies — and projects forward from your most recent period. It blends your history with a typical cycle length, leaning further on your own history the more you log. If you\'ve told Sable your age, that widens the window at ages when cycles are commonly more variable. Logging a positive ovulation test or your waking temperature can sharpen it. As each day passes without a period, Sable updates the window.\n\nEven with very regular cycles, a good estimate is usually only accurate to within a couple of days, which is why Sable always shows a window instead of a single date. A wider window usually means your cycles vary more — or simply that Sable doesn\'t have much history from you yet. Either way it isn\'t a mistake, and a confident single date would be the dishonest answer.</string>
 
     <!-- ==================== Weight tracking (Task 5) ====================
          Weight is sensitive; the voice is plain and NON-judgmental. Trend is shown as neutral
@@ -1094,8 +1117,8 @@
     <!-- Missed scheduled bleed: YAZ, Xulane and NuvaRing labels for monthly packs; Seasonique label for 84/7. -->
     <string name="birth_control_missed_bleed">Some people have no bleed in the break. If you missed or were late with any pills, patches or rings, take a pregnancy test at the first missed bleed. If you used it correctly, test after two missed in a row, or any time you think you could be pregnant. Get medical care right away if you have severe lower belly pain.</string>
     <string name="birth_control_missed_bleed_extended">If a planned bleed doesn\'t come, think about whether you could be pregnant. Take a pregnancy test if you\'re not sure, and tell the clinician who prescribed it.</string>
-    <string name="birth_control_missed_period_copper_iud">If your period doesn\'t come when you expect it, take a pregnancy test. If you\'re pregnant with an IUD in place, or have severe lower belly pain, get medical care right away.</string>
-    <string name="birth_control_missed_period">If your period hasn\'t come when you expected it, or hasn\'t come back, and you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain.</string>
+    <string name="birth_control_missed_period_copper_iud">If your period doesn\'t come when you expect it, take a pregnancy test. If it\'s negative and your period still doesn\'t come, test again a week later. If you\'re pregnant with an IUD in place, or have severe lower belly pain, get medical care right away.</string>
+    <string name="birth_control_missed_period">If your period hasn\'t come when you expected it, or hasn\'t come back, and you could be pregnant, take a pregnancy test. If it\'s negative and your period still doesn\'t come, test again a week later. Get medical care right away if you have severe lower belly pain.</string>
     <!-- Shown where an emergency pill is logged; Insights has the full note. -->
     <string name="emergency_pill_advice_short">After an emergency pill, take a pregnancy test if your period is more than a week late, or if you\'ve had no bleed within 3 weeks. Get medical care right away if you have severe lower belly pain.</string>
     <string name="birth_control_effects_combined">Bleeding usually starts about 2 to 4 days after the last active pill, patch or ring. Unscheduled bleeding or spotting can happen, especially in the first 3 months.</string>

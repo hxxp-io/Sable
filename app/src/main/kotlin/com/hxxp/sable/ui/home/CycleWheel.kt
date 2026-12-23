@@ -117,7 +117,8 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
 @Composable
 fun CycleFootnotes(state: HomeUiState, modifier: Modifier = Modifier) {
     val d = rememberWheelDisplay(state)
-    if (d.finePrint == null && d.phase == null) return
+    val signUsed = state.prediction?.ovulationSignLogged == true
+    if (d.finePrint == null && d.phase == null && !signUsed) return
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -143,6 +144,14 @@ fun CycleFootnotes(state: HomeUiState, modifier: Modifier = Modifier) {
                 ),
                 style = if (copperIud) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
                 fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (signUsed) {
+            Text(
+                text = stringResource(R.string.home_wheel_sign_caution),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -531,7 +540,9 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
     val masked = state.masksMenstruation
     val historyLine: String? = if (prediction != null) {
         val confidence = when (prediction.confidence) {
-            PredictionConfidence.LOW -> stringResource(R.string.home_wheel_conf_low)
+            PredictionConfidence.LOW -> stringResource(
+                if (prediction.latestStartEpochDay < state.todayEpochDay) R.string.home_wheel_conf_low_passed else R.string.home_wheel_conf_low,
+            )
             PredictionConfidence.MODERATE -> stringResource(R.string.home_wheel_conf_moderate)
             PredictionConfidence.HIGH -> stringResource(R.string.home_wheel_conf_high)
         }
@@ -539,6 +550,12 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
         when (prediction.reason) {
             PredictionReason.PACK_SCHEDULE -> stringResource(R.string.home_wheel_history_pack, confidence)
             PredictionReason.EMERGENCY_PILL -> stringResource(R.string.home_wheel_history_emergency_pill)
+            PredictionReason.OVULATION_SIGN ->
+                pluralStringResource(R.plurals.home_wheel_history_ovulation_sign, count, count, confidence)
+            PredictionReason.RUNNING_LONG -> {
+                val days = (prediction.latestStartEpochDay - state.todayEpochDay).toInt()
+                pluralStringResource(R.plurals.home_wheel_history_running_long, days, days)
+            }
             PredictionReason.AFTER_STOPPING ->
                 pluralStringResource(R.plurals.home_wheel_history_after_stopping, count, count, confidence)
             else -> pluralStringResource(
@@ -607,9 +624,10 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
             val today = state.todayEpochDay
             val earliest = (prediction.earliestStartEpochDay - today).toInt()
             val latest = (prediction.latestStartEpochDay - today).toInt()
-            val likely = (prediction.likelyStartEpochDay - today).toInt()
+            // Measured from the first estimate: the updated one always lies ahead.
+            val likely = (prediction.expectedStartEpochDay - today).toInt()
             when {
-                latest < 0 -> {
+                latest < 0 || prediction.reason == PredictionReason.RUNNING_LONG -> {
                     val daysPast = (-likely).coerceAtLeast(0)
                     WheelCenter(
                         stringResource(if (masked) R.string.home_wheel_later_masked else R.string.home_wheel_later),
