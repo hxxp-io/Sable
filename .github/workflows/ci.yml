@@ -62,8 +62,8 @@ jobs:
           # build-tools it requires itself.
           packages: platform-tools
 
-      - name: Assemble debug
-        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Assemble debug, and beta (what release.yml sends to testers)
+        run: ./gradlew :app:assembleDebug :app:assembleBeta --stacktrace
 
       - name: JVM unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace

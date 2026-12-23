@@ -40,6 +40,9 @@ val releaseSigningAvailable = releaseStoreFilePath != null &&
     rootProject.file(releaseStoreFilePath).exists()
 
 
+// Set by .github/workflows/release.yml: the number of commits on main, so each release can update the last.
+val releaseVersionCode = providers.gradleProperty("sableVersionCode").orNull?.toInt()
+
 android {
     // Code namespace = the Kotlin package (com.hxxp.sable). Kept equal to applicationId now that the
     // full package rename off the old com.example.sable placeholder is done.
@@ -53,8 +56,8 @@ android {
         applicationId = "com.hxxp.sable"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = releaseVersionCode ?: 1
+        versionName = "0.1.0" + (releaseVersionCode?.let { "-beta.$it" } ?: "")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -100,6 +103,13 @@ android {
             versionNameSuffix = "-debug"
             // NOTE (Part F.3): destructive migration fallback is NOT enabled even in debug. The
             // migration framework + MigrationTestHelper tests are the mechanism, never data wiping.
+        }
+        // What testers get (.github/workflows/release.yml): the debug build's package id and signing key, so it
+        // updates the app they already have, but not debuggable, because their data is real (Part E).
+        create("beta") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            versionNameSuffix = null
         }
     }
 

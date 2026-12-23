@@ -223,3 +223,44 @@ generated per §7.2 — which is the honest state.
 **Still outstanding:** the true over-the-top *upgrade* test (install release vN with data → install
 vN+1 over it → confirm every row survives) needs two version codes and a real key, so it belongs to
 the first genuine release. The encrypted `MigrationTestHelper` suite covers the 1→5 chain meanwhile.
+
+---
+
+## 8. Automatic tester releases (`.github/workflows/release.yml`)
+
+When a pull request is merged into `main` and every check on the merged code passes, the workflow builds the
+APK and publishes it under the repository's **Releases** as `v0.1.0-beta.<commits on main>`. Pushing straight
+to `main` releases nothing by itself, but that code is part of the next release. GitHub runs the copy of the
+workflow that is on `main`.
+
+**It publishes the `beta` build**: the debug build's package (`com.hxxp.sable.debug`) and signing key, so it
+updates the app testers have, but not debuggable. The build stops if the APK carries any other key: phones
+refuse such an update, and uninstalling first erases the tester's data. The real release build waits for the upload key (section 7.2) and
+for testers to move over with Backup & restore.
+
+**One-time setup.** The key goes in the repository secret `SABLE_BETA_KEYSTORE_B64`. From PowerShell on the PC
+that has it (backup: `D:\Projects\Sable Signing Keys`):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | gh secret set SABLE_BETA_KEYSTORE_B64 --repo hxxp-io/Sable
+```
+
+Treat that file as a real key: its password is Android's well-known default, so whoever has the file can sign an
+update that testers' phones accept. Anyone who can push to the repository can use the secret in a workflow.
+
+**If a release fails**, nothing is published. For a missing secret or an outage, use *Re-run failed jobs* on that
+Release run. A re-run builds the same commit with the same workflow, so any other fix needs a new pull request,
+which gets its own release. A build older than the newest release is never published.
+
+**The version number is the commit count**, so rewriting `main`'s history can lower it. If that is ever done, add
+an offset to the count in the workflow, or no release will go out until the count catches up.
+
+**Before merging**, do the Part F.6 upgrade test: the workflow checks the key and version, and CI tests the
+database migrations, but neither installs the new APK over the last one.
+
+**The repository is private**, so only people with access to it can download from its Releases. Send other
+testers the APK directly.
+
+**Local builds have version code 1**, and Android won't install them over a released one. On a test device, build
+with a higher number instead: `gradle :app:assembleDebug -PsableVersionCode=9999`. Never send that APK to a
+tester: they couldn't install any later release without uninstalling, which erases their data.
