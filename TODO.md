@@ -34,8 +34,8 @@
       minified build (log → reopen → export → import).
 - [ ] Over-the-top upgrade test with two real, signed version codes (Part F.6). (Debug builds tested 2026-12-23:
       schema v5 with demo data → v6 installed over it, every table identical by row count and hash.)
-- [ ] Test releases: put the testers' key in the GitHub secret `SABLE_BETA_KEYSTORE_B64` (`docs/BUILD_SETUP.md`
-      section 8). Merges to `main` publish nothing until then.
+- [ ] Test releases: check the first real run, on the next pull request merged into `main` (`docs/BUILD_SETUP.md`
+      section 8). The signing key is in GitHub's secrets since 2026-12-23.
 - [ ] Have the release workflow install the new APK over the previous release on an emulator before publishing
       (Part F.6; a manual step until then).
 - [ ] Beta testers run the DEBUG or `beta` build (`com.hxxp.sable.debug`, signed with this PC's debug key).
