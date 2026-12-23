@@ -127,11 +127,38 @@ object Migrations {
         }
     }
 
+    /**
+     * v5 → v6 (Birth control history). ADDITIVE: creates `contraception_uses` and copies the method the
+     * profile already names into it, with no dates because none were ever asked for. The profile column is
+     * only read, so every prior row survives untouched (Part F). SQL copied VERBATIM from Room's 6.json.
+     */
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `contraception_uses` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `method_code` INTEGER NOT NULL, " +
+                    "`schedule_code` INTEGER, `start_date` INTEGER, `end_date` INTEGER, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_contraception_uses_start_date` " +
+                    "ON `contraception_uses` (`start_date`)",
+            )
+            // 1 = ContraceptionType.NONE, written out because a migration must never change with the enum.
+            db.execSQL(
+                "INSERT INTO `contraception_uses` (`method_code`, `created_at`, `updated_at`) " +
+                    "SELECT `contraception_type_code`, `updated_at`, `updated_at` FROM `user_profile` " +
+                    "WHERE `contraception_type_code` IS NOT NULL AND `contraception_type_code` <> 1",
+            )
+        }
+    }
+
     /** All migrations, applied by [com.hxxp.sable.data.db.SableDatabaseFactory]. Chain 1→N must be complete. */
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_4,
         MIGRATION_4_5,
+        MIGRATION_5_6,
     )
 }

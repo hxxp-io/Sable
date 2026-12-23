@@ -2,6 +2,7 @@ package com.hxxp.sable.domain.cycle
 
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
 import kotlin.math.roundToInt
 
 /** One completed cycle: a period start whose NEXT start is known, so its length is defined (FREQUENCY). */
@@ -9,6 +10,8 @@ data class CycleLengthPoint(
     val index: Int, // 1-based chronological index (for chart labels / the data-table alternative)
     val startEpochDay: Long,
     val lengthDays: Int, // start-to-next-start
+    /** False when it was shaped by birth control in a way today's cycle isn't: charted, but in no statistic. */
+    val counts: Boolean = true,
 )
 
 /** One period whose bleeding duration is known (its end date was logged) — the DURATION axis. */
@@ -16,6 +19,7 @@ data class PeriodDurationPoint(
     val index: Int,
     val startEpochDay: Long,
     val durationDays: Int, // inclusive: end − start + 1
+    val counts: Boolean = true, // see [CycleLengthPoint.counts]
 )
 
 /**
@@ -46,7 +50,9 @@ data class CycleHistory(
     val cycleLengthMinDays: Int?,
     val cycleLengthMaxDays: Int?,
     // REGULARITY (needs ≥2 completed cycles):
-    val cycleLengthVariationDays: Int?, // max − min
+    // Judged over the FIGO reference window with probable un-logged skips excluded, so it agrees
+    // with CycleFlagEngine. The CHARTS above intentionally keep every logged cycle.
+    val cycleLengthVariationDays: Int?, // max − min over the regularity window
     val isRegular: Boolean?, // vs the age-banded threshold; null until enough data
     val regularityThresholdDays: Int, // the threshold used, exposed so the UI can explain the "why"
     // DURATION summary (needs ≥1 period with an end date):
@@ -55,11 +61,14 @@ data class CycleHistory(
     val bleedingDurationMaxDays: Int?,
     // Counts for data-sufficiency gating:
     val periodCount: Int,
-    val completedCycleCount: Int,
+    val completedCycleCount: Int, // only cycles that count (see [CycleLengthPoint.counts])
     val durationSampleCount: Int,
 ) {
     /** False on first run (no periods) → Insights shows the first-run privacy welcome / empty state. */
     val hasAnyData: Boolean get() = periodCount > 0
+
+    /** True when birth control keeps some charted cycles out of the summary, which the screen then says. */
+    val someLeftOut: Boolean get() = cycleLengths.any { !it.counts } || periodDurations.any { !it.counts }
 }
 
 /**
@@ -69,10 +78,18 @@ data class CycleHistory(
  */
 object CycleHistoryCalculator {
 
+    /**
+     * @param regularityWindowStartEpochDay first day of the FIGO reference window used for the
+     *   REGULARITY verdict only. Null keeps the legacy all-history behaviour (used by tests and by
+     *   callers that have no calendar context); production passes the ~6-month AUB window start.
+     * @param timeline which cycles match the user's birth control now; the rest are only charted.
+     */
     fun compute(
         periods: List<PeriodEntity>,
         todayEpochDay: Long,
         ageYears: Int?,
+        regularityWindowStartEpochDay: Long? = null,
+        timeline: ContraceptionTimeline = ContraceptionTimeline.EMPTY,
     ): CycleHistory {
         val sorted = periods.sortedBy { it.startDate }
         val threshold = ClinicalConstants.regularityVariationMaxDays(ageYears)
@@ -85,27 +102,56 @@ object CycleHistoryCalculator {
                         index = i + 1,
                         startEpochDay = sorted[i].startDate,
                         lengthDays = (sorted[i + 1].startDate - sorted[i].startDate).toInt(),
+                        counts = timeline.cycleCounts(sorted[i].startDate, sorted[i + 1].startDate),
                     ),
                 )
             }
         }
-        val lengths = cyclePoints.map { it.lengthDays }
+        val counted = cyclePoints.filter { it.counts }
+        val lengths = counted.map { it.lengthDays }
 
         // Durations: every period whose end date was logged (independent of cycle completion).
         val durationPoints = buildList {
             var idx = 0
             for (p in sorted) {
                 val d = CycleCalculations.bleedingDurationDays(p.startDate, p.endDate)
-                if (d != null) add(PeriodDurationPoint(index = ++idx, startEpochDay = p.startDate, durationDays = d))
+                if (d != null) {
+                    add(PeriodDurationPoint(++idx, p.startDate, d, counts = timeline.periodCounts(p.startDate)))
+                }
             }
         }
-        val durations = durationPoints.map { it.durationDays }
+        val durations = durationPoints.filter { it.counts }.map { it.durationDays }
 
         // Ongoing cycle = the most recent start (no next start yet). Cycle day only if it has begun.
         val ongoingStart = sorted.lastOrNull()?.startDate
         val ongoingDay = ongoingStart?.takeIf { it <= todayEpochDay }?.let { (todayEpochDay - it + 1).toInt() }
 
-        val variation = CycleCalculations.cycleLengthVariationDays(lengths) // null if < 2 lengths
+        // REGULARITY is judged on a DIFFERENT set from the charts, and deliberately so.
+        //
+        // It used to be max-min over ALL logged history with no skip guard, which made it wrong in two
+        // compounding ways. max-min is monotone non-decreasing, so the verdict could only ever get
+        // worse as a user logged more - one unusual cycle years ago marked her irregular forever. And a
+        // single un-logged period (two 28-day cycles recorded as one 56-day one) is absence of data,
+        // not evidence of variability, yet it moved the spread by 28 days.
+        //
+        // The flag engine on the SAME screen already windows and skip-guards, so the summary line and
+        // the clinician flag could state opposite things about the same cycles. Both now apply the FIGO
+        // reference window and CycleCalculations.isLikelyUnloggedSkip.
+        //
+        // The CHARTS keep every point: they are a descriptive record of what she logged, and silently
+        // hiding cycles from a chart would be its own dishonesty. Only the VERDICT is windowed.
+        val regularityLengths = counted
+            .filter { regularityWindowStartEpochDay == null || it.startEpochDay >= regularityWindowStartEpochDay }
+            .map { it.lengthDays }
+            .let { inWindow ->
+                val windowMedian = inWindow.medianOrNull()?.toDouble()
+                if (windowMedian == null) {
+                    inWindow
+                } else {
+                    inWindow.filterNot { CycleCalculations.isLikelyUnloggedSkip(it, windowMedian) }
+                }
+            }
+        val variation = CycleCalculations.cycleLengthVariationDays(regularityLengths) // null if < 2
 
         return CycleHistory(
             cycleLengths = cyclePoints,
@@ -122,13 +168,13 @@ object CycleHistoryCalculator {
             bleedingDurationMinDays = durations.minOrNull(),
             bleedingDurationMaxDays = durations.maxOrNull(),
             periodCount = sorted.size,
-            completedCycleCount = cyclePoints.size,
-            durationSampleCount = durationPoints.size,
+            completedCycleCount = counted.size,
+            durationSampleCount = durations.size,
         )
     }
 
     /** Median rounded to the nearest whole day, or null for an empty list. */
-    private fun List<Int>.medianOrNull(): Int? {
+    internal fun List<Int>.medianOrNull(): Int? {
         if (isEmpty()) return null
         val s = sorted()
         val mid = s.size / 2

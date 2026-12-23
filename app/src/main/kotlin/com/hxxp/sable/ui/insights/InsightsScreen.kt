@@ -42,21 +42,29 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.export.DoctorSummaryContent
 import com.hxxp.sable.data.export.DoctorSummaryPdfWriter
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.CycleCalculations
 import com.hxxp.sable.domain.cycle.CycleFlag
 import com.hxxp.sable.domain.cycle.CycleFlagCode
 import com.hxxp.sable.domain.cycle.CycleHistory
+import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistory
+import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
 import com.hxxp.sable.domain.cycle.HmbTier
 import com.hxxp.sable.domain.cycle.PbacCycleScore
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
+import com.hxxp.sable.domain.prediction.PredictionTrackRecord
+import com.hxxp.sable.ui.common.birthControlEffectsRes
 import com.hxxp.sable.ui.common.flowLabel
+import com.hxxp.sable.ui.common.missedBleedAdviceRes
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -106,15 +114,20 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             modifier = Modifier.semantics { heading() },
         )
 
+        // Outside the has-data branch: someone may log an emergency pill before ever logging a period.
+        if (state.forecast.emergencyPillAdvice) EmergencyPillNote()
+
+        val missedBleedAdvice = state.forecast.missedBleedAdvice?.let(::missedBleedAdviceRes)
         val history = state.history
         if (history == null || !state.hasAnyData) {
+            missedBleedAdvice?.let { ForecastNote(it) }
             Text(
                 text = stringResource(R.string.insights_empty_body),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            if (state.maskingActive) MaskingNote()
+            if (state.maskingActive) MaskingNote(state.birthControl.current)
             TypicalCycleCard(history, state.flowHistory, state.maskingActive)
             // Doctor summary is a FIRST-CLASS action (Tier-2 #10 / UX §5): near the top, ≤2 taps, behind
             // an explicit plaintext-honesty dialog — the one sanctioned unencrypted artifact (Part E).
@@ -123,20 +136,20 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
             // pattern is the most actionable thing on this page when it fires, and burying it below three
             // charts would cost the user two screens of scrolling. They are rare and take no space when
             // nothing trips (deliberate deviation from INSIGHTS-PLAN.md §1's Summary→Trends→Flags order).
-            if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive)
+            if (state.flags.isNotEmpty()) FlagsSection(state.flags, state.maskingActive, state.settlingMonthsForProlonged())
             // The HMB/anemia SCREEN (Phase 2.4, SCIENCE §5) — per-cycle, so it sits with the flags but is
             // deliberately its own card: a screen with a stated score, not a FIGO majority-window pattern.
             state.hmbScore?.takeIf { it.tier != HmbTier.BELOW_SCREEN }?.let {
-                HmbScreenCard(it, state.maskingActive)
+                HmbScreenCard(it, state.maskingActive, state.settlingMonthsForHeavy(it))
             }
             // Forward look (INSIGHTS-PLAN.md 3.1). Sits below the flags — a "worth mentioning" pattern
             // outranks planning — and above the trends, since "what's next" is why most people open this.
-            // R4/A5: on a progestin-only-class method no window can honestly exist — say why, once,
-            // calmly. The descriptive charts below remain: they are her logged pattern, not a guess.
-            if (state.predictionSuppressedByMethod) MethodForecastNote()
-            // The VM forces prediction null when suppressed; the extra guard makes note+window mutually
-            // exclusive even against a future producer bug (they contradict each other on screen).
-            state.prediction?.takeIf { !state.predictionSuppressedByMethod }?.let { prediction ->
+            // When birth control means there is no window to show, say why, once, calmly. The descriptive
+            // charts below remain: they are her logged pattern, not a guess.
+            state.forecast.noForecast?.let {
+                NoForecastNote(it, missedBleedAdvice)
+            }
+            state.forecast.prediction?.let { prediction ->
                 val daysSince = history.ongoingCycleStartEpochDay
                     ?.let { start -> (state.todayEpochDay - start).toInt() }
                 ForecastCard(
@@ -151,17 +164,34 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
                     daysSinceLastStart = daysSince,
                     startedByNowTenths = daysSince?.let {
                         CycleCalculations.tenthsOfCyclesStartedWithin(
-                            history.cycleLengths.map { c -> c.lengthDays },
+                            history.cycleLengths.filter { c -> c.counts }.map { c -> c.lengthDays },
                             it,
                         )
                     },
+                    missedBleedAdvice = missedBleedAdvice,
                 )
+            }
+            if (state.trackRecord.isReady) TrackRecordCard(state.trackRecord)
+            if (state.symptomPatterns.hasSymptomLogs) {
+                SymptomPatternCard(state.symptomPatterns, state.maskingActive)
             }
             // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
             if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history, state.maskingActive)
             if (state.flowHistory.perCyclePeaks.size >= MIN_CHART_POINTS) FlowTrendChartCard(state.flowHistory)
         }
+
+        // The medical disclaimer closes the page unconditionally — including in the empty state, so it
+        // is present from first launch. Insights is where Sable does its most clinical-sounding talking
+        // (FIGO reference ranges, "worth mentioning to a clinician" flags, an HMB/anemia screen), so
+        // Part D #5's "the app never diagnoses" needs to be visible HERE, not only inside an exported
+        // PDF the user may never generate.
+        Text(
+            text = stringResource(R.string.disclaimer_short),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 
@@ -203,6 +233,7 @@ private fun DoctorSummaryAction(state: InsightsUiState) {
             pbacScores = state.pbacScores,
             maskingActive = state.maskingActive,
             todayEpochDay = state.todayEpochDay,
+            birthControl = state.birthControl.uses,
         )
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
@@ -259,14 +290,22 @@ private fun DoctorSummaryAction(state: InsightsUiState) {
 }
 
 @Composable
-private fun MaskingNote() {
+private fun MaskingNote(use: ContraceptionUse?) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.insights_masking_note),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
-        )
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.insights_masking_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            use?.let { birthControlEffectsRes(it.method, it.schedule) }?.let {
+                Text(
+                    text = stringResource(it),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -304,6 +343,15 @@ private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory, maskingActive: 
                 value = flowValue(flow),
                 sub = flowRangeText(flow),
             )
+            if (h.someLeftOut) {
+                Text(
+                    text = stringResource(
+                        if (maskingActive) R.string.insights_left_out_masked else R.string.insights_left_out,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -311,11 +359,28 @@ private fun TypicalCycleCard(h: CycleHistory, flow: FlowHistory, maskingActive: 
 // ── Forward forecast (Phase 3.1, SCIENCE-FRAMEWORK.md §1) ───────────────────────────────────────────
 
 /**
- * R4/A5's replacement for the forecast on progestin-only-class methods: breakthrough bleeding follows no
- * schedule, so instead of a window Sable says so — reassurance, not a gap. One merged TalkBack node.
+ * What stands in for the forecast when birth control means there isn't one. "Still learning" gets only the
+ * missed bleed advice, if any: the wheel and the summary above already ask for more logging.
  */
 @Composable
-private fun MethodForecastNote() {
+private fun NoForecastNote(reason: NoForecast, missedBleedAdvice: Int?) = when (reason) {
+    NoForecast.STILL_LEARNING -> if (missedBleedAdvice != null) ForecastNote(missedBleedAdvice) else Unit
+    NoForecast.METHOD_HAS_NO_RHYTHM -> ForecastNote(R.string.insights_forecast_method_note)
+    NoForecast.NO_PLANNED_BREAK -> ForecastNote(R.string.insights_forecast_no_break_note)
+    NoForecast.AFTER_STOPPING ->
+        ForecastNote(*listOfNotNull(R.string.insights_forecast_after_stopping_note, missedBleedAdvice).toIntArray())
+    NoForecast.NOTHING_LOGGED_LATELY ->
+        ForecastNote(*listOfNotNull(R.string.insights_forecast_nothing_logged_note, missedBleedAdvice).toIntArray())
+}
+
+/** Shown for the weeks the advice covers, bleeding or not: bleeding after the pill can be mistaken for a period. */
+@Composable
+private fun EmergencyPillNote() =
+    ForecastNote(R.string.insights_emergency_pill_note, titleRes = R.string.tracker_opt_activity_emergency_pill)
+
+/** A titled note, read by TalkBack as one passage. */
+@Composable
+private fun ForecastNote(vararg bodyRes: Int, titleRes: Int = R.string.insights_forecast_title) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -324,12 +389,54 @@ private fun MethodForecastNote() {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = stringResource(R.string.insights_forecast_title),
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            bodyRes.forEach {
+                Text(
+                    text = stringResource(it),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** What past estimates were worth, good or bad: the user's own evidence for how far to trust the next one. */
+@Composable
+private fun TrackRecordCard(record: PredictionTrackRecord) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.insights_track_record_title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = stringResource(R.string.insights_forecast_method_note),
+                text = stringResource(R.string.insights_track_record_inside, record.scored, record.insideWindow),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = if (record.typicalMissDays == 0) {
+                    stringResource(R.string.insights_track_record_typical_same_day)
+                } else {
+                    pluralStringResource(
+                        R.plurals.insights_track_record_typical, record.typicalMissDays, record.typicalMissDays,
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.insights_track_record_width, record.typicalWidthDays),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.insights_track_record_how),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -356,13 +463,15 @@ private fun ForecastCard(
     ownTypicalCycleLengthDays: Int?,
     daysSinceLastStart: Int?,
     startedByNowTenths: Int?,
+    missedBleedAdvice: Int?,
 ) {
     var showHow by rememberSaveable { mutableStateOf(false) }
     // Three window states, flipping at the same instants as the Cycle wheel: UPCOMING, OPEN ("any day
     // now" — entered at the LIKELY day, exactly like the wheel's "Any day" state, so the two surfaces
     // can never disagree mid-window), PASSED (past tense + honest re-centring).
     val windowHasPassed = prediction.latestStartEpochDay < todayEpochDay
-    val windowIsOpen = !windowHasPassed && todayEpochDay >= prediction.likelyStartEpochDay
+    val runningLong = prediction.reason == PredictionReason.RUNNING_LONG
+    val windowIsOpen = !windowHasPassed && todayEpochDay >= prediction.expectedStartEpochDay
 
     // The one disclosure the band cannot make itself: when the window sits at odds with the "typical
     // cycle length" number shown in the summary card directly above (the engine leans on the RECENT
@@ -371,13 +480,15 @@ private fun ForecastCard(
     // gap: her displayed typical length lying at or beyond the edge of the displayed window. (The old
     // second gate — "prior holds half the estimate", n ≤ κ — retired itself when κ_mean was corrected
     // to its EB-derived 0.25: no cycle count is ≤ 0.25, and the prior now holds ≤20% from the first log.)
-    val halfWidthDays = (prediction.latestStartEpochDay - prediction.likelyStartEpochDay).toInt()
+    val halfWidthDays = (prediction.firstExpectedByEpochDay - prediction.expectedStartEpochDay).toInt()
     val ownPatternShiftDays = ownTypicalCycleLengthDays
         ?.let { abs(it - prediction.expectedCycleLengthDays) }
         ?: 0
     // Suppressed under masking: "your cycles have typically run N days" is a cycle-pattern read, and the
     // masked reason line directly above says Sable doesn't make one from method-driven bleeding (E1/E6).
-    val windowSitsOffOwnPattern = !maskingActive &&
+    // A sign of ovulation or a long cycle moved the window: its own line already says so.
+    val windowSitsOffOwnPattern = !maskingActive && !runningLong &&
+        prediction.reason != PredictionReason.OVULATION_SIGN &&
         ownTypicalCycleLengthDays != null &&
         ownPatternShiftDays >= halfWidthDays
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -416,7 +527,7 @@ private fun ForecastCard(
                     },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                if (windowHasPassed) {
+                if (windowHasPassed || runningLong) {
                     // Re-centre with her OWN empirical odds — calm, factual, never "late". Suppressed
                     // under masking ("your cycles" odds are a cycle-pattern read, E1/E6) and at 0 tenths,
                     // where "running longer than your usual" would contradict her own history.
@@ -431,6 +542,8 @@ private fun ForecastCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                if (windowHasPassed) {
                     Text(
                         text = stringResource(
                             if (maskingActive) R.string.insights_forecast_passed_masked
@@ -455,12 +568,18 @@ private fun ForecastCard(
                         )
                     }
                 }
+                if (missedBleedAdvice != null) {
+                    Text(
+                        text = stringResource(missedBleedAdvice),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 Text(
                     text = forecastWhy(prediction, maskingActive),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (windowSitsOffOwnPattern && ownTypicalCycleLengthDays != null) {
+                if (windowSitsOffOwnPattern) {
                     Text(
                         text = pluralStringResource(
                             R.plurals.insights_forecast_shift_note,
@@ -471,17 +590,28 @@ private fun ForecastCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // Every estimate a sign touched carries the caution; the ovulation reason above has its own.
+                if (prediction.ovulationSignLogged && prediction.reason != PredictionReason.OVULATION_SIGN) {
+                    Text(
+                        text = stringResource(R.string.home_wheel_sign_caution),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 // SCIENCE-FRAMEWORK.md §1 requires a VISIBLE confidence level beside the range, and the
                 // reason is not a stand-in: the engine can rate a REGULAR-reason user only MODERATE.
                 Text(
-                    text = forecastConfidence(prediction),
+                    text = forecastConfidence(prediction, windowHasPassed),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (showHow) {
                 Text(
-                    text = stringResource(R.string.insights_forecast_how_body),
+                    text = stringResource(
+                        if (prediction.reason == PredictionReason.PACK_SCHEDULE) R.string.insights_forecast_how_body_pack
+                        else R.string.insights_forecast_how_body,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -515,7 +645,22 @@ private fun ForecastCard(
  * collapses too, since E6 gates life-stage reads off a hormonal method outright.
  */
 @Composable
-private fun forecastWhy(prediction: NextPeriodPrediction, maskingActive: Boolean): String = pluralStringResource(
+private fun forecastWhy(prediction: NextPeriodPrediction, maskingActive: Boolean): String = when (prediction.reason) {
+    PredictionReason.PACK_SCHEDULE -> stringResource(R.string.insights_forecast_why_pack)
+    PredictionReason.EMERGENCY_PILL -> stringResource(R.string.insights_forecast_why_emergency_pill)
+    PredictionReason.OVULATION_SIGN -> stringResource(R.string.insights_forecast_why_ovulation_sign)
+    PredictionReason.RUNNING_LONG ->
+        stringResource(R.string.insights_forecast_why_running_long, formatShortDate(prediction.firstExpectedByEpochDay))
+    PredictionReason.AFTER_STOPPING -> pluralStringResource(
+        R.plurals.insights_forecast_why_after_stopping,
+        prediction.basedOnCycleCount,
+        prediction.basedOnCycleCount,
+    )
+    else -> forecastWhyFromCycles(prediction, maskingActive)
+}
+
+@Composable
+private fun forecastWhyFromCycles(prediction: NextPeriodPrediction, maskingActive: Boolean): String = pluralStringResource(
     when {
         maskingActive && prediction.reason == PredictionReason.STILL_LEARNING ->
             R.plurals.insights_forecast_why_still_learning_masked
@@ -526,6 +671,9 @@ private fun forecastWhy(prediction: NextPeriodPrediction, maskingActive: Boolean
             PredictionReason.SOMEWHAT_VARIABLE -> R.plurals.insights_forecast_why_somewhat_variable
             PredictionReason.IRREGULAR -> R.plurals.insights_forecast_why_irregular
             PredictionReason.LIFESTAGE_VARIABLE -> R.plurals.insights_forecast_why_lifestage
+            PredictionReason.PACK_SCHEDULE, PredictionReason.EMERGENCY_PILL, PredictionReason.AFTER_STOPPING,
+            PredictionReason.OVULATION_SIGN, PredictionReason.RUNNING_LONG ->
+                error("explained by forecastWhy")
         }
     },
     prediction.basedOnCycleCount,
@@ -538,9 +686,16 @@ private fun forecastWhy(prediction: NextPeriodPrediction, maskingActive: Boolean
  * compact chip phrase, this needs a standalone line).
  */
 @Composable
-private fun forecastConfidence(prediction: NextPeriodPrediction): String = stringResource(
+private fun forecastConfidence(prediction: NextPeriodPrediction, windowHasPassed: Boolean): String = stringResource(
     when (prediction.confidence) {
-        PredictionConfidence.LOW -> R.string.insights_forecast_confidence_low
+        PredictionConfidence.LOW ->
+            if (windowHasPassed || prediction.reason == PredictionReason.EMERGENCY_PILL ||
+                prediction.reason == PredictionReason.RUNNING_LONG
+            ) {
+                R.string.insights_forecast_confidence_low_this_cycle
+            } else {
+                R.string.insights_forecast_confidence_low
+            }
         PredictionConfidence.MODERATE -> R.string.insights_forecast_confidence_moderate
         PredictionConfidence.HIGH -> R.string.insights_forecast_confidence_high
     },
@@ -550,7 +705,7 @@ private fun forecastConfidence(prediction: NextPeriodPrediction): String = strin
 
 /** The "worth mentioning" section. Rendered only when something actually tripped — never as an empty shell. */
 @Composable
-private fun FlagsSection(flags: List<CycleFlag>, maskingActive: Boolean) {
+private fun FlagsSection(flags: List<CycleFlag>, maskingActive: Boolean, settlingMonths: Int?) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = stringResource(R.string.insights_flags_title),
@@ -562,7 +717,7 @@ private fun FlagsSection(flags: List<CycleFlag>, maskingActive: Boolean) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        flags.forEach { FlagCard(it, maskingActive) }
+        flags.forEach { FlagCard(it, maskingActive, settlingMonths) }
     }
 }
 
@@ -573,7 +728,7 @@ private fun FlagsSection(flags: List<CycleFlag>, maskingActive: Boolean) {
  * "worth noting", not alarms. Announced as one TalkBack node so the nudge is never heard in isolation.
  */
 @Composable
-private fun FlagCard(flag: CycleFlag, maskingActive: Boolean) {
+private fun FlagCard(flag: CycleFlag, maskingActive: Boolean, settlingMonths: Int?) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -593,6 +748,9 @@ private fun FlagCard(flag: CycleFlag, maskingActive: Boolean) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (flag.code == CycleFlagCode.PROLONGED_BLEEDING) {
+                    settlingMonths?.let { SettlingNote(R.string.insights_flag_new_method, it) }
+                }
                 Text(
                     text = stringResource(R.string.insights_flag_clinician_nudge),
                     style = MaterialTheme.typography.bodyMedium,
@@ -648,7 +806,7 @@ private fun flagWhy(flag: CycleFlag, maskingActive: Boolean): String = when (fla
  * clinician nudge. One merged TalkBack node so the nudge is never heard apart from its context.
  */
 @Composable
-private fun HmbScreenCard(score: PbacCycleScore, maskingActive: Boolean) {
+private fun HmbScreenCard(score: PbacCycleScore, maskingActive: Boolean, settlingMonths: Int?) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -680,6 +838,7 @@ private fun HmbScreenCard(score: PbacCycleScore, maskingActive: Boolean) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                settlingMonths?.let { SettlingNote(R.string.insights_flag_new_copper_iud, it) }
                 Text(
                     text = stringResource(R.string.insights_hmb_screen_note),
                     style = MaterialTheme.typography.bodySmall,
@@ -692,6 +851,28 @@ private fun HmbScreenCard(score: PbacCycleScore, maskingActive: Boolean) {
             }
         }
     }
+}
+
+/** Set only when every bleed behind the flag came after the method began. */
+private fun InsightsUiState.settlingMonthsForProlonged(): Int? {
+    val flagged = flags.firstOrNull { it.code == CycleFlagCode.PROLONGED_BLEEDING } ?: return null
+    val long = history?.periodDurations.orEmpty().filter { it.durationDays > flagged.thresholdDays }
+    return birthControl.settlingMonthsFor(long.takeLast(flagged.affectedCount).map { it.startEpochDay })
+}
+
+/** Heavier bleeding at first is known for the copper IUD only. */
+private fun InsightsUiState.settlingMonthsForHeavy(score: PbacCycleScore): Int? =
+    birthControl.settlingMonthsFor(listOf(score.startEpochDay))
+        .takeIf { birthControl.current?.method == ContraceptionType.COPPER_IUD }
+
+/** Context for a bleeding flag on a new method. It never replaces the clinician line. */
+@Composable
+private fun SettlingNote(textRes: Int, months: Int) {
+    Text(
+        text = stringResource(textRes, months),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** One stat: label + value (+ optional range sub-line), announced together as one TalkBack node. */
@@ -788,7 +969,8 @@ private fun CycleLengthChartCard(h: CycleHistory) {
     val values = h.cycleLengths.map { it.lengthDays }
     val min = values.min()
     val max = values.max()
-    val median = h.typicalCycleLengthDays ?: min
+    // Everything charted, which can be more than the summary's "typical" counts.
+    val median = with(CycleHistoryCalculator) { values.medianOrNull() } ?: min
     val bandLow = ClinicalConstants.CYCLE_LENGTH_NORMAL_MIN_DAYS
     val bandHigh = ClinicalConstants.CYCLE_LENGTH_NORMAL_MAX_DAYS
     val takeaway = if (min == max) {
@@ -831,7 +1013,7 @@ private fun DurationChartCard(h: CycleHistory, maskingActive: Boolean) {
     val values = h.periodDurations.map { it.durationDays }
     val min = values.min()
     val max = values.max()
-    val median = h.typicalBleedingDurationDays ?: min
+    val median = with(CycleHistoryCalculator) { values.medianOrNull() } ?: min
     val ref = ClinicalConstants.BLEEDING_DURATION_NORMAL_MAX_DAYS
     val takeaway = if (min == max) {
         pluralStringResource(
@@ -884,9 +1066,10 @@ private fun DurationChartCard(h: CycleHistory, maskingActive: Boolean) {
 @Composable
 private fun FlowTrendChartCard(flow: FlowHistory) {
     val peaks = flow.perCyclePeaks
-    val lightest = flow.lightestPeak ?: return
-    val heaviest = flow.heaviestPeak ?: return
-    val typical = flow.typicalPeak ?: lightest
+    val codes = peaks.map { it.peak.code }
+    val lightest = FlowIntensity.fromCode(codes.minOrNull()) ?: return
+    val heaviest = FlowIntensity.fromCode(codes.maxOrNull()) ?: return
+    val typical = with(FlowHistoryCalculator) { FlowIntensity.fromCode(codes.medianCodeOrNull()) } ?: lightest
     val lightestLabel = flowLabel(lightest)
     val heaviestLabel = flowLabel(heaviest)
     val typicalLabel = flowLabel(typical)
@@ -935,17 +1118,30 @@ private const val MIN_CHART_POINTS = 2
 private const val TENTHS_ALL = 10
 private const val Y_PAD = 2 // days of vertical headroom around the band/data
 
-private val insightsDateFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-private fun formatShortDate(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(insightsDateFormatter)
+/**
+ * Built per call rather than held in a top-level val.
+ *
+ * DateTimeFormatter captures the locale at CONSTRUCTION, and a top-level val is constructed once when
+ * the class loads - so the formatter kept the locale the process started with and ignored a runtime
+ * locale change for the life of the process (lint: ConstantLocale). Constructing per call is cheap
+ * next to the recomposition that triggered it, and always reflects the current locale.
+ */
+private fun insightsDateFormatter(): DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+
+private fun formatShortDate(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).format(insightsDateFormatter())
 
 // Localized month + year (e.g. "Sep 2025") for the charts' x-axis frame of reference. java.time has no
 // month+year FormatStyle, so the pattern comes from the platform's locale-aware skeleton resolver.
-private val axisMonthFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(
-    DateFormat.getBestDateTimePattern(Locale.getDefault(), "yMMM"),
-    Locale.getDefault(),
-)
+private fun axisMonthFormatter(): DateTimeFormatter {
+    // Resolved against the CURRENT default locale on every call - see insightsDateFormatter().
+    val locale = Locale.getDefault()
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMM"), locale)
+}
 
-private fun formatAxisMonth(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(axisMonthFormatter)
+private fun formatAxisMonth(epochDay: Long): String =
+    LocalDate.ofEpochDay(epochDay).format(axisMonthFormatter())
 
 /** The spoken twin of the charts' visible x-axis span, appended to each chart's collapsed description. */
 @Composable

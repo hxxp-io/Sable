@@ -43,7 +43,7 @@ enum class TrackerCategory(val code: Int, val singleSelect: Boolean) {
      *  • Additive with NO schema change (that is this model's whole purpose), so it needs no Room
      *    migration and cannot invalidate an already-exported encrypted backup (Part F).
      *
-     * Rendered by its own surface under Today's flow, NOT by the tracker grid — see
+     * Rendered by its own surface under Today's flow, NOT among the daily trackers — see
      * `TrackerGroup.CATEGORIES_RENDERED_ELSEWHERE`.
      */
     FLOW_COLOR(12, singleSelect = true),
@@ -170,6 +170,8 @@ enum class TrackerOption(val category: TrackerCategory, val code: Int) {
     ACTIVITY_VACCINATION(TrackerCategory.ACTIVITY_EVENT, 10),
     ACTIVITY_POOR_SLEEP(TrackerCategory.ACTIVITY_EVENT, 11),
     ACTIVITY_WORKED_LATE(TrackerCategory.ACTIVITY_EVENT, 12),
+    /** Can shift the next period, so the cycle it falls in is left out of estimates (CycleForecaster). */
+    ACTIVITY_EMERGENCY_PILL(TrackerCategory.ACTIVITY_EVENT, 13),
 
     // ── Fitness / physical activity (multi-select) ────────────────────────────
     FITNESS_NONE(TrackerCategory.FITNESS, 1),

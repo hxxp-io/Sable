@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -7,6 +8,37 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Release signing credentials (Part E: NO key material in version control).
+//
+// Resolution order, first hit wins:
+//   1. keystore.properties at the repo root  — GITIGNORED; the local-developer path.
+//   2. SABLE_* environment variables         — the CI path (GitHub Actions secrets).
+// If neither supplies a complete set, no release signingConfig is created and
+// `assembleRelease`/`bundleRelease` produce an UNSIGNED artifact rather than failing the
+// whole build — so debug work and CI without secrets still function. `verifyReleaseSigning`
+// (below) is the gate that turns a missing config into a loud error when it actually matters.
+// ─────────────────────────────────────────────────────────────────────────────
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+}
+
+fun signingValue(propertyName: String, envName: String): String? =
+    (keystoreProps.getProperty(propertyName) ?: System.getenv(envName))?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = signingValue("storeFile", "SABLE_KEYSTORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "SABLE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "SABLE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "SABLE_KEY_PASSWORD")
+
+val releaseSigningAvailable = releaseStoreFilePath != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null &&
+    rootProject.file(releaseStoreFilePath).exists()
+
 
 android {
     // Code namespace = the Kotlin package (com.hxxp.sable). Kept equal to applicationId now that the
@@ -27,6 +59,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Created only when a complete credential set was resolved above. Never hardcode or commit
+        // these values — keystore.properties is gitignored and `keystore/` is excluded wholesale.
+        if (releaseSigningAvailable) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                // Both signature schemes: v1 for API 26-27, v2+ for 28+ (minSdk is 26).
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             // Part E (MASVS-CODE/RESILIENCE): shrink + obfuscate release; not debuggable.
@@ -37,10 +86,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // No signingConfig yet — release signing is set up with the developer identity (§B.8).
+            // Resolves to null when no credentials were supplied (see the note above the android
+            // block) — the build still succeeds, it just emits an unsigned artifact.
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             isMinifyEnabled = false
+            // A DISTINCT package id so a debug build and a release build coexist on one device.
+            // Without this, smoke-testing the R8-minified release build means uninstalling the debug
+            // app and destroying its data first — which is why the release variant had never been
+            // run. Keep the suffix: it is what makes release verification cheap.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             // NOTE (Part F.3): destructive migration fallback is NOT enabled even in debug. The
             // migration framework + MigrationTestHelper tests are the mechanism, never data wiping.
         }
@@ -69,6 +126,34 @@ kotlin {
 // Room Gradle plugin: export versioned schema JSONs to app/schemas and COMMIT them (Part F.3).
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+/**
+ * Release gate (Part F.6): fails loudly when a release artifact would be produced UNSIGNED.
+ *
+ * The signingConfig above degrades silently on purpose so that debug work and CI-without-secrets
+ * keep working. That silence is only safe if something else shouts before a build is shipped —
+ * this is that something. Run it before `bundleRelease` when you intend to upload:
+ *
+ *     gradle :app:verifyReleaseSigning :app:bundleRelease
+ */
+tasks.register("verifyReleaseSigning") {
+    group = "verification"
+    description = "Fails unless release signing credentials are configured (Part E / Part F.6)."
+    val available = releaseSigningAvailable
+    val propsPath = keystorePropsFile.absolutePath
+    doLast {
+        check(available) {
+            "Release signing is NOT configured - bundleRelease would emit an UNSIGNED artifact " +
+                "that Google Play rejects.\n" +
+                "Supply credentials one of two ways:\n" +
+                "  1. Create $propsPath (gitignored) with " +
+                "storeFile / storePassword / keyAlias / keyPassword.\n" +
+                "  2. Set SABLE_KEYSTORE_FILE / SABLE_KEYSTORE_PASSWORD / " +
+                "SABLE_KEY_ALIAS / SABLE_KEY_PASSWORD.\n" +
+                "See docs/BUILD_SETUP.md section 7. Do NOT commit the keystore or the properties file."
+        }
+    }
 }
 
 dependencies {

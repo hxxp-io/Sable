@@ -1,10 +1,14 @@
 package com.hxxp.sable.ui.home
 
 import com.hxxp.sable.data.db.entity.ContraceptionType
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
+import com.hxxp.sable.domain.contraception.ContraceptionUse
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.data.db.entity.PeriodEntity
-import com.hxxp.sable.data.db.entity.UserProfileEntity
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhase
+import com.hxxp.sable.domain.prediction.MissedBleedAdvice
+import com.hxxp.sable.domain.prediction.CycleSigns
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
 import com.hxxp.sable.domain.prediction.PredictionConfidence
@@ -39,6 +43,8 @@ class HomeUiStateBuilderTest {
             periodStartEpochDays: List<Long>,
             ageYears: Int?,
             todayEpochDay: Long,
+            leaveOutCycleStarts: Set<Long>,
+            signs: CycleSigns,
         ): NextPeriodPrediction? {
             val last = periodStartEpochDays.maxOrNull() ?: return null
             return NextPeriodPrediction(
@@ -58,29 +64,50 @@ class HomeUiStateBuilderTest {
             periodStartEpochDays: List<Long>,
             ageYears: Int?,
             todayEpochDay: Long,
+            leaveOutCycleStarts: Set<Long>,
+            signs: CycleSigns,
         ): NextPeriodPrediction? = null
     }
 
-    private fun profileWith(method: ContraceptionType?) = UserProfileEntity(
-        id = UserProfileEntity.SINGLETON_ID,
-        birthYear = 1995,
-        contraceptionTypeCode = method?.code,
-        createdAt = 0,
-        updatedAt = 0,
-    )
+    private fun on(method: ContraceptionType, emergencyPillDays: Set<Long> = emptySet()) =
+        ContraceptionTimeline(listOf(ContraceptionUse(1, method, null, null, null)), emergencyPillDays, today)
 
     private fun build(
         periods: List<PeriodEntity>,
-        profile: UserProfileEntity? = null,
+        timeline: ContraceptionTimeline = ContraceptionTimeline.EMPTY,
         predictor: PeriodPredictionEngine = engine,
     ) = buildHomeUiState(
         periods = periods,
         todayFlowIntensityCode = null,
-        profile = profile,
+        profile = null,
+        timeline = timeline,
         todayEpochDay = today,
         currentYear = currentYear,
         predictionEngine = predictor,
     )
+
+    @Test
+    fun safetyAdvice_reachesTheScreen() {
+        val periods = listOf(period(today - 100, today - 96), period(today - 72, today - 68), period(today - 44, today - 40))
+        assertNull("this tab may be seen by others; Insights has it", build(periods).missedBleedAdvice)
+        assertEquals(MissedBleedAdvice.COPPER_IUD, build(periods, on(ContraceptionType.COPPER_IUD)).missedBleedAdvice)
+        assertEquals(false, build(periods).emergencyPillAdvice)
+        assertEquals(true, build(periods, ContraceptionTimeline(emptyList(), setOf(today - 3), today)).emergencyPillAdvice)
+    }
+
+    @Test
+    fun fertileDays_areHiddenOnceAnOvulationSignIsLogged() {
+        val periods = listOf(period(today - 100, today - 96), period(today - 72, today - 68), period(today - 20, today - 16))
+        fun state(signs: CycleSigns) = buildHomeUiState(
+            periods = periods, todayFlowIntensityCode = null, profile = null,
+            timeline = ContraceptionTimeline(emptyList(), emptySet(), today), todayEpochDay = today, currentYear = currentYear,
+            predictionEngine = com.hxxp.sable.domain.prediction.PeriodPredictionEngineImpl(), signs = signs,
+        )
+        assertNotNull(state(CycleSigns.NONE).phase)
+        val signed = state(CycleSigns(positiveTestDays = setOf(today)))
+        assertEquals(true, signed.prediction!!.ovulationSignLogged)
+        assertNull("a guess from the calendar could say the fertile days are over", signed.phase)
+    }
 
     // ── The record-vs-live-state wiring (the regression guard) ────────────────
 
@@ -147,9 +174,9 @@ class HomeUiStateBuilderTest {
     fun progestinOnlyMethod_suppressesThePredictionAndMarksMasking() {
         val state = build(
             listOf(period(start = today - 2, end = today)),
-            profile = profileWith(ContraceptionType.IMPLANT),
+            timeline = on(ContraceptionType.IMPLANT),
         )
-        assertTrue(state.predictionSuppressedByMethod)
+        assertEquals(NoForecast.METHOD_HAS_NO_RHYTHM, state.noForecast)
         assertTrue(state.masksMenstruation)
         assertNull("no calendar can honestly predict breakthrough bleeding", state.prediction)
         assertNull("E6: no ovarian phases drawn on a suppressing method", state.phase)
@@ -162,20 +189,49 @@ class HomeUiStateBuilderTest {
         // bleed is still not menstruation, so the copy must relabel it (E1).
         val state = build(
             listOf(period(start = today - 2, end = today)),
-            profile = profileWith(ContraceptionType.COMBINED_PILL),
+            timeline = on(ContraceptionType.COMBINED_PILL),
         )
-        assertFalse(state.predictionSuppressedByMethod)
+        assertNull(state.noForecast)
         assertTrue(state.masksMenstruation)
         assertNotNull(state.prediction)
-        assertNull("E6: the method suppresses ovulation, so no phase is charted", state.phase)
+        assertNull("E6: its bleeding says nothing about ovulation, so no phase is charted", state.phase)
     }
 
     @Test
     fun noMethodOrCopperIud_doesNotMaskMenstruation() {
         val periods = listOf(period(start = today - 2, end = today))
-        assertFalse(build(periods, profile = null).masksMenstruation)
-        assertFalse(build(periods, profile = profileWith(null)).masksMenstruation)
-        assertFalse(build(periods, profile = profileWith(ContraceptionType.COPPER_IUD)).masksMenstruation)
-        assertFalse(build(periods, profile = profileWith(ContraceptionType.NONE)).masksMenstruation)
+        assertFalse(build(periods).masksMenstruation)
+        assertFalse(build(periods, timeline = on(ContraceptionType.COPPER_IUD)).masksMenstruation)
+        assertFalse(build(periods, timeline = on(ContraceptionType.OTHER)).masksMenstruation)
+    }
+
+    @Test
+    fun anEmergencyPillThisCycle_hidesTheFertileWindow_butKeepsAWiderEstimate() {
+        val state = build(
+            listOf(period(start = today - 10, end = today - 6)),
+            timeline = ContraceptionTimeline(emptyList(), setOf(today - 1), today),
+        )
+        assertNull(state.phase)
+        assertEquals(PredictionConfidence.LOW, state.prediction!!.confidence)
+    }
+
+    @Test
+    fun onAnUnknownMethod_thereIsAnEstimate_butNoFertileWindow() {
+        val periods = listOf(period(start = today - 38, end = today - 34), period(start = today - 10, end = today - 6))
+        assertNotNull(build(periods, timeline = on(ContraceptionType.COPPER_IUD)).phase)
+        val state = build(periods, timeline = on(ContraceptionType.OTHER))
+        assertNull(state.phase)
+        assertNotNull(state.prediction)
+    }
+
+    @Test
+    fun soonAfterStoppingAHormonalMethod_thereIsNoFertileWindow() {
+        val stopped = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, null, today - 400, today - 60)
+        val state = build(
+            listOf(period(start = today - 40, end = today - 36), period(start = today - 10, end = today - 6)),
+            timeline = ContraceptionTimeline(listOf(stopped), emptySet(), today),
+        )
+        assertNotNull(state.prediction)
+        assertNull(state.phase)
     }
 }

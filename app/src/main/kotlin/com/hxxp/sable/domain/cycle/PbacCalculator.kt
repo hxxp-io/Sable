@@ -51,18 +51,36 @@ data class PbacCycleScore(
  *
  * Sufficiency (DATA-INTERCONNECTIONS §8): a cycle is scorable only if ≥1 of its days carries product
  * detail (type + count). Cycles without that stay un-scored — absence of detail is never scored as 0.
+ *
+ * SCORING WINDOW: the BLEEDING EPISODE, not the whole start-to-start cycle. PBAC (Higham) is a
+ * menstrual blood-loss chart administered over a period, and its ~100 threshold is calibrated for
+ * menstruation alone — so mid-cycle spotting logged three weeks later must not count toward it. Where
+ * the user logged a period END, that bounds the episode; where she did not, the window falls back to
+ * the next period's start capped at [ClinicalConstants.OPEN_PERIOD_STALE_AFTER_DAYS], which is the same
+ * bound the calendar and Home use for an un-closed period.
+ *
+ * This is a DELIBERATE divergence from [FlowHistoryCalculator]'s start-to-start window: that measures a
+ * cycle's PEAK flow (a property of the cycle), while this measures blood lost during a bleed (a property
+ * of the episode). Different questions, so different windows.
  */
 object PbacCalculator {
 
-    /** Per-cycle scores (chronological, completed start-to-start cycles only), scorable cycles only. */
+    /** Per-episode scores (chronological, completed start-to-start cycles only), scorable only. */
     fun compute(flowLogs: List<FlowLogEntity>, periods: List<PeriodEntity>): List<PbacCycleScore> {
         if (flowLogs.isEmpty()) return emptyList()
-        val starts = periods.map { it.startDate }.sorted()
+        val sorted = periods.sortedBy { it.startDate }
         val scores = mutableListOf<PbacCycleScore>()
-        for (i in 0 until starts.size - 1) {
-            val from = starts[i]
-            val toExclusive = starts[i + 1]
-            val days = flowLogs.filter { it.date >= from && it.date < toExclusive }
+        for (i in 0 until sorted.size - 1) {
+            val period = sorted[i]
+            val from = period.startDate
+            val nextStart = sorted[i + 1].startDate
+            // Bound the scoring window to the BLEEDING EPISODE (see the class KDoc). A logged end is
+            // authoritative; without one, cap at the stale-open bound so a forgotten period does not
+            // sweep three weeks of mid-cycle spotting into a menstrual blood-loss score.
+            val episodeEnd = period.endDate?.coerceAtMost(nextStart - 1)
+                ?: minOf(from + ClinicalConstants.OPEN_PERIOD_STALE_AFTER_DAYS - 1, nextStart - 1)
+            if (episodeEnd < from) continue
+            val days = flowLogs.filter { it.date >= from && it.date <= episodeEnd }
             if (days.none { it.productTypeCode != null && (it.productCount ?: 0) > 0 }) continue
 
             var score = 0

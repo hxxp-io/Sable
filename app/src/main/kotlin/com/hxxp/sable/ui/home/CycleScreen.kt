@@ -57,6 +57,7 @@ fun CycleScreen(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            CycleSafetyNotes(state = state)
             if (!state.hasAnyData) {
                 EmptyState(onLogFirstPeriod = viewModel::onPeriodStartedToday)
             } else {

@@ -1,0 +1,148 @@
+name: CI
+
+# The project's TASK-PROTOCOL §7 requires every push to be watched to green. Until now there was no
+# CI at all, so every "green" result was a hand-run on one machine — unreproducible, and silently
+# dependent on that machine's JDK, its vendored SDK under tools/, and its Gradle daemon state.
+#
+# This workflow is deliberately hermetic: it uses the COMMITTED Gradle wrapper (not the vendored
+# distribution under tools/, which is gitignored) and a runner-provided SDK, so a green run here
+# proves the repository builds on its own rather than only on the author's laptop.
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+    branches: [main, development]
+  workflow_dispatch:
+
+# A newer push supersedes an in-flight run on the same ref; never cancel main.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  # AGP 9.2 requires JDK 17+; the app compiles to JVM 17 bytecode (app/build.gradle.kts compileOptions).
+  JAVA_VERSION: '17'
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  # ── Fast feedback: everything that does not need a device ──────────────────
+  build-and-test:
+    name: Build + unit tests + lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Validate the Gradle wrapper
+        # Verifies gradle-wrapper.jar against Gradle's published checksums. The jar is committed
+        # (deliberately — .gitignore un-ignores it), so this is the check that stops a tampered
+        # wrapper executing arbitrary code in CI.
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up Gradle (with build cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The action's default list also asks for the legacy `tools` package, which Google has
+          # removed from the SDK repository - sdkmanager then fails before anything builds (first seen
+          # 2026-12-19). platform-tools is all this job needs; AGP downloads the platform and
+          # build-tools it requires itself.
+          packages: platform-tools
+
+      - name: Assemble debug
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: JVM unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Android Lint (release variant)
+        # lintVital runs on the release variant — the one that actually ships. Reported, not yet
+        # enforced: the debug baseline currently carries pre-existing warnings, and failing the build
+        # on them would block every PR until they are cleared. Tighten to `lintRelease` + abortOnError
+        # once the warning count is at zero.
+        run: ./gradlew :app:lintVitalRelease --stacktrace
+        continue-on-error: true
+
+      - name: Verify the release build is minifiable and reproducible
+        # Does NOT need signing secrets: an unsigned release artifact still proves R8 shrinking,
+        # resource shrinking and the ProGuard keep rules all succeed. Signing is verified separately
+        # by :app:verifyReleaseSigning, which is only meaningful where the secrets exist.
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Upload test + lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 14
+
+  # ── The tests that actually exercise SQLCipher, the Keystore and migrations ─
+  instrumentation:
+    name: Instrumentation tests (API ${{ matrix.api-level }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # minSdk and target: the encrypted-DB and migration tests are the ones that must hold at BOTH
+        # ends of the supported range, since Keystore/StrongBox behaviour differs across versions.
+        api-level: [26, 36]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up Gradle (with build cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM (hardware acceleration for the emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+
+      - name: Upload instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumentation-reports-api${{ matrix.api-level }}
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          retention-days: 14

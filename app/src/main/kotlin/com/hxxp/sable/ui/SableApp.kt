@@ -153,6 +153,7 @@ fun SableApp() {
 private fun HomeMessage.toStringRes(): Int = when (this) {
     HomeMessage.PERIOD_STARTED -> R.string.msg_period_started
     HomeMessage.PERIOD_ALREADY_LOGGED -> R.string.msg_period_already
+    HomeMessage.PERIOD_INSIDE_EXISTING -> R.string.msg_period_inside_existing
     HomeMessage.PERIOD_ENDED -> R.string.msg_period_ended
     HomeMessage.PERIOD_REOPENED -> R.string.msg_period_reopened
     HomeMessage.FLOW_SAVED -> R.string.msg_flow_saved

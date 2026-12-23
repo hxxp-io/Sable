@@ -38,6 +38,14 @@ interface TrackerDao {
     )
     suspend fun getBetween(fromEpochDay: Long, toEpochDay: Long): List<TrackerLogEntity>
 
+    /** The days one option was logged on. */
+    @Query("SELECT log_date FROM tracker_logs WHERE category_code = :category AND option_code = :option")
+    fun observeDaysWith(category: Int, option: Int): Flow<List<Long>>
+
+    /** Every tracker log, live: the calendar's day markers and the symptom patterns on Insights. */
+    @Query("SELECT * FROM tracker_logs ORDER BY log_date ASC")
+    fun observeAll(): Flow<List<TrackerLogEntity>>
+
     /** One-shot read of every tracker log (backup export). */
     @Query("SELECT * FROM tracker_logs ORDER BY log_date ASC")
     suspend fun getAll(): List<TrackerLogEntity>

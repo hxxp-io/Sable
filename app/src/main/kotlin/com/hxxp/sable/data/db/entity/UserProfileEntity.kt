@@ -37,7 +37,11 @@ data class UserProfileEntity(
     @ColumnInfo(name = "birth_year")
     val birthYear: Int? = null,
 
-    /** Stable code of [ContraceptionType], or null if not set. */
+    /**
+     * Stable code of today's [ContraceptionType], or null if never answered. A copy kept in step by
+     * ContraceptionRepository: `contraception_uses` holds the dates and is what calculations read. Kept so
+     * "None" can be told apart from "not set", and never dropped (additive-only schema, Part F).
+     */
     @ColumnInfo(name = "contraception_type_code")
     val contraceptionTypeCode: Int? = null,
 

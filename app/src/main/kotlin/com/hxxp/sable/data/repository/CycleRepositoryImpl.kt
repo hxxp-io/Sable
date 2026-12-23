@@ -5,6 +5,7 @@ import com.hxxp.sable.data.db.dao.PeriodDao
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.time.TimeProvider
+import com.hxxp.sable.domain.cycle.PeriodDateRules
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,11 @@ class CycleRepositoryImpl(
     private val periodDaoProvider: () -> PeriodDao,
     private val flowLogDaoProvider: () -> FlowLogDao,
     private val time: TimeProvider,
+    /**
+     * Wraps multi-row writes in one DB transaction - Room's in production (see [TransactionRunner]).
+     * Deliberately has NO default: a construction site that forgot it would silently lose atomicity.
+     */
+    private val transactions: TransactionRunner,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : CycleRepository {
 
@@ -65,8 +71,15 @@ class CycleRepositoryImpl(
             withContext(io) {
                 val dao = periodDaoProvider()
                 val existing = dao.getStartingBetween(startEpochDay, startEpochDay).firstOrNull()
+                val covering = if (existing == null) {
+                    PeriodDateRules.periodCovering(startEpochDay, dao.getAllOrderedByStart(), time.todayEpochDay())
+                } else {
+                    null
+                }
                 if (existing != null) {
                     LogPeriodResult.AlreadyExists(existing.id)
+                } else if (covering != null) {
+                    LogPeriodResult.InsideExistingPeriod(covering.id, covering.startDate)
                 } else {
                     val now = time.nowEpochMillis()
                     val id = dao.insert(
@@ -83,8 +96,74 @@ class CycleRepositoryImpl(
                 val dao = periodDaoProvider()
                 val period = dao.getById(periodId) ?: return@withContext SetEndResult.NotFound
                 if (endEpochDay < period.startDate) return@withContext SetEndResult.EndBeforeStart
-                dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
+                // A bleed cannot still be running once the NEXT period has started. Refusing here is
+                // what stops a forgotten open period being closed months later into a multi-month
+                // "bleed" that would then pollute the duration chart, the typical-duration median and
+                // the prolonged-bleeding flag.
+                // minOrNull, not firstOrNull: we need the NEAREST following start. The DAO's ORDER BY
+                // makes those coincide in production, but relying on the caller's ordering for a
+                // correctness bound is exactly the kind of implicit coupling that breaks silently.
+                val allPeriods = dao.getAllOrderedByStart()
+                val nextStart = allPeriods
+                    .map { it.startDate }
+                    .filter { it > period.startDate }
+                    .minOrNull()
+                if (nextStart != null && endEpochDay >= nextStart) {
+                    return@withContext SetEndResult.EndAfterNextPeriod
+                }
+                // Ending an open period before the last day the calendar paints for it gives those days
+                // up: clear their flow with the end, as a date edit does (see updatePeriodDates).
+                val vacated = PeriodDateRules.vacatedDays(
+                    period, period.startDate, endEpochDay, allPeriods, time.todayEpochDay(),
+                )
+                transactions.run {
+                    dao.update(period.copy(endDate = endEpochDay, updatedAt = time.nowEpochMillis()))
+                    if (vacated.isNotEmpty()) {
+                        val flowDao = flowLogDaoProvider()
+                        vacated.forEach { days -> flowDao.deleteBetween(days.first, days.last) }
+                    }
+                }
                 SetEndResult.Updated
+            }
+        }
+
+    override suspend fun updatePeriodDates(
+        periodId: Long,
+        startEpochDay: Long,
+        endEpochDay: Long?,
+    ): UpdatePeriodResult =
+        writeMutex.withLock {
+            withContext(io) {
+                val dao = periodDaoProvider()
+                val period = dao.getById(periodId) ?: return@withContext UpdatePeriodResult.NotFound
+                if (period.startDate == startEpochDay && period.endDate == endEpochDay) {
+                    return@withContext UpdatePeriodResult.Updated // nothing to change; don't touch updatedAt
+                }
+                val allPeriods = dao.getAllOrderedByStart()
+                val today = time.todayEpochDay() // read once: validation and cleanup must agree on it
+                val verdict = PeriodDateRules.validate(
+                    period = period,
+                    newStartEpochDay = startEpochDay,
+                    newEndEpochDay = endEpochDay,
+                    allPeriods = allPeriods,
+                    todayEpochDay = today,
+                )
+                if (verdict != PeriodDateRules.Verdict.OK) return@withContext UpdatePeriodResult.Rejected(verdict)
+                val vacated = PeriodDateRules.vacatedDays(period, startEpochDay, endEpochDay, allPeriods, today)
+                // One transaction: the new dates and the flow cleanup land together or not at all, so
+                // no screen ever shows the period moved with its old flow still on the given-up days.
+                transactions.run {
+                    // Same row, same id: an UPDATE, so the unique start_date index can't collide — the
+                    // rules keep the new start strictly between the neighbours' starts.
+                    dao.update(
+                        period.copy(startDate = startEpochDay, endDate = endEpochDay, updatedAt = time.nowEpochMillis()),
+                    )
+                    if (vacated.isNotEmpty()) {
+                        val flowDao = flowLogDaoProvider()
+                        vacated.forEach { days -> flowDao.deleteBetween(days.first, days.last) }
+                    }
+                }
+                UpdatePeriodResult.Updated
             }
         }
 

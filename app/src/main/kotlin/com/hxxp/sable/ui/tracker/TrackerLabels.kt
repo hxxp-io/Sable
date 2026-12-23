@@ -54,13 +54,13 @@ enum class TrackerGroup(val titleRes: Int, val categories: List<TrackerCategory>
     companion object {
         /**
          * Categories that are DELIBERATELY not in any [TrackerGroup] because a dedicated surface renders
-         * them instead — they must not also appear in the tracker grid, or the user would see the same
+         * them instead — they must not also appear among the trackers, or the user would see the same
          * options twice on one screen.
          *
          * [TrackerCategory.FLOW_COLOR] and [TrackerCategory.FLOW_TEXTURE] are rendered by
          * `FlowColorSection`/`FlowTextureSection` directly under "Today's flow" (HomeScreen), because
-         * they describe the flow and belong beside it — and because they need affordances the uniform
-         * grid cannot give: tinted droplet icons and a per-section explainer. Their storage still goes
+         * they describe the flow and belong beside it — and because they need affordances the other
+         * trackers don't have: tinted droplet icons and a per-section explainer. Their storage still goes
          * through the same [com.hxxp.sable.data.repository.TrackerRepository].
          *
          * `TrackerGroupingTest` asserts this set and the group lists together partition every category,
@@ -195,6 +195,7 @@ fun trackerOptionLabelRes(option: TrackerOption): Int = when (option) {
     TrackerOption.ACTIVITY_VACCINATION -> R.string.tracker_opt_activity_vaccination
     TrackerOption.ACTIVITY_POOR_SLEEP -> R.string.tracker_opt_activity_poor_sleep
     TrackerOption.ACTIVITY_WORKED_LATE -> R.string.tracker_opt_activity_worked_late
+    TrackerOption.ACTIVITY_EMERGENCY_PILL -> R.string.tracker_opt_activity_emergency_pill
 
     // Fitness
     TrackerOption.FITNESS_NONE -> R.string.tracker_opt_fitness_none

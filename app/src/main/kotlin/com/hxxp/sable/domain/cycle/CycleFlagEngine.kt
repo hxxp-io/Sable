@@ -142,7 +142,7 @@ object CycleFlagEngine {
         // hormonal method (which drives that timing itself) and outside the validated age band.
         if (!maskingActive && !ageOutsideValidatedBand) {
             val inWindow = history.cycleLengths
-                .filter { it.startEpochDay >= windowStartEpochDay }
+                .filter { it.counts && it.startEpochDay >= windowStartEpochDay }
                 .map { it.lengthDays }
             // Drop probable un-logged periods BEFORE judging: absence of data is not evidence of a long
             // cycle. Median comes from the in-window set, matching the prediction engine's approach.
@@ -195,7 +195,8 @@ object CycleFlagEngine {
         }
 
         // DURATION is a DIRECT observation of how long bleeding lasted — meaningful (and worth raising)
-        // whether or not a method is driving the cycle, so it is never suppressed.
+        // whether or not a method is driving the cycle, so it is never suppressed. That includes bleeds from
+        // before a change of birth control: they still happened, and still matter to a clinician.
         val durations = history.periodDurations
             .filter { it.startEpochDay >= windowStartEpochDay }
             .map { it.durationDays }

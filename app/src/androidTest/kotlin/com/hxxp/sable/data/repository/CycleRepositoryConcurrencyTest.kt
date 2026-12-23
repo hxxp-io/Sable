@@ -47,6 +47,7 @@ class CycleRepositoryConcurrencyTest {
             periodDaoProvider = { db.periodDao() },
             flowLogDaoProvider = { db.flowLogDao() },
             time = fixedTime,
+            transactions = TransactionRunner.NONE, // these tests exercise the mutex, not transactions
             io = Dispatchers.IO,
         )
     }

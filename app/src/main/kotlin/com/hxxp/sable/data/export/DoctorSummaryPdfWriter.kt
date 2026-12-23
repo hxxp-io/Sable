@@ -8,7 +8,10 @@ import com.hxxp.sable.R
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.domain.cycle.CycleFlagCode
 import com.hxxp.sable.domain.cycle.HmbTier
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.ui.common.contraceptionLabelRes
+import com.hxxp.sable.ui.common.packScheduleLabelRes
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -130,7 +133,30 @@ class DoctorSummaryPdfWriter(private val context: Context) {
                 ?: s(R.string.export_not_enough_data, s(R.string.export_label_flow)),
             bodyPaint,
         )
+        if (content.someLeftOut) line(s(R.string.export_left_out), smallPaint)
         gap()
+
+        // ── Birth control ──────────────────────────────────────────────────
+        if (content.birthControl.isNotEmpty()) {
+            line(s(R.string.export_section_birth_control), headingPaint)
+            content.birthControl.forEach { use ->
+                val method = s(contraceptionLabelRes(use.method))
+                val name = use.schedule?.let { s(R.string.export_birth_control_schedule, method, s(packScheduleLabelRes(it))) }
+                    ?: method
+                val start = use.startEpochDay?.let(::date) ?: s(R.string.export_birth_control_start_unknown)
+                val end = use.endEpochDay
+                line(
+                    when {
+                        end == null -> s(R.string.export_birth_control_current, name, start)
+                        use.method == ContraceptionType.INJECTION -> s(R.string.export_birth_control_injection, name, start, date(end))
+                        else -> s(R.string.export_birth_control_past, name, start, date(end))
+                    },
+                    bodyPaint,
+                    3f,
+                )
+            }
+            gap()
+        }
 
         // ── Flags + HMB (the safety layer) ─────────────────────────────────
         line(s(R.string.export_section_flags), headingPaint)

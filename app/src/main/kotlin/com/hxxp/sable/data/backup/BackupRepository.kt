@@ -71,6 +71,7 @@ class BackupRepository(
                 weightLogs = db.weightDao().getAll(),
                 bbtLogs = db.bbtDao().getAll(),
                 sleepSessions = db.sleepDao().getAll(),
+                contraceptionUses = db.contraceptionDao().getAll(),
                 userProfile = db.userProfileDao().get(UserProfileEntity.SINGLETON_ID),
                 profileAvatar = db.profileAvatarDao().get(ProfileAvatarEntity.SINGLETON_ID),
             )
@@ -89,6 +90,7 @@ class BackupRepository(
             db.weightDao().deleteAll()
             db.bbtDao().deleteAll()
             db.sleepDao().deleteAll()
+            db.contraceptionDao().deleteAll()
             db.userProfileDao().deleteAll()
             db.profileAvatarDao().deleteAll()
 
@@ -101,6 +103,7 @@ class BackupRepository(
             db.weightDao().insertAll(data.weightLogs)
             db.bbtDao().insertAll(data.bbtLogs)
             db.sleepDao().insertAll(data.sleepSessions)
+            db.contraceptionDao().insertAll(data.contraceptionUses)
             data.userProfile?.let { db.userProfileDao().insert(it) }
             data.profileAvatar?.let { db.profileAvatarDao().upsert(it) }
         }

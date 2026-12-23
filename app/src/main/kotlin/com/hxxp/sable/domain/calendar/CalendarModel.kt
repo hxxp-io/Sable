@@ -2,12 +2,13 @@ package com.hxxp.sable.domain.calendar
 
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.cycle.CycleCalculations
 import java.time.DayOfWeek
 import java.time.YearMonth
 
 /**
  * One cell in the month grid. [epochDay] uniquely identifies the calendar day; the flags drive
- * rendering (period highlight, today ring, flow dot). A cell is never null here — grid PADDING for
+ * rendering (period highlight, today ring, flow dot, entry mark). A cell is never null here — grid PADDING for
  * days outside the month is represented as a null entry in the week list, not a [DayCell].
  */
 data class DayCell(
@@ -18,6 +19,8 @@ data class DayCell(
     val isPeriodStart: Boolean,
     val flowIntensityCode: Int?,
     val isFuture: Boolean,
+    /** True when the day has any tracker entry (mood, symptom, event, flow appearance…). */
+    val hasTrackerLog: Boolean = false,
 )
 
 /**
@@ -28,18 +31,25 @@ data class DayCell(
 object CalendarModel {
 
     /**
-     * The set of epoch-days that fall inside any logged period. An ONGOING period (null end) is
-     * covered from its start up to [todayEpochDay] only — we never paint the future as "period".
+     * The set of epoch-days that fall inside any logged period.
+     *
+     * Coverage is bounded by [CycleCalculations.coverageEndEpochDay], which clamps at today, at the
+     * next period's start, and — for an un-ended period — at a staleness cap. Without the last two, a
+     * period the user forgot to close painted every day from its start to today as bleeding and kept
+     * growing daily, even when later periods had already been logged after it.
+     *
      * Invalid rows (end < start) are skipped defensively.
      */
     fun coveredPeriodDays(periods: List<PeriodEntity>, todayEpochDay: Long): Set<Long> {
         val days = HashSet<Long>()
+        val sortedStarts = periods.map { it.startDate }.sorted()
         for (p in periods) {
-            // Clamp the covered range to today for BOTH ongoing (null end) and explicitly-ended
-            // periods: we never paint the future, and this bounds the loop even if a future/garbage
-            // end date is ever introduced (e.g. via a future import). Valid ends (≤ today) are unaffected.
-            val end = minOf(p.endDate ?: todayEpochDay, todayEpochDay)
-            if (end < p.startDate) continue
+            val end = CycleCalculations.coverageEndEpochDay(
+                startEpochDay = p.startDate,
+                endEpochDay = p.endDate,
+                nextPeriodStartEpochDay = sortedStarts.firstOrNull { it > p.startDate },
+                todayEpochDay = todayEpochDay,
+            ) ?: continue
             var day = p.startDate
             while (day <= end) {
                 days.add(day)
@@ -59,6 +69,7 @@ object CalendarModel {
         flowLogs: List<FlowLogEntity>,
         todayEpochDay: Long,
         firstDayOfWeek: DayOfWeek,
+        trackerDays: Set<Long> = emptySet(),
     ): List<List<DayCell?>> {
         val covered = coveredPeriodDays(periods, todayEpochDay)
         val startDays = periods.mapTo(HashSet()) { it.startDate }
@@ -83,6 +94,7 @@ object CalendarModel {
                     isPeriodStart = startDays.contains(epochDay),
                     flowIntensityCode = flowByDay[epochDay],
                     isFuture = epochDay > todayEpochDay,
+                    hasTrackerLog = epochDay in trackerDays,
                 ),
             )
         }

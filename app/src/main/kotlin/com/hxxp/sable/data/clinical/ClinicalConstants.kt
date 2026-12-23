@@ -43,6 +43,22 @@ object ClinicalConstants {
     /** Documented alternate lower bound from StatPearls ("2–7 days"). Not the active threshold. */
     const val BLEEDING_DURATION_ALTERNATE_MAX_DAYS: Int = 7
     /**
+     * How long an OPEN period (one the user never closed) keeps counting as bleeding.
+     *
+     * [JUDGMENT] — not a clinical threshold. Nothing in the app ever reminds the user to close a
+     * period (Phase 7 reminders do not exist), so an un-ended period previously covered every day from
+     * its start to today, forever: the calendar painted a growing month-long bleed, Home asserted in
+     * the present tense that she was still bleeding on cycle day 40, and the phase calculator held her
+     * in MENSTRUAL indefinitely.
+     *
+     * Set to twice [BLEEDING_DURATION_NORMAL_MAX_DAYS]: comfortably beyond any genuine period (FIGO
+     * calls >8 days prolonged, so 16 never truncates a real bleed a user is still living through),
+     * while short enough that a forgotten one stops masquerading as current. This bounds DISPLAY and
+     * LIVE STATE only — the stored row is untouched, so the user can still close it accurately later
+     * and the true duration is preserved.
+     */
+    const val OPEN_PERIOD_STALE_AFTER_DAYS: Int = BLEEDING_DURATION_NORMAL_MAX_DAYS * 2
+    /**
      * Fallback period (bleeding) length in days for DISPLAY only (the cycle graphic's "period" range),
      * used when the user hasn't logged enough period end-dates to estimate their own. Average menstrual
      * bleeding is ~5 days (normal 2–7). Provenance: StatPearls/FIGO 2018 [T2]. Grade: 🟢
@@ -149,7 +165,7 @@ object ClinicalConstants {
     // Population calibration values (PRIORS ONLY — never override the user's own history).
     // SCIENCE-FRAMEWORK.md §0/§3. DO NOT hardcode a 14-day luteal phase.
     // Provenance: Natural Cycles 612,613 cycles, npj Digital Medicine 2019 [T1] 🟢;
-    //             Flo dataset, Hum Reprod Open 2020 hoaa011 [T1] 🟢.
+    //             Clearblue app dataset, Hum Reprod Open 2020 hoaa011 [T1] 🟢.
     // ─────────────────────────────────────────────────────────────────────────
     const val POP_MEAN_CYCLE_LENGTH_DAYS: Double = 29.3
     const val POP_MEAN_FOLLICULAR_DAYS: Double = 16.9
@@ -164,7 +180,8 @@ object ClinicalConstants {
     // ─────────────────────────────────────────────────────────────────────────
     // Prediction accuracy guardrail (SCIENCE-FRAMEWORK.md §1). Internal target RMSE for
     // regular users with sufficient history is ~1.5–2 days. The UI must NOT imply better.
-    // Provenance: Li et al., Sci Reports 2021 (RMSE ≈ 1.64 d, 16,524 cycles) [T1]. Grade: 🟢
+    // Provenance: de Paula Oliveira et al., Sci Reports 2021 (RMSE ≈ 1.64 d, 16,524 cycles) [T1]. That was one model on
+    // athletes' data, so for Sable's users it is a goal, not a measured result. Grade: 🟡
     // ─────────────────────────────────────────────────────────────────────────
     const val PREDICTION_TARGET_RMSE_DAYS_MIN: Double = 1.5
     const val PREDICTION_TARGET_RMSE_DAYS_MAX: Double = 2.0
@@ -216,7 +233,10 @@ object ClinicalConstants {
     const val PREDICTION_SHRINKAGE_KAPPA_SD: Double = 4.0
     /** Within-woman cycle-length SD prior (days) — the cold-start band-width prior (NOT the between-woman SD). */
     const val POP_WITHIN_WOMAN_SD_DAYS: Double = 2.6
-    /** Between-woman cycle-length SD (days) — the wider first-cycle band floor before personal SD exists. */
+    /**
+     * The wider first-cycle band floor before personal SD exists. Bull 2019's SD over all cycles pooled, so it
+     * includes within-woman spread: κ above, worked out from it, is an approximation [JUDGMENT].
+     */
     const val POP_BETWEEN_WOMAN_SD_DAYS: Double = 5.2
     /** Central-mass band multiplier: ±m·SD. ~1.28 ≈ 80% coverage under a normal (calibrated-confidence, A6). */
     const val PREDICTION_BAND_COVERAGE_MULTIPLIER: Double = 1.28
@@ -232,7 +252,7 @@ object ClinicalConstants {
      * accuracy the engine's own evidence base does not support. Prediction error is also not purely
      * cycle-length variance — model error is included in that RMSE — so the user's own SD alone must not
      * be allowed to drive the band below the model's demonstrated floor.
-     * Provenance: Li et al., Sci Reports 2021 (RMSE ≈ 1.64 d) [T1] 🟢; SCIENCE-FRAMEWORK.md §1.3.
+     * Provenance: de Paula Oliveira et al., Sci Reports 2021 (RMSE ≈ 1.64 d) [T1] 🟡; SCIENCE-FRAMEWORK.md §1.3.
      */
     const val PREDICTION_BAND_MIN_HALF_WIDTH_DAYS: Int = 2
     /** Only the most recent N cycles feed the robust estimate (recency-weighted drift tracking). */
@@ -248,6 +268,41 @@ object ClinicalConstants {
     /** Skip-detection tests near these integer multiples of the personal median (2× = one missed log, 3× = two). */
     const val PREDICTION_SKIP_MULTIPLE_MIN: Int = 2
     const val PREDICTION_SKIP_MULTIPLE_MAX: Int = 3
+    /** [JUDGMENT] Long cycles look commoner than short ones in Bull 2019's length table, so the late side is this much wider. */
+    const val PREDICTION_LATE_TO_EARLY_SPREAD: Double = 1.3
+    /** Once days have been ruled out, the window ends where this share of the remaining chance is reached. */
+    const val PREDICTION_WINDOW_END_SHARE: Double = 0.9
+    /** [JUDGMENT] Share of cycles that run much longer than the user's pattern, and by how many days on average. */
+    const val PREDICTION_LONG_CYCLE_SHARE: Double = 0.05
+    const val PREDICTION_LONG_CYCLE_EXTRA_DAYS: Double = 8.0
+
+    // ── Ovulation signs → next period (DATA-INTERCONNECTIONS B1/B2). Moves the estimate only; never contraception.
+    // [JUDGMENT] A period follows ovulation after about [POP_MEAN_LUTEAL_DAYS] (Bull 2019 [T1]). A positive test comes a
+    // day or so before ovulation and a temperature rise shows about the day after, so the gaps are that much longer
+    // and shorter, in whole days. Grade: 🟡
+    const val DAYS_FROM_POSITIVE_TEST_TO_PERIOD: Int = 14
+    const val DAYS_FROM_TEMPERATURE_RISE_TO_PERIOD: Int = 12
+    /** Luteal spread in Bull 2019, about 2.4 days. How far a home test is off comes on top of it, so 🟡. */
+    const val OVULATION_SIGN_TO_PERIOD_SD_DAYS: Double = 2.4
+    /** [JUDGMENT] How fast the calendar loses weight, per day it disagrees with the sign. Chosen on simulated cycles. */
+    const val OVULATION_SIGN_CALENDAR_DOUBT: Double = 0.5
+    /** [JUDGMENT] How many of the user's own cycles the published gap counts for. */
+    const val OVULATION_SIGN_PRIOR_CYCLES: Double = 1.5
+    /** [JUDGMENT] Signs before this cycle day are ignored: follicular phases this short are rare. */
+    const val OVULATION_SIGN_MIN_CYCLE_DAY: Int = 8
+    /** [JUDGMENT] A test and a temperature rise further apart than this cancel out; past cycles this far off cap confidence. */
+    const val OVULATION_SIGNS_MAX_DISAGREEMENT_DAYS: Int = 3
+    /** The "three over six" rule from fertility awareness teaching [T2], made stricter: all three at least 0.2 °C above. */
+    const val BBT_BASELINE_READINGS: Int = 6
+    const val BBT_RAISED_READINGS: Int = 3
+    const val BBT_SHIFT_MILLI_C: Int = 200
+    /** [JUDGMENT] The nine readings must fall within this many days to place the rise on a day. */
+    const val BBT_MAX_SPAN_DAYS: Int = 12
+
+    /** [JUDGMENT] Past estimates are summed up from this many cycles, and over the most recent ones only. */
+    const val TRACK_RECORD_MIN_CYCLES: Int = 3
+    const val TRACK_RECORD_MAX_CYCLES: Int = 12
+
     /** Age extremes (U-shaped variability, A4): below this age the band widens + confidence caps at MODERATE. */
     const val PREDICTION_AGE_YOUNG_MAX_YEARS: Int = 20
     /** Age extremes (A4): above this age the band widens + confidence caps at MODERATE (perimenopause). */
@@ -267,6 +322,87 @@ object ClinicalConstants {
     /** Prevalence context (for honest copy, not thresholds): DSM-5 PMDD ~3–8%; +~10–11% sub-threshold MRMD. */
     const val PMDD_PREVALENCE_MIN_PERCENT: Int = 3
     const val PMDD_PREVALENCE_MAX_PERCENT: Int = 8
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Symptoms logged around the period (DATA-INTERCONNECTIONS D2/D4/D5): a DESCRIPTION of the user's own
+    // logs, not the PMS/PMDD read-out above. Adapted from C-PASS (PMC5205545) [T1] 🟢, which compares the 7
+    // days before menses onset with days 4–10 after it (onset = day 1) and wants ≥3 of 7 days recorded in
+    // each. The comparison week here starts one day later, on day 5 [JUDGMENT]: C-PASS weighs severity
+    // scores, while a yes/no log cannot discount period symptoms that trail into day 4.
+    // ─────────────────────────────────────────────────────────────────────────
+    const val SYMPTOM_WINDOW_BEFORE_DAYS: Int = 7
+    /** The comparison week runs from period start + this… (day 5 of the cycle, counting the start as day 1). */
+    const val SYMPTOM_COMPARISON_START_OFFSET_DAYS: Int = 4
+    /** …to period start + this, inclusive (day 11). */
+    const val SYMPTOM_COMPARISON_END_OFFSET_DAYS: Int = 10
+    const val SYMPTOM_PATTERN_MIN_DAYS_PER_WINDOW: Int = 3
+    /**
+     * [JUDGMENT] Symptoms filled in more than this many days later are left out of patterns. Memory makes
+     * symptoms look more tied to the cycle than they are, which is why SCIENCE-FRAMEWORK §7 wants
+     * same-time logging; a few days' grace covers a busy weekend.
+     */
+    const val SYMPTOM_PATTERN_MAX_LOG_DELAY_DAYS: Int = 3
+    /** [JUDGMENT] Only the latest cycles, and none older than this, so a pattern that has stopped fades. */
+    const val SYMPTOM_PATTERN_MAX_CYCLES: Int = 8
+    const val SYMPTOM_PATTERN_MAX_AGE_DAYS: Int = 365
+    /** Below this, no result can meet [SYMPTOM_PATTERN_MAX_CHANCE]: 3 of 3 happens by luck up to 1.6% of the time. */
+    const val SYMPTOM_PATTERN_MIN_CYCLES: Int = 4
+    /** Up to this many cycles, a pattern is shown as an early one (DATA-INTERCONNECTIONS D6) [JUDGMENT]. */
+    const val SYMPTOM_PATTERN_EARLY_MAX_CYCLES: Int = 5
+    /**
+     * [JUDGMENT] The most often a symptom with NO link to the period may pass as a pattern, per symptom and
+     * per stretch. Kept near 1% because a user can log ~28 different symptoms, and each is another chance to
+     * be wrong. SymptomPatternEngine turns this into the number of cycles a symptom has to lead by.
+     */
+    const val SYMPTOM_PATTERN_MAX_CHANCE: Double = 0.011
+    /** [JUDGMENT] Rounding room, in cycles, for the even-days check in SymptomPatternEngine. */
+    const val SYMPTOM_PATTERN_EVEN_DAYS_SLACK: Double = 0.5
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Birth control: when bleeding comes on the combined pill, patch or ring, and how long a new method
+    // takes to settle (DATA-INTERCONNECTIONS §3E). Timing: bleeding usually starts on day 2–4 of the
+    // hormone-free days: 3–4 in ~80% of cycles (PMC7315546, 22 pill and 6 ring users [T1]), 4 on the patch
+    // (Xulane label [T2]), 2–3 on the ring (NuvaRing label [T2]), within 3 on YAZ (label [T2]). Grade: 🟡
+    // Settling: YAZ label 5.10 (3 months), US SPR 2024 (3–6 months for extended use and copper IUD) [T2]. Grade: 🟢
+    // ─────────────────────────────────────────────────────────────────────────
+    const val PACK_LENGTH_DAYS: Int = 28
+    const val PACK_LENGTH_EXTENDED_DAYS: Int = 91
+    /** Which hormone-free day bleeding usually starts on: the middle of the 2–4 above. */
+    const val PACK_BLEED_BREAK_DAY: Int = 3
+    /** [JUDGMENT] Bleeding this close to the pack's usual day counts as the planned bleed, not unexpected bleeding. */
+    const val PACK_BLEED_TOLERANCE_DAYS: Int = 4
+    /** [JUDGMENT] Extra day either side until the bleeds have shown they follow the pack. */
+    const val PACK_BLEED_LOW_CONFIDENCE_HALF_WIDTH_DAYS: Int = 3
+    /** [JUDGMENT] A planned bleed this much early or late means the pack moved; further off, it is taken as spotting. */
+    const val PACK_SHIFT_MAX_DAYS: Int = 14
+    /** [JUDGMENT] Bleeding within this many days of stopping a combined method is its last withdrawal bleed (usual: 2–4). */
+    const val WITHDRAWAL_BLEED_AFTER_STOPPING_DAYS: Int = 7
+    /** [JUDGMENT] How long a passed window stays on screen before Sable moves on to the next pack's. */
+    const val PACK_BLEED_PASSED_GRACE_DAYS: Int = 7
+    /** [JUDGMENT] After this many planned bleeds with nothing logged, stop estimating instead of guessing on. */
+    const val PACK_BLEED_MAX_UNLOGGED: Int = 3
+    const val DAYS_PER_MONTH: Int = 30
+    const val SETTLING_MONTHS_COMBINED: Int = 3
+    const val SETTLING_MONTHS_EXTENDED_OR_IUD: Int = 6
+    /** DMPA is given every 13 weeks (Depo-Provera label [T2] 🟢). */
+    const val INJECTION_INTERVAL_DAYS: Int = 91
+    /** [JUDGMENT] Cycles from before a hormonal method inform an estimate only if this recent. */
+    const val PRE_METHOD_CYCLE_MAX_AGE_DAYS: Int = 730
+    /**
+     * Cycles can be longer for up to this many cycles after stopping the pill (PMID 12396560 [T1], 🟡), so until
+     * then confidence is never high.
+     */
+    const val UNSETTLED_CYCLES_AFTER_STOPPING: Int = 9
+    /**
+     * After an emergency pill the window is at least this wide each side. With ulipristal about 3 in 4 periods
+     * came within 7 days of the expected date (ella label [T2] 🟢). [JUDGMENT] for levonorgestrel, which also
+     * shifts the next period by days (PMC2853373 [T1]).
+     */
+    const val EMERGENCY_PILL_HALF_WIDTH_DAYS: Int = 7
+    /** The ella label's window for a possible ectopic pregnancy ends 5 weeks after the pill [T2] 🟢. */
+    const val EMERGENCY_PILL_ADVICE_DAYS: Int = 35
+    /** [JUDGMENT] Bleeding this soon after an emergency pill may not be a period (9% bled between periods, ella label [T2]). */
+    const val EMERGENCY_PILL_BLEED_DAYS: Int = 14
 
     // ─────────────────────────────────────────────────────────────────────────
     // Abnormal-bleeding flag window (SCIENCE-FRAMEWORK.md §4). A single odd cycle must NOT

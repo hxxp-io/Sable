@@ -150,4 +150,46 @@ class CycleStatusTest {
         assertEquals(6, s.cycleDay)
         assertEquals(BleedingToday.NONE, s.bleedingToday)
     }
+
+    // ── Open-period bounding (regression) ───────────────────────────────────
+
+    /**
+     * A period the user started and never closed used to cover EVERY day from its start to today,
+     * forever: Home asserted in the present tense that she was still bleeding on cycle day 26, and the
+     * phase calculator held her in MENSTRUAL indefinitely. Nothing in the app reminds her to close one.
+     */
+    @Test
+    fun openPeriod_goesStale_andStopsCountingAsBleeding() {
+        val start = today - 25
+        val s = CycleStatus.compute(listOf(period(start = start, end = null, id = 7)), today)
+        assertEquals(BleedingToday.NONE, s.bleedingToday)
+        assertFalse(s.todayIsBleedingDay)
+        assertNull(s.currentPeriodId)
+        // The cycle-day anchor is unaffected: the period genuinely started 25 days ago.
+        assertEquals(26, s.cycleDay)
+    }
+
+    /** Inside the staleness bound an open period still reads as in-progress. */
+    @Test
+    fun openPeriod_withinStaleBound_isStillInProgress() {
+        val s = CycleStatus.compute(listOf(period(start = today - 3, end = null, id = 7)), today)
+        assertEquals(BleedingToday.IN_PROGRESS, s.bleedingToday)
+        assertTrue(s.todayIsBleedingDay)
+    }
+
+    /**
+     * A newer period starting is proof the older one finished, whatever the old row says - so an
+     * un-closed earlier period must not keep covering today once a later one exists.
+     */
+    @Test
+    fun openPeriod_isClampedByALaterPeriodStart() {
+        val periods = listOf(
+            period(start = today - 10, end = null, id = 1), // forgotten, still open
+            period(start = today - 2, end = null, id = 2),  // the real current one
+        )
+        val s = CycleStatus.compute(periods, today)
+        assertEquals(BleedingToday.IN_PROGRESS, s.bleedingToday)
+        assertEquals(2L, s.currentPeriodId) // the later row, not the stale open one
+    }
+
 }

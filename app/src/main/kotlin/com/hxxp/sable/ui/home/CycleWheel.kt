@@ -37,10 +37,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
+import com.hxxp.sable.data.db.entity.ContraceptionType
+import com.hxxp.sable.ui.common.missedBleedAdviceRes
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhase
 import com.hxxp.sable.domain.cycle.CyclePhaseInfo
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
+import com.hxxp.sable.domain.prediction.PredictionReason
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -113,7 +117,8 @@ fun CycleWheelCard(state: HomeUiState, modifier: Modifier = Modifier) {
 @Composable
 fun CycleFootnotes(state: HomeUiState, modifier: Modifier = Modifier) {
     val d = rememberWheelDisplay(state)
-    if (d.finePrint == null && d.phase == null) return
+    val signUsed = state.prediction?.ovulationSignLogged == true
+    if (d.finePrint == null && d.phase == null && !signUsed) return
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -130,15 +135,44 @@ fun CycleFootnotes(state: HomeUiState, modifier: Modifier = Modifier) {
             )
         }
         if (d.phase != null) {
-            // NON-NEGOTIABLE: a visible non-contraception caution wherever the fertile window shows.
+            // NON-NEGOTIABLE: a visible non-contraception caution wherever the fertile window shows. Larger with
+            // a copper IUD, where someone may be weighing these days against the device (E3).
+            val copperIud = state.birthControl?.method == ContraceptionType.COPPER_IUD
             Text(
-                text = stringResource(R.string.home_wheel_fertility_caution),
-                style = MaterialTheme.typography.labelSmall,
+                text = stringResource(
+                    if (copperIud) R.string.home_wheel_fertility_caution_copper_iud else R.string.home_wheel_fertility_caution,
+                ),
+                style = if (copperIud) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
+        if (signUsed) {
+            Text(
+                text = stringResource(R.string.home_wheel_sign_caution),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
+ * When to take a pregnancy test. Above the card, so nobody has to scroll to find it, and scrolling with it, so
+ * large text can't push the wheel off the screen. An emergency pill isn't named here: this is the first thing
+ * on screen when the app opens, where others may see it (B.0.1). Insights has that advice in full.
+ */
+@Composable
+fun CycleSafetyNotes(state: HomeUiState, modifier: Modifier = Modifier) {
+    val notes = listOfNotNull(
+        R.string.home_advice_in_insights.takeIf { state.emergencyPillAdvice },
+        state.missedBleedAdvice?.let(::missedBleedAdviceRes),
+    )
+    if (notes.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        notes.forEach { Text(text = stringResource(it), style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
@@ -352,7 +386,7 @@ private fun LegendItem(color: Color, labelRes: Int) {
  * the "ended period still reads as ongoing" defect lived, and the composable that renders it can only be
  * tested on a device — so without this seam the JVM suite cannot tell a fixed build from a broken one.
  */
-internal enum class WheelCenterState { BLEEDING_NOW, METHOD_NO_GUESS, STILL_LEARNING, COUNTDOWN }
+internal enum class WheelCenterState { BLEEDING_NOW, NO_GUESS, STILL_LEARNING, COUNTDOWN }
 
 /** Which phase-line label the wheel shows. Pure decision; the composable resolves it to a string. */
 internal enum class WheelPhaseLabel { NONE, FROM_PHASE, PERIOD_ENDED_TODAY, BLEEDING_ENDED_TODAY }
@@ -364,22 +398,16 @@ internal enum class WheelPhaseLabel { NONE, FROM_PHASE, PERIOD_ENDED_TODAY, BLEE
  */
 internal fun wheelCenterStateOf(state: HomeUiState): WheelCenterState = when {
     state.bleedingToday == BleedingToday.IN_PROGRESS -> WheelCenterState.BLEEDING_NOW
-    state.predictionSuppressedByMethod -> WheelCenterState.METHOD_NO_GUESS
-    state.prediction == null -> WheelCenterState.STILL_LEARNING
-    else -> WheelCenterState.COUNTDOWN
+    state.prediction != null -> WheelCenterState.COUNTDOWN
+    state.noForecast == null || state.noForecast == NoForecast.STILL_LEARNING -> WheelCenterState.STILL_LEARNING
+    else -> WheelCenterState.NO_GUESS
 }
 
 /**
  * Keyed off [HomeUiState.bleedingToday] rather than [HomeUiState.phase] so the close-out is still
  * acknowledged in the states where `phase` is null (too little history for a prediction, or a
  * menstruation-masking method). On a masking method the bleed is a withdrawal/breakthrough bleed, not
- * menstruation (§B.2), so it is relabelled "bleeding" — the convention Insights already follows.
- *
- * KNOWN RESIDUAL GAP (stated, not overlooked): the rest of this graphic is not yet relabelled for
- * masking methods, so such a user can see "Bleeding ended today" on the phase line beside a centre that
- * still reads "days to your period". That mislabel pre-dates this function and is unchanged in extent —
- * those phrases already showed on every other day — but the two now sit on screen together. Fixing it
- * properly means relabelling the whole wheel, which is a separate change with its own validation.
+ * menstruation (§B.2), so it is relabelled "bleeding", as is the rest of the wheel and Insights.
  */
 internal fun wheelPhaseLabelOf(state: HomeUiState): WheelPhaseLabel = when {
     state.bleedingToday == BleedingToday.ENDED_TODAY && state.masksMenstruation ->
@@ -508,21 +536,35 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
 
     // TASK 3: "based on your last N cycles · <confidence>" — shown whenever a real prediction exists, so
     // logging more history has a visible, honest effect (count climbs, confidence firms, band tightens).
-    // The !suppressed guard is defence-in-depth mirroring InsightsScreen's: the VM already nulls the
-    // prediction on a suppressing method, but a future producer bug must not put a cycle-count caption
-    // under the "No date guess" state (the two would contradict each other on screen).
-    val historyLine: String? = if (prediction != null && !state.predictionSuppressedByMethod) {
+    // When something other than her past cycles sets the window, the line names that instead of a count.
+    val masked = state.masksMenstruation
+    val historyLine: String? = if (prediction != null) {
         val confidence = when (prediction.confidence) {
-            PredictionConfidence.LOW -> stringResource(R.string.home_wheel_conf_low)
+            PredictionConfidence.LOW -> stringResource(
+                if (prediction.latestStartEpochDay < state.todayEpochDay) R.string.home_wheel_conf_low_passed else R.string.home_wheel_conf_low,
+            )
             PredictionConfidence.MODERATE -> stringResource(R.string.home_wheel_conf_moderate)
             PredictionConfidence.HIGH -> stringResource(R.string.home_wheel_conf_high)
         }
-        pluralStringResource(
-            R.plurals.home_wheel_history,
-            prediction.basedOnCycleCount,
-            prediction.basedOnCycleCount,
-            confidence,
-        )
+        val count = prediction.basedOnCycleCount
+        when (prediction.reason) {
+            PredictionReason.PACK_SCHEDULE -> stringResource(R.string.home_wheel_history_pack, confidence)
+            PredictionReason.EMERGENCY_PILL -> stringResource(R.string.home_wheel_history_emergency_pill)
+            PredictionReason.OVULATION_SIGN ->
+                pluralStringResource(R.plurals.home_wheel_history_ovulation_sign, count, count, confidence)
+            PredictionReason.RUNNING_LONG -> {
+                val days = (prediction.latestStartEpochDay - state.todayEpochDay).toInt()
+                pluralStringResource(R.plurals.home_wheel_history_running_long, days, days)
+            }
+            PredictionReason.AFTER_STOPPING ->
+                pluralStringResource(R.plurals.home_wheel_history_after_stopping, count, count, confidence)
+            else -> pluralStringResource(
+                if (masked) R.plurals.home_wheel_history_masked else R.plurals.home_wheel_history,
+                count,
+                count,
+                confidence,
+            )
+        }
     } else {
         null
     }
@@ -534,32 +576,47 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
     // forecast in this state. Nothing is lost: the phase line above says "Period ended today", the ring
     // still draws her period band with the "you" dot inside it, the Calendar still tints today, and
     // Today still shows "Ended today" beside the "Still going" undo.
-    // The last two arms are written as `prediction == null` / `else` rather than as enum comparisons
-    // purely so the compiler can smart-cast `prediction` in the countdown maths; once the two arms above
-    // are ruled out they are exactly STILL_LEARNING and COUNTDOWN. Keep them in step with
-    // [wheelCenterStateOf] BY HAND — a JVM test cannot reach this composable, so no test detects a drift
-    // here; `theLastTwoCentreStatesAreDistinguishedSolelyByWhetherAPredictionExists` only pins the
-    // property these arms rely on, not this code.
+    // `prediction == null` stands in for STILL_LEARNING, and `else` for COUNTDOWN, only so the compiler can
+    // smart-cast `prediction` below; with the two arms above ruled out they are the same thing.
     val centerState = wheelCenterStateOf(state)
     val c: WheelCenter = when {
         centerState == WheelCenterState.BLEEDING_NOW -> WheelCenter(
-            stringResource(R.string.home_wheel_period_now),
+            stringResource(if (masked) R.string.home_wheel_bleeding_now else R.string.home_wheel_period_now),
             stringResource(R.string.home_wheel_period_now_label, cycleDay),
             false,
-            stringResource(R.string.home_a11y_period_now),
+            stringResource(if (masked) R.string.home_a11y_bleeding_now else R.string.home_a11y_period_now),
         )
-        // R4/A5: on a progestin-only-class method there is no window to count down to, and the generic
-        // "log a couple of cycles for an estimate" would be a false promise — logging more will never
-        // produce one. A dedicated, honest state instead.
-        centerState == WheelCenterState.METHOD_NO_GUESS -> WheelCenter(
-            stringResource(R.string.home_wheel_method),
-            stringResource(R.string.home_wheel_method_label),
-            false,
-            stringResource(R.string.home_a11y_method),
-        )
+        // The generic "log a couple of cycles for an estimate" would be a false promise here, so each
+        // reason has its own words.
+        centerState == WheelCenterState.NO_GUESS -> when (state.noForecast) {
+            NoForecast.AFTER_STOPPING -> WheelCenter(
+                stringResource(R.string.home_wheel_learning),
+                stringResource(R.string.home_wheel_after_stopping_label),
+                false,
+                stringResource(R.string.home_a11y_after_stopping),
+            )
+            NoForecast.NO_PLANNED_BREAK -> WheelCenter(
+                stringResource(R.string.home_wheel_method),
+                stringResource(R.string.home_wheel_no_break_label),
+                false,
+                stringResource(R.string.home_a11y_no_break),
+            )
+            NoForecast.NOTHING_LOGGED_LATELY -> WheelCenter(
+                stringResource(R.string.home_wheel_method),
+                stringResource(R.string.home_wheel_nothing_logged_label),
+                false,
+                stringResource(R.string.home_a11y_nothing_logged),
+            )
+            else -> WheelCenter(
+                stringResource(R.string.home_wheel_method),
+                stringResource(R.string.home_wheel_method_label),
+                false,
+                stringResource(R.string.home_a11y_method),
+            )
+        }
         prediction == null -> WheelCenter(
             stringResource(R.string.home_wheel_learning),
-            stringResource(R.string.home_wheel_learning_label),
+            stringResource(if (masked) R.string.home_wheel_learning_label_masked else R.string.home_wheel_learning_label),
             false,
             stringResource(R.string.home_a11y_learning),
         )
@@ -567,30 +624,40 @@ private fun rememberWheelDisplay(state: HomeUiState): WheelDisplay {
             val today = state.todayEpochDay
             val earliest = (prediction.earliestStartEpochDay - today).toInt()
             val latest = (prediction.latestStartEpochDay - today).toInt()
-            val likely = (prediction.likelyStartEpochDay - today).toInt()
+            // Measured from the first estimate: the updated one always lies ahead.
+            val likely = (prediction.expectedStartEpochDay - today).toInt()
             when {
-                latest < 0 -> {
+                latest < 0 || prediction.reason == PredictionReason.RUNNING_LONG -> {
                     val daysPast = (-likely).coerceAtLeast(0)
                     WheelCenter(
-                        stringResource(R.string.home_wheel_later),
-                        pluralStringResource(R.plurals.home_wheel_later_label, daysPast, daysPast),
+                        stringResource(if (masked) R.string.home_wheel_later_masked else R.string.home_wheel_later),
+                        pluralStringResource(
+                            if (masked) R.plurals.home_wheel_later_label_masked else R.plurals.home_wheel_later_label,
+                            daysPast, daysPast,
+                        ),
                         true,
-                        pluralStringResource(R.plurals.home_a11y_next_later, daysPast, daysPast),
+                        pluralStringResource(
+                            if (masked) R.plurals.home_a11y_next_later_masked else R.plurals.home_a11y_next_later,
+                            daysPast, daysPast,
+                        ),
                     )
                 }
                 likely <= 0 -> WheelCenter(
                     stringResource(R.string.home_wheel_any_day),
-                    stringResource(R.string.home_wheel_any_day_label),
+                    stringResource(if (masked) R.string.home_wheel_any_day_label_masked else R.string.home_wheel_any_day_label),
                     true,
-                    stringResource(R.string.home_a11y_next_any_day),
+                    stringResource(if (masked) R.string.home_a11y_next_any_day_masked else R.string.home_a11y_next_any_day),
                 )
                 else -> {
                     val lo = earliest.coerceAtLeast(0)
                     WheelCenter(
                         stringResource(R.string.home_wheel_days_range, lo, latest),
-                        stringResource(R.string.home_wheel_days_label),
+                        stringResource(if (masked) R.string.home_wheel_days_label_masked else R.string.home_wheel_days_label),
                         true,
-                        pluralStringResource(R.plurals.home_a11y_next_range, latest, lo, latest),
+                        pluralStringResource(
+                            if (masked) R.plurals.home_a11y_next_range_masked else R.plurals.home_a11y_next_range,
+                            latest, lo, latest,
+                        ),
                     )
                 }
             }

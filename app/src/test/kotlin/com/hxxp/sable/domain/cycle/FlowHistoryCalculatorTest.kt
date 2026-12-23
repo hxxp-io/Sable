@@ -1,8 +1,11 @@
 package com.hxxp.sable.domain.cycle
 
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +36,18 @@ class FlowHistoryCalculatorTest {
         assertNull(h.typicalPeak)
         assertNull(h.lightestPeak)
         assertNull(h.heaviestPeak)
+    }
+
+    @Test
+    fun typicalFlow_leavesOutCyclesOnAHormonalMethod_butKeepsThemInTheChart() {
+        val flow = listOf(f(0, FlowIntensity.HEAVY), f(28, FlowIntensity.LIGHT), f(56, FlowIntensity.LIGHT), f(84, FlowIntensity.HEAVY))
+        val pill = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, null, 20, 70)
+        val h = FlowHistoryCalculator.compute(
+            flow, listOf(p(0), p(28), p(56), p(84), p(112)), ContraceptionTimeline(listOf(pill), emptySet(), 120),
+        )
+        assertEquals(4, h.perCyclePeaks.size)
+        assertEquals(2, h.cyclesWithFlowCount)
+        assertEquals(FlowIntensity.HEAVY, h.lightestPeak)
     }
 
     @Test

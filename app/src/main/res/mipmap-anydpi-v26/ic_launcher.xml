@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive launcher icon (API 26+; app minSdk is 26 so this covers all devices). Placeholder. -->
+<!--
+    Adaptive launcher icon (API 26+). minSdk is 26 - exactly when adaptive icons arrived - so this
+    covers every supported device and no raster fallback is needed.
+
+    The `-v26` qualifier is retained deliberately. Lint flags it as redundant at minSdk 26
+    (ObsoleteSdkInt), but a bare `mipmap-anydpi` folder does not resolve here: AAPT2 fails with
+    "resource mipmap/ic_launcher not found". The warning is cosmetic; a build that does not compile
+    is not.
+
+    Placeholder mark pending real brand design (CLAUDE.md §B.0.1: discreet, abstract, not "a period app").
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <!-- No <monochrome> layer: the placeholder foreground is two-colour, which would render wrong as
-         a themed (monochrome) icon. A proper single-colour monochrome ships with the real icon design. -->
+    <!-- Themed icons (Android 13+). The system tints this single-colour silhouette. -->
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

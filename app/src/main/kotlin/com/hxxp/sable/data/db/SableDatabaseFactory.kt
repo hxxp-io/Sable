@@ -65,6 +65,11 @@ object SableDatabaseFactory {
             db.openHelper.writableDatabase
             meta.edit().putInt(KEY_LAST_VERSION, SableDatabase.VERSION).apply()
             deleteSafetyCopies(safetyCopies)
+            // Sweep any .bak left by an EARLIER failed migration. Without this a full ciphertext copy of
+            // the database can sit on disk indefinitely, silently doubling Sable's storage footprint and
+            // outliving the data it was protecting. Safe here: we have just opened successfully, so the
+            // live database is authoritative and no rollback source is still needed.
+            deleteStaleSafetyCopies(dbFile)
             db
         } catch (t: Throwable) {
             runCatching { db.close() }
@@ -92,15 +97,39 @@ object SableDatabaseFactory {
             SafetyCopy(original, backup)
         }
 
+    /**
+     * Rolls a failed migration back to the pre-migration state.
+     *
+     * ORDER IS THE WHOLE POINT. The obvious implementation — delete the partially-migrated files, then
+     * copy the backups into place — destroys the live database FIRST and then hopes the copy succeeds.
+     * If that copy throws (no space, I/O error), the user is left with nothing at all, which is the
+     * failure mode this rollback exists to prevent.
+     *
+     * So: restore first (overwrite in place), and only then remove sidecars that the failed migration
+     * created and that have no backup counterpart. If a restore throws, the .bak files are deliberately
+     * left on disk — they are the last surviving copy, and the recovery UI can still reach them.
+     */
     private fun restoreSafetyCopies(dbFile: File, copies: List<SafetyCopy>) {
-        // First remove any partially-migrated files so a stale sidecar can't linger.
-        dbSidecars(dbFile).forEach { runCatching { if (it.exists()) it.delete() } }
+        // 1. Put the originals back, overwriting whatever the failed migration left behind.
         copies.forEach { c -> runCatching { c.backup.copyTo(c.original, overwrite = true) } }
-        // Backups are left on disk on the failure path for forensics; they are cleaned on next success.
+
+        // 2. Remove only sidecars the migration INVENTED (no backup exists for them). A -wal/-shm that
+        //    existed before the migration was already restored in step 1 and must be kept.
+        val restored = copies.map { it.original.absolutePath }.toSet()
+        dbSidecars(dbFile)
+            .filter { it.absolutePath !in restored }
+            .forEach { runCatching { if (it.exists()) it.delete() } }
     }
 
     private fun deleteSafetyCopies(copies: List<SafetyCopy>) {
         copies.forEach { runCatching { it.backup.delete() } }
+    }
+
+    /** Removes orphaned `*.premigration.bak` files from any previous failed migration. */
+    private fun deleteStaleSafetyCopies(dbFile: File) {
+        val dir = dbFile.parentFile ?: return
+        dir.listFiles { f -> f.name.endsWith(BACKUP_SUFFIX) }
+            ?.forEach { runCatching { it.delete() } }
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -54,7 +58,8 @@ import java.util.Locale
 /**
  * Calendar (UX-UI-GUIDE.md §1 destination 2): logged history on a month grid. Tapping a past-or-today
  * cell opens the [LogDaySheet] (≤2 taps to log any historical day). Period days are tinted with the
- * `primaryContainer` role; a dot marks a day with logged flow; today gets an outline ring. Future days
+ * `primaryContainer` role; a filled dot marks logged flow, a small ring marks any symptom, mood or event
+ * entry (shape, not colour, tells them apart); today gets an outline ring. Future days
  * are shown but not loggable. All colour via theme roles; each cell is ≥48dp with a spoken description.
  */
 @Composable
@@ -68,6 +73,11 @@ fun CalendarScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // The ONLY screen that lacked one. The grid needs ~470dp (header + 6 week rows + legend);
+            // the manifest sets no screenOrientation, so in landscape the content area is ~200dp and
+            // the last week rows plus the legend were clipped with no way to reach them. Large
+            // display/font sizes do the same in portrait.
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -106,6 +116,8 @@ fun CalendarScreen(
             onSetFlow = viewModel::setFlowOn,
             onClearFlow = viewModel::clearFlowOn,
             onSetFlowDetail = viewModel::setFlowDetailOn,
+            onEditPeriodDates = viewModel::updatePeriodDates,
+            onToggleTracker = viewModel::toggleTrackerOn,
         )
     }
 }
@@ -175,9 +187,13 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
         else -> MaterialTheme.colorScheme.onSurface
     }
 
+    // ORDER MATTERS for the touch target. Modifiers apply outside-in, so `.heightIn(48).padding(2)`
+    // reserved 48dp and then INSET the clickable area to 44dp - under the 48dp accessibility floor
+    // the UX guide calls non-negotiable. Padding first makes it outer spacing, leaving the full 48dp
+    // interactive.
     var cellModifier = modifier
-        .heightIn(min = 48.dp)
         .padding(2.dp)
+        .heightIn(min = 48.dp)
         .clip(RoundedCornerShape(12.dp))
     if (cell.inPeriod) cellModifier = cellModifier.background(periodBg)
     if (cell.isToday) cellModifier = cellModifier.border(2.dp, accent, RoundedCornerShape(12.dp))
@@ -205,33 +221,41 @@ private fun DayCellView(cell: DayCell, modifier: Modifier, onClick: () -> Unit) 
                 color = baseTextColor,
                 fontWeight = if (cell.isPeriodStart) FontWeight.Bold else FontWeight.Normal,
             )
+            Row(
+                modifier = Modifier.height(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (cell.flowIntensityCode != null) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(flowDot))
+                }
+                if (cell.hasTrackerLog) {
+                    Box(Modifier.size(6.dp).border(1.5.dp, flowDot, CircleShape))
+                }
+            }
+            // Accessibility (WCAG 1.4.11): the soft primaryContainer tint alone is < 3:1 vs surface, so a
+            // day inside a period ALSO gets a solid accent bar — a ≥3:1 non-colour-dependent cue that the
+            // day is a period day, independent of the faint fill. It sits in this column, with its space
+            // always reserved, so large text pushes it down instead of running the marks into it.
             Box(
                 modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (cell.flowIntensityCode != null) flowDot else Color.Transparent),
-            )
-        }
-        // Accessibility (WCAG 1.4.11): the soft primaryContainer tint alone is < 3:1 vs surface, so a
-        // day inside a period ALSO gets a solid accent bar — a ≥3:1 non-colour-dependent cue that the
-        // day is a period day, independent of the faint fill.
-        if (cell.inPeriod) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 5.dp)
                     .fillMaxWidth(0.5f)
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(accent),
+                    .background(if (cell.inPeriod) accent else Color.Transparent),
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend() {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Wraps, so four items still fit at large text sizes.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         LegendItem(
             swatch = {
                 Box(
@@ -246,6 +270,10 @@ private fun Legend() {
         LegendItem(
             swatch = { Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
             label = stringResource(R.string.calendar_legend_flow),
+        )
+        LegendItem(
+            swatch = { Box(Modifier.size(10.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)) },
+            label = stringResource(R.string.calendar_legend_tracker),
         )
         LegendItem(
             swatch = { Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))) },
@@ -275,5 +303,6 @@ private fun dayCellDescription(cell: DayCell): String {
     val periodSuffix = if (cell.inPeriod) stringResource(R.string.calendar_day_period_suffix) else ""
     val flowSuffix = if (cell.flowIntensityCode != null) stringResource(R.string.calendar_day_flow_suffix) else ""
     val todaySuffix = if (cell.isToday) stringResource(R.string.calendar_day_today_suffix) else ""
-    return dateText + periodSuffix + flowSuffix + todaySuffix
+    val trackerSuffix = if (cell.hasTrackerLog) stringResource(R.string.calendar_day_tracker_suffix) else ""
+    return dateText + periodSuffix + flowSuffix + trackerSuffix + todaySuffix
 }

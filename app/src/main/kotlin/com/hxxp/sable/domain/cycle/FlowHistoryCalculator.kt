@@ -3,6 +3,7 @@ package com.hxxp.sable.domain.cycle
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
 
 /** One completed cycle's flow summary: the heaviest flow logged within that cycle window (VOLUME axis). */
 data class FlowCyclePoint(
@@ -31,7 +32,7 @@ data class FlowCyclePoint(
  * tiers, so a skewed-heavy set is never over-stated (honest-over-impressive, §B.3).
  */
 data class FlowHistory(
-    val perCyclePeaks: List<FlowCyclePoint>, // chronological; one entry per completed cycle that had flow
+    val perCyclePeaks: List<FlowCyclePoint>, // chronological; every completed cycle that had flow
     val typicalPeak: FlowIntensity?, // median peak; null until ≥1 completed cycle has a flow log
     val lightestPeak: FlowIntensity?, // min peak across cycles (the spread's light end)
     val heaviestPeak: FlowIntensity?, // max peak across cycles (the spread's heavy end)
@@ -63,6 +64,7 @@ object FlowHistoryCalculator {
     fun compute(
         flowLogs: List<FlowLogEntity>,
         periods: List<PeriodEntity>,
+        timeline: ContraceptionTimeline = ContraceptionTimeline.EMPTY,
     ): FlowHistory {
         if (flowLogs.isEmpty()) return FlowHistory.EMPTY
 
@@ -88,13 +90,14 @@ object FlowHistoryCalculator {
             }
         }
 
-        val peakCodes = points.map { it.peak.code }
+        // Bleeding is usually lighter on a hormonal method, so "typical" uses only cycles that match now.
+        val peakCodes = points.filter { timeline.periodCounts(it.startEpochDay) }.map { it.peak.code }
         return FlowHistory(
             perCyclePeaks = points,
             typicalPeak = FlowIntensity.fromCode(peakCodes.medianCodeOrNull()),
             lightestPeak = FlowIntensity.fromCode(peakCodes.minOrNull()),
             heaviestPeak = FlowIntensity.fromCode(peakCodes.maxOrNull()),
-            cyclesWithFlowCount = points.size,
+            cyclesWithFlowCount = peakCodes.size,
             loggedDayCount = loggedDayCount,
         )
     }
@@ -104,7 +107,7 @@ object FlowHistoryCalculator {
      * NOT their average (averaging ordinal tiers is meaningless, and rounding a skewed-heavy set up would
      * over-state flow). Null for an empty list.
      */
-    private fun List<Int>.medianCodeOrNull(): Int? {
+    internal fun List<Int>.medianCodeOrNull(): Int? {
         if (isEmpty()) return null
         val s = sorted()
         return s[(s.size - 1) / 2]

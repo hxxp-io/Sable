@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -237,8 +239,14 @@ private fun DataTypesCard() {
 @Composable
 private fun ToggleCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
+        // The whole row is the control (toggleable merges the labels into the switch's semantics,
+        // so TalkBack reads "Health Connect, on, switch" instead of a bare "Off, switch"), and it
+        // gives a far larger target than the switch thumb alone.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = enabled, onValueChange = onToggle, role = Role.Switch)
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -249,7 +257,8 @@ private fun ToggleCard(enabled: Boolean, onToggle: (Boolean) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = enabled, onCheckedChange = onToggle)
+            // null: the Row owns the click, so the switch must not be separately focusable.
+            Switch(checked = enabled, onCheckedChange = null)
         }
     }
 }

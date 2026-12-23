@@ -2,6 +2,8 @@ package com.hxxp.sable.data.backup
 
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionType
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
@@ -28,8 +30,22 @@ import java.util.Base64
  *   • Nullable columns are written as JSON null (never dropped) and read back via [isNull] so a
  *     genuine 0 (e.g. epoch-day 1970-01-01) is never confused with "absent".
  *   • The avatar BLOB is Base64 (RFC 4648) — [java.util.Base64], available on minSdk 26 and the JVM.
- *   • [KEY_SCHEMA_VERSION] pins the DB schema the payload was written for. Import refuses a mismatch
- *     rather than guessing a reshape (that would risk silent corruption).
+ *   • [KEY_SCHEMA_VERSION] pins the DB schema the payload was written for. Import accepts any
+ *     payload written for THIS schema or an OLDER one, and refuses only a NEWER one.
+ *
+ * BACKWARD COMPATIBILITY (Part F.5 — this is the sanctioned new-phone path, so it must not rot):
+ * an equality check here would mean every backup ever exported becomes unrestorable the moment a
+ * schema bump ships — a user exports at v5, Sable ships v6, she replaces her phone, and her only
+ * off-device copy is refused. That is total data loss caused directly by an app update, which is the
+ * exact outcome Part F exists to prevent.
+ *
+ * Tolerating an older payload is safe precisely BECAUSE the schema is additive-only (Part F.3): every
+ * column added since v1 is nullable, and every table added since v1 is a new table. So a missing
+ * later-version table reads as "no rows" and a missing later-version column reads as null — which is
+ * exactly the state a user of that older version was in. Nothing is guessed or reshaped.
+ *
+ * A NEWER payload is still refused: it may contain columns and tables this build has never heard of,
+ * and silently dropping them would lose data without telling anyone.
  */
 object BackupSerializer {
 
@@ -45,13 +61,15 @@ object BackupSerializer {
         root.put(KEY_WEIGHT_LOGS, JSONArray().apply { data.weightLogs.forEach { put(it.toJson()) } })
         root.put(KEY_BBT_LOGS, JSONArray().apply { data.bbtLogs.forEach { put(it.toJson()) } })
         root.put(KEY_SLEEP_SESSIONS, JSONArray().apply { data.sleepSessions.forEach { put(it.toJson()) } })
+        root.put(KEY_CONTRACEPTION_USES, JSONArray().apply { data.contraceptionUses.forEach { put(it.toJson()) } })
         root.put(KEY_USER_PROFILE, data.userProfile?.toJson() ?: JSONObject.NULL)
         root.put(KEY_PROFILE_AVATAR, data.profileAvatar?.toJson() ?: JSONObject.NULL)
         return root.toString()
     }
 
     /**
-     * @throws IncompatibleVersionException if the payload's schema version differs from this app's.
+     * @throws IncompatibleVersionException if the payload was written by a NEWER schema than this
+     *   build understands. Older payloads are accepted (see the class KDoc).
      * @throws MalformedBackupException if the payload is structurally invalid.
      */
     fun deserialize(json: String): BackupData {
@@ -66,21 +84,38 @@ object BackupSerializer {
         } catch (e: JSONException) {
             throw MalformedBackupException("This backup file is incomplete or damaged.", e)
         }
-        if (version != SableDatabase.VERSION) {
+        // Only a payload from the FUTURE is refused. See the class KDoc: accepting older payloads is
+        // what keeps every previously-exported backup restorable across schema bumps.
+        if (version > SableDatabase.VERSION) {
             throw IncompatibleVersionException(version, SableDatabase.VERSION)
+        }
+        if (version < 1) {
+            throw MalformedBackupException("This backup file is incomplete or damaged.")
         }
 
         return try {
+            val profile =
+                if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile()
             BackupData(
+                // Present in EVERY backup ever written (schema v1 tables). Absence here is a damaged
+                // file, not an old one, so these stay strict — silently importing zero periods from a
+                // truncated file would be worse than refusing it.
                 periods = root.getJSONArray(KEY_PERIODS).map { it.toPeriod() },
                 flowLogs = root.getJSONArray(KEY_FLOW_LOGS).map { it.toFlowLog() },
                 symptomDefinitions = root.getJSONArray(KEY_SYMPTOM_DEFS).map { it.toSymptomDefinition() },
                 symptomLogs = root.getJSONArray(KEY_SYMPTOM_LOGS).map { it.toSymptomLog() },
-                trackerLogs = root.getJSONArray(KEY_TRACKER_LOGS).map { it.toTrackerLog() },
-                weightLogs = root.getJSONArray(KEY_WEIGHT_LOGS).map { it.toWeightLog() },
-                bbtLogs = root.getJSONArray(KEY_BBT_LOGS).map { it.toBbtLog() },
-                sleepSessions = root.getJSONArray(KEY_SLEEP_SESSIONS).map { it.toSleepSession() },
-                userProfile = if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile(),
+                // Introduced after v1, so legitimately absent from an older payload. A missing table
+                // reads as "no rows" — which is precisely the state that older version was in.
+                trackerLogs = root.optTable(KEY_TRACKER_LOGS) { it.toTrackerLog() },      // since v3
+                weightLogs = root.optTable(KEY_WEIGHT_LOGS) { it.toWeightLog() },         // since v4
+                bbtLogs = root.optTable(KEY_BBT_LOGS) { it.toBbtLog() },                  // since v5
+                sleepSessions = root.optTable(KEY_SLEEP_SESSIONS) { it.toSleepSession() }, // since v5
+                contraceptionUses = if (version < CONTRACEPTION_USES_SINCE) {
+                    listOfNotNull(profile?.toUndatedContraceptionUse()) // what MIGRATION_5_6 would have done
+                } else {
+                    root.getJSONArray(KEY_CONTRACEPTION_USES).map { it.toContraceptionUse() } // every v6 backup has it
+                },
+                userProfile = profile,
                 profileAvatar = if (root.isNull(KEY_PROFILE_AVATAR)) null else root.getJSONObject(KEY_PROFILE_AVATAR).toProfileAvatar(),
             )
         } catch (e: JSONException) {
@@ -167,6 +202,15 @@ object BackupSerializer {
         .putNullable("lightSeconds", lightSeconds)
         .putNullable("deepSeconds", deepSeconds)
         .putNullable("remSeconds", remSeconds)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+
+    private fun ContraceptionUseEntity.toJson() = JSONObject()
+        .put("id", id)
+        .put("methodCode", methodCode)
+        .putNullable("scheduleCode", scheduleCode)
+        .putNullable("startDate", startDate)
+        .putNullable("endDate", endDate)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
@@ -276,6 +320,21 @@ object BackupSerializer {
         updatedAt = getLong("updatedAt"),
     )
 
+    private fun JSONObject.toContraceptionUse() = ContraceptionUseEntity(
+        id = getLong("id"),
+        methodCode = getInt("methodCode"),
+        scheduleCode = intOrNull("scheduleCode"),
+        startDate = longOrNull("startDate"),
+        endDate = longOrNull("endDate"),
+        createdAt = getLong("createdAt"),
+        updatedAt = getLong("updatedAt"),
+    )
+
+    /** Before v6 only today's method was stored, on the profile. */
+    private fun UserProfileEntity.toUndatedContraceptionUse(): ContraceptionUseEntity? = contraceptionTypeCode
+        ?.takeIf { it != ContraceptionType.NONE.code }
+        ?.let { ContraceptionUseEntity(methodCode = it, createdAt = updatedAt, updatedAt = updatedAt) }
+
     private fun JSONObject.toUserProfile() = UserProfileEntity(
         id = getLong("id"),
         birthYear = intOrNull("birthYear"),
@@ -310,6 +369,14 @@ object BackupSerializer {
     private inline fun <T> JSONArray.map(transform: (JSONObject) -> T): List<T> =
         (0 until length()).map { transform(getJSONObject(it)) }
 
+    /**
+     * Reads a table that may legitimately be absent because the payload predates it. Returns an empty
+     * list when the key is missing or JSON-null; a present-but-malformed array still throws (via the
+     * caller's JSONException handling), so corruption is never mistaken for age.
+     */
+    private inline fun <T> JSONObject.optTable(key: String, transform: (JSONObject) -> T): List<T> =
+        if (isNull(key)) emptyList() else getJSONArray(key).map(transform)
+
     private const val KEY_SCHEMA_VERSION = "schemaVersion"
     private const val KEY_PERIODS = "periods"
     private const val KEY_FLOW_LOGS = "flowLogs"
@@ -319,6 +386,8 @@ object BackupSerializer {
     private const val KEY_WEIGHT_LOGS = "weightLogs"
     private const val KEY_BBT_LOGS = "bbtLogs"
     private const val KEY_SLEEP_SESSIONS = "sleepSessions"
+    private const val KEY_CONTRACEPTION_USES = "contraceptionUses"
+    private const val CONTRACEPTION_USES_SINCE = 6
     private const val KEY_USER_PROFILE = "userProfile"
     private const val KEY_PROFILE_AVATAR = "profileAvatar"
 }

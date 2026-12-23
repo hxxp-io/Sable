@@ -4,9 +4,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hxxp.sable.data.db.entity.ContraceptionType
+import com.hxxp.sable.data.db.entity.PackSchedule
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
+import com.hxxp.sable.domain.prediction.MissedBleedAdvice
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
 import com.hxxp.sable.ui.theme.SableTheme
@@ -36,6 +41,7 @@ class CycleWheelTest {
         SableTheme {
             androidx.compose.foundation.layout.Column {
                 CycleWheelCard(state)
+                CycleSafetyNotes(state)
                 CycleFootnotes(state)
             }
         }
@@ -92,12 +98,68 @@ class CycleWheelTest {
             loading = false, hasAnyData = true, cycleDay = 20, bleedingToday = BleedingToday.NONE,
             currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = null, phase = null,
-            predictionSuppressedByMethod = true,
+            noForecast = NoForecast.METHOD_HAS_NO_RHYTHM,
         )
         setCycleContent(state)
         rule.onNodeWithContentDescription("doesn't guess dates on your method", substring = true).assertExists()
         rule.onNodeWithContentDescription("log a couple of cycles", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("ovulation", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun onAPack_aBleedThatDoesntCome_isNeverCalledAPeriodOrLate() {
+        setCycleContent(
+            HomeUiState(
+                loading = false, hasAnyData = true, cycleDay = 33, bleedingToday = BleedingToday.NONE,
+                currentPeriodId = null, todayFlow = null, todayEpochDay = today, phase = null,
+                prediction = NextPeriodPrediction(
+                    likelyStartEpochDay = today - 5, earliestStartEpochDay = today - 7,
+                    latestStartEpochDay = today - 3, confidence = PredictionConfidence.MODERATE,
+                    basedOnCycleCount = 6, expectedCycleLengthDays = 28, reason = PredictionReason.PACK_SCHEDULE,
+                ),
+                masksMenstruation = true,
+                birthControl = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, PackSchedule.DAYS_21_7, today - 200, null),
+                missedBleedAdvice = MissedBleedAdvice.MONTHLY_PACK,
+            ),
+        )
+        rule.onNodeWithContentDescription("next bleed was expected about 5 days ago", substring = true).assertExists()
+        rule.onNodeWithText("test after two missed in a row", substring = true).assertExists()
+        rule.onNodeWithContentDescription("period", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("late", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Based on your pack schedule", substring = true).assertExists()
+    }
+
+    @Test
+    fun safetyAdvice_isShownEvenWithNoDateToShow() {
+        setCycleContent(
+            HomeUiState.loading(today).copy(
+                loading = false, hasAnyData = true, masksMenstruation = true, noForecast = NoForecast.NOTHING_LOGGED_LATELY,
+                birthControl = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, PackSchedule.DAYS_21_7, null, null),
+                missedBleedAdvice = MissedBleedAdvice.MONTHLY_PACK, emergencyPillAdvice = true,
+            ),
+        )
+        rule.onNodeWithText("test after two missed in a row", substring = true).assertExists()
+        // The Cycle tab opens first, where others may see it, so an emergency pill isn't named.
+        rule.onNodeWithText("advice for this cycle in Insights", substring = true).assertExists()
+        rule.onNodeWithText("emergency pill", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun withACopperIud_theFertileWindowSaysNotToRelyOnIt() {
+        setCycleContent(
+            HomeUiState(
+                loading = false, hasAnyData = true, cycleDay = 12, bleedingToday = BleedingToday.NONE,
+                currentPeriodId = null, todayFlow = null, todayEpochDay = today,
+                prediction = NextPeriodPrediction(
+                    likelyStartEpochDay = today + 16, earliestStartEpochDay = today + 14,
+                    latestStartEpochDay = today + 18, confidence = PredictionConfidence.MODERATE,
+                    basedOnCycleCount = 6, expectedCycleLengthDays = 28, reason = PredictionReason.REGULAR,
+                ),
+                phase = CyclePhaseCalculator.estimate(12, false, 28),
+                birthControl = ContraceptionUse(1, ContraceptionType.COPPER_IUD, null, today - 200, null),
+            ),
+        )
+        rule.onNodeWithText("IUD removed or replaced", substring = true).assertExists()
     }
 
     @Test
@@ -241,7 +303,7 @@ class CycleWheelTest {
         setCycleContent(state)
 
         rule.onNodeWithContentDescription("Period ended today", substring = true).assertExists()
-        rule.onNodeWithContentDescription("past your usual", substring = true).assertExists()
+        rule.onNodeWithContentDescription("past Sable's estimate", substring = true).assertExists()
         rule.onNodeWithContentDescription("on your period", substring = true).assertDoesNotExist()
     }
 
@@ -278,9 +340,35 @@ class CycleWheelTest {
             todayEpochDay = today, prediction = pred, phase = CyclePhaseCalculator.estimate(33, false, 28),
         )
         setCycleContent(state)
-        rule.onNodeWithContentDescription("past your usual", substring = true).assertExists()
+        rule.onNodeWithContentDescription("past Sable's estimate", substring = true).assertExists()
         // The §B.3 clarifier specifically — "estimate" alone now matches both footnotes.
         rule.onNodeWithText("your cycle can vary", substring = true).assertExists()
+    }
+
+    @Test
+    fun anEstimateFromAnOvulationSign_carriesTheContraceptionCaution_withoutFertileDays() {
+        val pred = NextPeriodPrediction(
+            likelyStartEpochDay = today + 13, earliestStartEpochDay = today + 10, latestStartEpochDay = today + 16,
+            confidence = PredictionConfidence.MODERATE, basedOnCycleCount = 6, expectedCycleLengthDays = 30,
+            reason = PredictionReason.OVULATION_SIGN, ovulationSignLogged = true,
+        )
+        setCycleContent(HomeUiState.loading(today).copy(loading = false, hasAnyData = true, cycleDay = 17, prediction = pred))
+        rule.onNodeWithText("can be used to prevent pregnancy", substring = true).assertExists()
+        rule.onNodeWithText("Based on your ovulation sign", substring = true).assertExists()
+    }
+
+    @Test
+    fun runningLong_withAWindowThatMovedOn_countsFromTheFirstEstimate_andGivesTheNewOne() {
+        val pred = NextPeriodPrediction(
+            likelyStartEpochDay = today + 2, earliestStartEpochDay = today, latestStartEpochDay = today + 6,
+            confidence = PredictionConfidence.LOW, basedOnCycleCount = 6, expectedCycleLengthDays = 28,
+            reason = PredictionReason.RUNNING_LONG, expectedStartEpochDay = today - 5,
+        )
+        setCycleContent(
+            HomeUiState.loading(today).copy(loading = false, hasAnyData = true, cycleDay = 34, prediction = pred),
+        )
+        rule.onNodeWithContentDescription("5 days past Sable's estimate", substring = true).assertExists()
+        rule.onNodeWithText("If this is just a long cycle, likely within 6 days", substring = true).assertExists()
     }
 
     @Test

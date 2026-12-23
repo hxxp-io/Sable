@@ -1,6 +1,7 @@
 package com.hxxp.sable
 
 import android.app.Application
+import androidx.room.withTransaction
 import com.hxxp.sable.data.backup.BackupRepository
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.SableDatabaseFactory
@@ -8,11 +9,13 @@ import java.io.File
 import com.hxxp.sable.data.health.HealthConnectClientGateway
 import com.hxxp.sable.data.health.HealthConnectGateway
 import com.hxxp.sable.data.repository.BbtRepository
+import com.hxxp.sable.data.repository.ContraceptionRepository
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.CycleRepositoryImpl
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.repository.SleepRepository
 import com.hxxp.sable.data.repository.TrackerRepository
+import com.hxxp.sable.data.repository.TransactionRunner
 import com.hxxp.sable.data.repository.WeightRepository
 import com.hxxp.sable.data.time.SystemTimeProvider
 import com.hxxp.sable.data.time.TimeProvider
@@ -34,8 +37,21 @@ class SableApplication : Application() {
      * (see [CycleRepositoryImpl]), so the first touch is naturally off-main. Do not access this
      * property directly from the main thread.
      */
-    val database: SableDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val databaseDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         SableDatabaseFactory.create(this)
+    }
+    val database: SableDatabase by databaseDelegate
+
+    /**
+     * Closes the database ONLY if it has actually been opened.
+     *
+     * Deliberately not `database.close()`: touching the lazy property would OPEN the encrypted DB
+     * (and run migrations) purely in order to close it again — and on a device whose key material is
+     * unrecoverable that open THROWS. Used by the true-delete flow, which must not resurrect the very
+     * database it is about to destroy.
+     */
+    fun closeDatabaseIfOpen() {
+        if (databaseDelegate.isInitialized()) runCatching { database.close() }
     }
 
     /** Injectable clock/calendar source (real, system-backed). */
@@ -58,6 +74,10 @@ class SableApplication : Application() {
             periodDaoProvider = { database.periodDao() },
             flowLogDaoProvider = { database.flowLogDao() },
             time = timeProvider,
+            transactions = object : TransactionRunner {
+                // Called only inside the repository's IO context, so the DB still never opens on main.
+                override suspend fun <R> run(block: suspend () -> R): R = database.withTransaction { block() }
+            },
         )
     }
 
@@ -78,6 +98,15 @@ class SableApplication : Application() {
     val trackerRepository: TrackerRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         TrackerRepository(
             databaseProvider = { database },
+            time = timeProvider,
+        )
+    }
+
+    /** Birth control history. Main-thread-safe to construct (lazy database provider). */
+    val contraceptionRepository: ContraceptionRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ContraceptionRepository(
+            databaseProvider = { database },
+            settings = settingsRepository,
             time = timeProvider,
         )
     }

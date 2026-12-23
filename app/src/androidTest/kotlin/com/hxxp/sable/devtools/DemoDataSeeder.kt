@@ -7,6 +7,7 @@ import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
 import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.data.time.TimeProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * A DEVELOPER TOOL, not a test: fills the app's encrypted database with plausible demo data running
@@ -59,7 +61,10 @@ class DemoDataSeeder {
             .targetContext.applicationContext as SableApplication
         val db = app.database
         val cycles = app.cycleRepository
-        val tracker = app.trackerRepository
+        // Entries are stamped as if logged at the time. Stamped "now", they
+        // would all count as filled in from memory and the symptom patterns would rightly ignore them.
+        val clock = LoggedOnTheDay()
+        val tracker = TrackerRepository({ db }, clock)
 
         // Deterministic reset — a second run must reproduce the same DB, not stack another year on top.
         db.periodDao().deleteAll()
@@ -67,6 +72,7 @@ class DemoDataSeeder {
         db.trackerDao().deleteAll()
         db.weightDao().deleteAll()
         db.bbtDao().deleteAll()
+        db.contraceptionDao().deleteAll()
 
         // Age drives the age-banded regularity threshold and the life-stage framing.
         app.settingsRepository.setBirthYear(BIRTH_YEAR)
@@ -88,6 +94,7 @@ class DemoDataSeeder {
         val heavyIndex = (schedule.size - 2).coerceAtLeast(0)
 
         schedule.forEachIndexed { index, spec ->
+            clock.day = spec.start.minusDays(7) // the cycle's first entry; later ones only look early
             seedOneCycle(cycles, tracker, spec.start, spec.durationDays, heavy = index == heavyIndex)
         }
         val seededCycles = schedule.size
@@ -114,6 +121,12 @@ class DemoDataSeeder {
                 "$flowCount flow logs, $trackerCount tracker selections, " +
                 "${db.weightDao().getAll().size} weights, ${db.bbtDao().getAll().size} temperatures.",
         )
+    }
+
+    /** A clock that sits on [day]. */
+    private class LoggedOnTheDay(var day: LocalDate = FIRST_PERIOD) : TimeProvider {
+        override fun todayEpochDay(): Long = day.toEpochDay()
+        override fun nowEpochMillis(): Long = day.atTime(20, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
     /** One scheduled cycle: when it starts and how many days it bleeds. */
@@ -160,6 +173,9 @@ class DemoDataSeeder {
         val periodId = when (result) {
             is com.hxxp.sable.data.repository.LogPeriodResult.Inserted -> result.id
             is com.hxxp.sable.data.repository.LogPeriodResult.AlreadyExists -> result.id
+            // The schedule never overlaps periods, so this means the seeder itself is broken.
+            is com.hxxp.sable.data.repository.LogPeriodResult.InsideExistingPeriod ->
+                error("Demo schedule overlaps the period that started on day ${result.startEpochDay}")
         }
         cycles.setPeriodEnd(periodId, start.plusDays((durationDays - 1).toLong()).toEpochDay())
 
@@ -233,6 +249,15 @@ class DemoDataSeeder {
             val day = start.minusDays(back.toLong()).toEpochDay()
             tracker.toggle(day, TrackerOption.MOOD_IRRITABLE)
             tracker.toggle(day, TrackerOption.SYMPTOM_BLOATING)
+        }
+
+        // Ordinary days in the week before and the days after, so the "Around your period" card has fair
+        // weeks to compare; the odd headache lands on both sides and should NOT be called a pattern.
+        for (offset in listOf(-7L, -5L, -3L, 4L, 6L, 8L, 10L)) {
+            tracker.toggle(start.plusDays(offset).toEpochDay(), TrackerOption.MOOD_CALM)
+        }
+        for (offset in listOf(-5L, 8L)) {
+            tracker.toggle(start.plusDays(offset).toEpochDay(), TrackerOption.SYMPTOM_HEADACHE)
         }
     }
 

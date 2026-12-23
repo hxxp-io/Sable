@@ -5,6 +5,7 @@ import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
@@ -82,6 +83,13 @@ class BackupSerializerTest {
                 sourceCode = 2, hcRecordId = "hc-sleep-2", createdAt = 501, updatedAt = 501,
             ),
         ),
+        contraceptionUses = listOf(
+            // an undated method (from before v6) and a fully described one
+            ContraceptionUseEntity(id = 6000, methodCode = 5, endDate = 19_000L, createdAt = 500, updatedAt = 500),
+            ContraceptionUseEntity(
+                id = 6001, methodCode = 2, scheduleCode = 1, startDate = 19_001L, endDate = null, createdAt = 501, updatedAt = 501,
+            ),
+        ),
         userProfile = UserProfileEntity(
             id = UserProfileEntity.SINGLETON_ID, birthYear = 1995, contraceptionTypeCode = null,
             displayName = "Rae — 名前", themeId = "ocean", darkModeCode = 2, dynamicColorEnabled = 0,
@@ -107,13 +115,14 @@ class BackupSerializerTest {
         assertEquals(original.weightLogs, restored.weightLogs)
         assertEquals(original.bbtLogs, restored.bbtLogs) // incl. null vs set HC fields
         assertEquals(original.sleepSessions, restored.sleepSessions) // incl. null vs set stage buckets
+        assertEquals(original.contraceptionUses, restored.contraceptionUses) // incl. unknown dates
         assertEquals(original.userProfile, restored.userProfile) // incl. weightUnitCode/tempUnitCode/healthConnectEnabled
         assertEquals(original.profileAvatar, restored.profileAvatar) // content-based equals on the ByteArray
     }
 
     @Test
     fun nullSingletons_andEmptyLists_roundTrip() {
-        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), userProfile = null, profileAvatar = null)
+        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), contraceptionUses = emptyList(), userProfile = null, profileAvatar = null)
         val restored = BackupSerializer.deserialize(BackupSerializer.serialize(empty))
         assertEquals(0, restored.recordCount)
         assertNull(restored.userProfile)
@@ -130,11 +139,119 @@ class BackupSerializerTest {
     }
 
     @Test
-    fun differentSchemaVersion_throwsIncompatibleVersion() {
+    fun newerSchemaVersion_throwsIncompatibleVersion() {
         val bumped = JSONObject(BackupSerializer.serialize(fullSnapshot()))
             .put("schemaVersion", 9999)
             .toString()
         assertThrows(IncompatibleVersionException::class.java) { BackupSerializer.deserialize(bumped) }
+    }
+
+    /**
+     * Part F.5 regression: an OLDER backup must still restore.
+     *
+     * The import used to require schemaVersion == SableDatabase.VERSION, which meant every backup a
+     * user had ever exported became permanently unrestorable the moment a schema bump shipped — total
+     * data loss caused directly by an app update, on the one path Part F designates as the sanctioned
+     * new-phone route. This simulates a v2-era payload: the schema version is 2 and the tables added
+     * in v3/v4/v5 are absent entirely, exactly as that build would have written it.
+     */
+    @Test
+    fun olderSchemaVersion_isAccepted_andLaterTablesReadAsEmpty() {
+        val v2Payload = JSONObject(BackupSerializer.serialize(fullSnapshot()))
+            .put("schemaVersion", 2)
+            .apply {
+                remove("trackerLogs")    // added in v3
+                remove("weightLogs")     // added in v4
+                remove("bbtLogs")        // added in v5
+                remove("sleepSessions")  // added in v5
+            }
+            .toString()
+
+        val restored = BackupSerializer.deserialize(v2Payload)
+
+        // The v1 tables survive untouched — this is the data the user actually cares about.
+        assertEquals(fullSnapshot().periods, restored.periods)
+        assertEquals(fullSnapshot().flowLogs, restored.flowLogs)
+        assertEquals(fullSnapshot().symptomDefinitions, restored.symptomDefinitions)
+        assertEquals(fullSnapshot().symptomLogs, restored.symptomLogs)
+        assertEquals(fullSnapshot().userProfile, restored.userProfile)
+
+        // Tables that did not exist yet read as "no rows", which is the state that version was in.
+        assertEquals(emptyList<Any>(), restored.trackerLogs)
+        assertEquals(emptyList<Any>(), restored.weightLogs)
+        assertEquals(emptyList<Any>(), restored.bbtLogs)
+        assertEquals(emptyList<Any>(), restored.sleepSessions)
+        assertEquals(emptyList<Any>(), restored.contraceptionUses)
+    }
+
+    /** Before v6 only the current method was kept, on the profile: restoring must not lose it. */
+    @Test
+    fun aBackupFromBeforeV6_turnsItsMethodIntoAnUndatedEntry() {
+        fun restoredFrom(code: Int?) = BackupSerializer.deserialize(
+            JSONObject(
+                BackupSerializer.serialize(
+                    fullSnapshot().let { it.copy(userProfile = it.userProfile!!.copy(contraceptionTypeCode = code)) },
+                ),
+            ).put("schemaVersion", 5).apply { remove("contraceptionUses") }.toString(),
+        ).contraceptionUses
+
+        val pill = restoredFrom(2).single()
+        assertEquals(2, pill.methodCode)
+        assertNull(pill.startDate)
+        assertNull(pill.endDate)
+        assertEquals(emptyList<Any>(), restoredFrom(1)) // "None"
+        assertEquals(emptyList<Any>(), restoredFrom(null))
+    }
+
+    @Test(expected = MalformedBackupException::class)
+    fun aCurrentBackupWithoutItsBirthControl_isRefusedAsDamaged() {
+        BackupSerializer.deserialize(
+            JSONObject(BackupSerializer.serialize(fullSnapshot())).apply { remove("contraceptionUses") }.toString(),
+        )
+    }
+
+    /**
+     * A v1-era payload predates the profile_avatar table AND the v2 appearance columns. Both must
+     * degrade to null rather than throwing — the columns are all nullable, which is what makes
+     * tolerating an older payload safe (schema is additive-only, Part F.3).
+     */
+    @Test
+    fun v1SchemaVersion_missingAvatarAndAppearanceColumns_readsAsNull() {
+        val v1Profile = JSONObject()
+            .put("id", UserProfileEntity.SINGLETON_ID)
+            .put("birthYear", 1995)
+            .put("createdAt", 500)
+            .put("updatedAt", 600)
+        val v1Payload = JSONObject(BackupSerializer.serialize(fullSnapshot()))
+            .put("schemaVersion", 1)
+            .put("userProfile", v1Profile)
+            .apply {
+                remove("profileAvatar")  // table added in v2
+                remove("trackerLogs")
+                remove("weightLogs")
+                remove("bbtLogs")
+                remove("sleepSessions")
+            }
+            .toString()
+
+        val restored = BackupSerializer.deserialize(v1Payload)
+
+        assertNull(restored.profileAvatar)
+        val profile = restored.userProfile!!
+        assertEquals(1995, profile.birthYear)
+        assertNull(profile.themeId)             // v2 column
+        assertNull(profile.weightUnitCode)      // v4 column
+        assertNull(profile.tempUnitCode)        // v5 column
+        assertNull(profile.healthConnectEnabled)
+    }
+
+    /** A present-but-corrupt later table is still a malformed file, not an old one. */
+    @Test
+    fun corruptLaterTable_isMalformedNotTreatedAsAbsent() {
+        val broken = JSONObject(BackupSerializer.serialize(fullSnapshot()))
+            .put("weightLogs", org.json.JSONArray().put(JSONObject().put("id", 1)))
+            .toString()
+        assertThrows(MalformedBackupException::class.java) { BackupSerializer.deserialize(broken) }
     }
 
     @Test

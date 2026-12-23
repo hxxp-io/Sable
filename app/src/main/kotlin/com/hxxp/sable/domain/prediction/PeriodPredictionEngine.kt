@@ -30,6 +30,16 @@ enum class PredictionReason {
     IRREGULAR,
     /** Age extreme (early post-menarche / perimenopause): variability is life-stage-normal → band widened, confidence capped. */
     LIFESTAGE_VARIABLE,
+    /** On a combined pill, patch or ring: the timing comes from the pack, not from past cycles. */
+    PACK_SCHEDULE,
+    /** Fewer than three full cycles since a hormonal method was stopped; the first ones can run longer. */
+    AFTER_STOPPING,
+    /** An emergency pill was taken this cycle, which can move the next period either way. */
+    EMERGENCY_PILL,
+    /** An ovulation test or temperature rise this cycle says more about timing than past cycles do. */
+    OVULATION_SIGN,
+    /** The first window came and went, so the window now moves on with each day that passes. */
+    RUNNING_LONG,
 }
 
 /**
@@ -51,6 +61,12 @@ data class NextPeriodPrediction(
     val basedOnCycleCount: Int,
     val expectedCycleLengthDays: Int,
     val reason: PredictionReason,
+    /** The central estimate before any day was ruled out; [likelyStartEpochDay] moves on once days pass. */
+    val expectedStartEpochDay: Long = likelyStartEpochDay,
+    /** The end of the first window, or of the one from past cycles alone if that is earlier. Test advice goes by this. */
+    val firstExpectedByEpochDay: Long = latestStartEpochDay,
+    /** An ovulation test or temperature rise was logged this cycle, whether or not it moved this estimate. */
+    val ovulationSignLogged: Boolean = false,
 ) {
     init {
         require(earliestStartEpochDay <= likelyStartEpochDay) {
@@ -66,18 +82,24 @@ data class NextPeriodPrediction(
  * Period-prediction engine contract. The Phase-3 implementation must follow SCIENCE-FRAMEWORK.md §1:
  *   • robust central estimate (median / Huber mean — resistant to outlier cycles),
  *   • confidence band width derived from the user's own cycle-length SD,
- *   • downweight/exclude cycles the user annotated as disrupted (ties to Tier 2 #8),
+ *   • resistant to one disrupted cycle through the median; leaving out cycles with a logged event was tried and
+ *     dropped because it didn't make estimates better (DATA-INTERCONNECTIONS F1),
  *   • widen the band for the first ~3 cycles or high variability (say "still learning your pattern"),
  *   • target ~1.5–2 day RMSE for regular users — the UI must NOT imply better.
  *
  * Deterministic and pure: callers pass the reference "today" as an epoch-day, so the engine stays
  * fully unit-testable and offline (CLAUDE.md §B.1). Returns null when there is not enough data to
  * make any honest prediction.
+ *
+ * Screens go through [CycleForecaster], which decides from birth control which cycles belong here at all;
+ * the ones that don't are passed as `leaveOutCycleStarts` (by the day each cycle started).
  */
 interface PeriodPredictionEngine {
     fun predictNextPeriod(
         periodStartEpochDays: List<Long>,
         ageYears: Int?,
         todayEpochDay: Long,
+        leaveOutCycleStarts: Set<Long> = emptySet(),
+        signs: CycleSigns = CycleSigns.NONE,
     ): NextPeriodPrediction?
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hxxp.sable.R
+import com.hxxp.sable.ui.settings.PrivacyPolicyBody
 import com.hxxp.sable.ui.theme.SableTheme
 
 /**
@@ -25,9 +27,14 @@ import com.hxxp.sable.ui.theme.SableTheme
  * activity that answers `ACTION_SHOW_PERMISSIONS_RATIONALE` (≤ API 33) / `VIEW_PERMISSION_USAGE`
  * (API 34+) so the user can see WHY an app wants their health data before granting it.
  *
+ * It also renders the FULL privacy policy ([PrivacyPolicyBody]). Health Connect's developer
+ * requirements and Play's health-data policy expect the policy to be presented on the surface shown
+ * before a health-permission grant, and this is that surface. Sharing the composable with the
+ * Settings page means the two texts cannot drift apart.
+ *
  * SECURITY (MASVS-PLATFORM): although exported, this activity holds NO health data, reads NO intent
- * extras, and touches NO database — it renders only the static, bundled rationale text below. So being
- * exported is safe. FLAG_SECURE is set for consistency with the rest of the app.
+ * extras, and touches NO database — it renders only static, bundled text. So being exported is safe.
+ * FLAG_SECURE is set for consistency with the rest of the app.
  */
 class PermissionsRationaleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +63,12 @@ private fun RationaleContent() {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Text(
+                text = stringResource(R.string.privacy_policy_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            PrivacyPolicyBody()
         }
     }
 }

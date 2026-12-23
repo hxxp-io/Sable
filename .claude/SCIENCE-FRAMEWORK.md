@@ -12,7 +12,7 @@
 
 Every large real-world dataset agrees the textbook "28-day cycle, day-14 ovulation, 14-day luteal phase" model is **wrong for the majority of women**, and that is the single biggest source of inaccuracy in period apps. Building Sable's math on population distributions and each user's *own* history — not on the textbook constants — is what makes it accurate. Two independent big-data anchors:
 
-- Only **12.4%** of women actually have a 28-day cycle, though 25.3% believe they do; **87%** fall in 23–35 days; **52%** vary by ≥5 days cycle-to-cycle. (Flo dataset, *Hum Reprod Open* 2020, hoaa011) **[T1] 🟢**
+- Only **12.4%** of women actually have a 28-day cycle, though 25.3% believe they do; **87%** fall in 23–35 days; **52%** vary by ≥5 days cycle-to-cycle. (Clearblue app dataset, *Hum Reprod Open* 2020, hoaa011) **[T1] 🟢**
 - Across **612,613** ovulatory cycles, mean length was **29.3 days** (not 28); mean luteal phase **12.4 days with a real spread (95% CI 7–17)** — disproving "luteal is always 14." (Natural Cycles, *npj Digital Medicine* 2019) **[T1] 🟢**
 
 **Implication for every predictive feature:** personalize to the user's logged history; express uncertainty as a range; widen the range when data is sparse or irregular; never present a population mean as the user's truth.
@@ -23,14 +23,14 @@ Every large real-world dataset agrees the textbook "28-day cycle, day-14 ovulati
 
 **What the science says**
 - Simple calendar prediction (fixed average) is the weakest method and does not update within a cycle. State-space / Bayesian dynamic models are consistently **more accurate**, and their advantage is largest in the **final few days before onset**, where they adaptively correct. (Multiple state-space modeling papers: arXiv 1606.02536; arXiv 1707.06452; PMC5575519) **[T1] 🟢**
-- A mixed-effect state-space model on **16,524 cycles / 2,125 women** achieved next-cycle-length **RMSE ≈ 1.64 days**. (Li et al., *Scientific Reports* 2021, s41598-021-95960-1) **[T1] 🟢**
+- A mixed-effect state-space model on **16,524 cycles / 2,125 women** achieved next-cycle-length **RMSE ≈ 1.64 days**. (de Paula Oliveira et al., *Scientific Reports* 2021, s41598-021-95960-1) **[T1] 🟡** One model on athletes' data: a goal for Sable, not something its own users have been shown to get.
 - Prediction error is **larger for teens/early-20s and the oldest users**, and larger for irregular cycles — error is not uniform across the population. (arXiv 1707.06452) **[T1] 🟢**
 
 **How Sable should compute it**
 1. **Baseline model:** predict next start = last start + personalized expected cycle length, where expected length is a **robust** central estimate of the user's history (median or Huber/robust mean — resistant to outlier cycles; simple mean is discouraged because ~half of women have ≥5-day variation). Robust-regression approaches (Huber/LASSO) are specifically validated for this on cycle time-series (arXiv 2308.07927) **[T1] 🟡**.
 2. **Confidence interval, not a point.** Derive the interval width from the user's own cycle-length **standard deviation** over recent cycles (e.g. ±1 SD for the "likely" band, wider for the outer band). A user with SD≈1 day gets a tight band; a user with SD≈6 gets a wide one. This is the honest, data-driven expression of §B.3.
 3. **Widen when data is sparse or irregular:** for the first ~3 logged cycles, or when variation is high, widen the band and say why ("still learning your pattern"). Target internal accuracy in the **~1.5–2 day RMSE** range for regular users with sufficient history; do **not** imply better than that.
-4. **Outlier handling (ties to Tier 2 #8):** cycles the user annotated as disrupted (stress/illness/travel/meds) should be **downweighted or excluded** from the expected-length estimate so one off cycle doesn't corrupt the forecast.
+4. **Outlier handling (ties to Tier 2 #8):** cycles the user annotated as disrupted (stress/illness/travel/meds) should be **downweighted or excluded** from the expected-length estimate so one off cycle doesn't corrupt the forecast. *(Tried 2026-12 and left out: with a median it gained almost nothing on simulated cycles and made windows too narrow for irregular users who log events often. See DATA-INTERCONNECTIONS F1.)*
 
 **Honesty / display:** shaded date range with a visible confidence level and a plain reason; never a single "your period is on the 14th." **Confidence grade: 🟢** for the approach and the error magnitude.
 
@@ -60,7 +60,7 @@ Every large real-world dataset agrees the textbook "28-day cycle, day-14 ovulati
 - Normal cycle **frequency 24–38 days**; **duration** commonly cited 2–7 days (StatPearls) / ≤8 days — **note the minor source variance**; **volume 5–80 mL**. (FIGO System 1 / Munro 2018; StatPearls *AUB* 2025) **[T2] 🟢**
 - **Regularity is age-banded** (FIGO 2018 revision — more precise than a single number): normal cycle-to-cycle variation **≤9 days for ages 18–25**, **≤7 days for ages 26–41**. Variation beyond the band = "irregular." (Munro et al. 2018) **[T2] 🟢** — *this refines the "~7–9d" single figure in CLAUDE.md §7.*
 - Mean cycle length **29.3 d**; follicular **16.9 d**; luteal **12.4 d (CI 7–17)**; cycle length **shrinks ~0.18 d/yr from age 25→45**. (Natural Cycles 612,613 cycles) **[T1] 🟢**
-- **87%** of cycles are 23–35 d; **52%** vary ≥5 d. (Flo, hoaa011) **[T1] 🟢**
+- **87%** of cycles are 23–35 d; **52%** vary ≥5 d. (Clearblue app, hoaa011) **[T1] 🟢**
 
 **How Sable should use it**
 - Use **24–38 d** as the normal-frequency reference for trend flags; use the **age-banded regularity thresholds** for the "irregular" flag (store user age to pick the band; fall back to ≤7 d if age unknown, the stricter/adult default).
@@ -151,7 +151,7 @@ Every large real-world dataset agrees the textbook "28-day cycle, day-14 ovulati
 
 1. **Personalize over populate.** Population means are priors and bounds; the user's own robust history drives every prediction. (§0, §1, §3)
 2. **Always emit uncertainty.** Every prediction is a range whose width is derived from the user's own variability; sparse/irregular data → wider range + plain reason. (§1, §2)
-3. **Downweight annotated outlier cycles** in all averages/predictions. (§1.4, ties to Tier 2 #8)
+3. **Resist outlier cycles** in all averages/predictions, through medians. (§1.4 says why annotated cycles aren't left out.)
 4. **Screen, don't diagnose.** Every health flag (§4, §5, §6) is non-diagnostic, pattern-based over the FIGO/DSM-specified window, and ends in a referral. No cause attribution.
 5. **Prospective, whole-cycle data for anything mood/PMDD.** Never retrospective inference. (§6, §7)
 6. **Match claim strength to evidence grade.** 🟢 features can speak plainly; 🟡 features hedge; 🔴 topics are user's-own-data-only or omitted. This is the operational form of `CLAUDE.md` §B.3.
@@ -173,7 +173,7 @@ Everything above was dual-validated (independent logic pass + independent guardr
 ## 10. Primary sources (provenance)
 
 **Prediction & population data**
-- Flo big-data cycle characteristics — *Hum Reprod Open* 2020, hoaa011 (25.3% believe/12.4% actual 28-day; 87% in 23–35 d; 52% vary ≥5 d). **[T1]**
+- Clearblue app big-data cycle characteristics — *Hum Reprod Open* 2020, hoaa011 (25.3% believe/12.4% actual 28-day; 87% in 23–35 d; 52% vary ≥5 d). **[T1]**
 - Natural Cycles 612,613 cycles — *npj Digital Medicine* 2019, s41746-019-0152-7 / PMC6710244 (mean 29.3 d; luteal 12.4 d CI 7–17; −0.18 d/yr). **[T1]**
 - State-space forecasting of menstruation — arXiv 1606.02536; 1707.06452; PMC5575519 (Bayesian > calendar, esp. last days). **[T1]**
 - Athlete mixed-effect state-space — *Sci Reports* 2021, s41598-021-95960-1 (RMSE 1.64 d; 16,524 cycles). **[T1]**

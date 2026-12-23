@@ -9,7 +9,11 @@ import com.hxxp.sable.SableApplication
 import com.hxxp.sable.data.db.entity.TrackerOption
 import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.data.time.TimeProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -22,15 +26,27 @@ import kotlinx.coroutines.launch
  */
 class TrackerViewModel(
     private val repository: TrackerRepository,
-    time: TimeProvider,
+    private val time: TimeProvider,
 ) : ViewModel() {
 
-    /** "Today" captured once per ViewModel — adequate for a session, matching HomeViewModel. */
-    private val today: Long = time.todayEpochDay()
+    /**
+     * "Today", re-read from the clock on EVERY access.
+     *
+     * It used to be captured once when the ViewModel was constructed. ViewModels outlive the screen:
+     * open Sable at 23:50, background it, come back at 00:20 with no process death (the common case)
+     * and every write still landed on YESTERDAY - including "period started today", the cycle anchor
+     * that every downstream calculation derives from, with no in-app affordance to notice or correct
+     * it. A getter costs one LocalDate.now() per read and removes the whole class of bug.
+     */
+    private val today: Long get() = time.todayEpochDay()
+
+    /** See HomeViewModel.todayFlow: the query binds a day, so the getter alone would not re-derive it. */
+    private val todayFlow: Flow<Long> = flow { emit(time.todayEpochDay()) }
 
     /** The options the user has selected today, across every category. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val selected: StateFlow<Set<TrackerOption>> =
-        repository.observeSelectionsForDate(today).stateIn(
+        todayFlow.flatMapLatest { repository.observeSelectionsForDate(it) }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = emptySet(),

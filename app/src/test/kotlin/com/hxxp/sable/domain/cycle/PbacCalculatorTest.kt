@@ -99,4 +99,41 @@ class PbacCalculatorTest {
         )
         assertEquals(HmbTier.ANEMIA_ASSOCIATED, PbacCalculator.compute(at150, twoCycles).single().tier)
     }
+
+    // ── Episode window (regression) ─────────────────────────────────────────
+
+    /**
+     * PBAC is a MENSTRUAL blood-loss chart and its ~100 threshold is calibrated for menstruation
+     * alone. Scoring the whole start-to-start cycle swept mid-cycle spotting three weeks later into
+     * the score, which could push a normal period over the HMB screen threshold.
+     */
+    @Test
+    fun midCycleSpotting_afterTheLoggedEnd_isNotScored() {
+        val periods = listOf(
+            PeriodEntity(startDate = 0L, endDate = 4L, createdAt = 0L, updatedAt = 0L),
+            PeriodEntity(startDate = 28L, endDate = null, createdAt = 0L, updatedAt = 0L),
+        )
+        val flow = listOf(
+            f(0, FlowIntensity.HEAVY, ProductType.PAD, 4),   // 80, inside the bleed
+            f(18, FlowIntensity.HEAVY, ProductType.PAD, 3),  // 60, mid-cycle spotting - excluded
+        )
+        val s = PbacCalculator.compute(flow, periods).single()
+        assertEquals(80, s.score)
+        assertEquals(HmbTier.BELOW_SCREEN, s.tier) // would have been 140 = ANEMIA_ASSOCIATED before
+    }
+
+    /** Days inside the logged bleed still all count. */
+    @Test
+    fun daysInsideTheLoggedEpisode_areAllScored() {
+        val periods = listOf(
+            PeriodEntity(startDate = 0L, endDate = 4L, createdAt = 0L, updatedAt = 0L),
+            PeriodEntity(startDate = 28L, endDate = null, createdAt = 0L, updatedAt = 0L),
+        )
+        val flow = listOf(
+            f(0, FlowIntensity.HEAVY, ProductType.PAD, 4),
+            f(4, FlowIntensity.MEDIUM, ProductType.PAD, 2),
+        )
+        assertEquals(90, PbacCalculator.compute(flow, periods).single().score)
+    }
+
 }
