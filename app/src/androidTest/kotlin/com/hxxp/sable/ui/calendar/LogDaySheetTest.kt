@@ -131,17 +131,19 @@ class LogDaySheetTest {
     @Test
     fun whatWasLoggedThatDay_isListedByCategory_withoutOpeningTheChoices() {
         show(
-            detail().copy(trackerSelections = setOf(TrackerOption.SEX_DRIVE_LOW, TrackerOption.SYMPTOM_CRAMPS, TrackerOption.SYMPTOM_HEADACHE)),
+            detail().copy(trackerSelections = setOf(TrackerOption.SEX_DRIVE_LOW, TrackerOption.SYMPTOM_CRAMPS, TrackerOption.SYMPTOM_HEADACHE, TrackerOption.ACTIVITY_TRAVEL)),
             Captured(),
         )
         rule.onNodeWithText("Symptoms: Cramps, Headache").performScrollTo().assertExists()
         rule.onNodeWithText("Sex drive: Low").assertExists()
-        rule.onNodeWithText("Migraine").assertDoesNotExist() // the full grid stays closed
+        rule.onNodeWithText("Migraine").assertDoesNotExist() // the choices stay closed
         rule.onNodeWithText("How today went").assertDoesNotExist()
 
         rule.onNodeWithText("Change what's logged").performScrollTo().performClick()
         rule.onNodeWithText("Symptoms: Cramps, Headache").assertDoesNotExist() // its own row says it now
         rule.onNodeWithText("Cramps, Headache").performScrollTo().assertExists()
+        rule.onNodeWithText("Life & events: Travel").assertDoesNotExist()
+        rule.onNodeWithText("Travel").performScrollTo().assertExists()
     }
 
     @Test

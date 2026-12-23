@@ -43,7 +43,7 @@ enum class TrackerCategory(val code: Int, val singleSelect: Boolean) {
      *  • Additive with NO schema change (that is this model's whole purpose), so it needs no Room
      *    migration and cannot invalidate an already-exported encrypted backup (Part F).
      *
-     * Rendered by its own surface under Today's flow, NOT by the tracker grid — see
+     * Rendered by its own surface under Today's flow, NOT among the daily trackers — see
      * `TrackerGroup.CATEGORIES_RENDERED_ELSEWHERE`.
      */
     FLOW_COLOR(12, singleSelect = true),

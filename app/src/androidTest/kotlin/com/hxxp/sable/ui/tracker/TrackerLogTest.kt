@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -39,8 +41,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Behaviour coverage for the daily-tracker buttons (Tasks 2–4 surface; Task 5 sizing): tapping a chip
- * reports exactly that option, and the selected set is reflected as the chip's selected state. Renders
+ * Behaviour coverage for the daily trackers: the + opens a category's options, tapping one reports exactly
+ * that option, and what is logged shows both in the row and as the option's selected state. Renders
  * [TrackerLogContent] directly with a plain selection set (no ViewModel), which is why it is `internal`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -50,21 +52,7 @@ class TrackerLogTest {
     val rule = createComposeRule()
 
     @Test
-    fun tappingAChip_reportsThatOption() {
-        val toggled = mutableListOf<TrackerOption>()
-        rule.setContent {
-            SableTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) { TrackerLogContent(selected = emptySet(), onToggle = { toggled += it }) }
-            }
-        }
-
-        rule.onNodeWithText("Travel").performScrollTo().performClick()
-
-        assertEquals(listOf(TrackerOption.ACTIVITY_TRAVEL), toggled)
-    }
-
-    @Test
-    fun feelingOptions_openFromThePlus_andStayOpenForMore() {
+    fun options_openFromThePlus_andStayOpenForMore() {
         var selected by mutableStateOf(emptySet<TrackerOption>())
         show({ selected }) { selected = if (it in selected) selected - it else selected + it }
 
@@ -80,7 +68,9 @@ class TrackerLogTest {
         rule.onNodeWithText("Happy, Apathetic").assertExists() // what was logged stays in view
 
         rule.onNodeWithContentDescription("Mood: add or change").performScrollTo().performClick()
-        rule.onNodeWithText("Happy").assertIsSelected().performClick()
+        rule.onNodeWithText("Happy").assertIsSelected()
+        rule.onNodeWithText("Calm").assertIsNotSelected()
+        rule.onNodeWithText("Happy").performClick()
         assertEquals(setOf(TrackerOption.MOOD_APATHETIC), selected)
     }
 
@@ -126,7 +116,7 @@ class TrackerLogTest {
     }
 
     @Test
-    fun everyFeelingOption_isReachable_alsoWithLargeText() {
+    fun everyOption_isReachable_alsoWithLargeText() {
         val toggled = mutableListOf<TrackerOption>()
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
@@ -137,7 +127,7 @@ class TrackerLogTest {
         }
         val titles = InstrumentationRegistry.getInstrumentation().targetContext
         val hasRole = SemanticsMatcher.keyIsDefined(SemanticsProperties.Role) // the option, not the dialog's title
-        TrackerGroup.STATUS.categories.forEach { category ->
+        TrackerGroup.entries.flatMap { it.categories }.forEach { category ->
             val title = titles.getString(trackerCategoryTitleRes(category))
             TrackerOption.forCategory(category).forEach { option ->
                 if (rule.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty()) {
@@ -158,29 +148,29 @@ class TrackerLogTest {
     }
 
     @Test
-    fun anEmergencyPill_showsWhenToTest_whereItIsLogged() {
+    fun loggingAnEmergencyPill_bringsWhenToTestIntoView_andKeepsItUnderTheRow() {
+        var selected by mutableStateOf(emptySet<TrackerOption>())
         var recent by mutableStateOf(true)
         rule.setContent {
             SableTheme {
-                TrackerLogContent(
-                    selected = setOf(TrackerOption.ACTIVITY_EMERGENCY_PILL), onToggle = {}, showEmergencyPillAdvice = recent,
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    TrackerLogContent(selected = selected, onToggle = { selected = selected + it }, showEmergencyPillAdvice = recent)
+                }
             }
         }
-        rule.onNodeWithText("no bleed within 3 weeks", substring = true).assertExists()
+        val advice = hasText("no bleed within 3 weeks", substring = true)
+        rule.onNodeWithContentDescription("Life & events: add or change").performScrollTo().performClick()
+        rule.onNode(advice).assertDoesNotExist()
+        rule.onNodeWithText("Emergency pill").performScrollTo().performClick()
+
+        // Its first line has to be in view without scrolling, whatever the phone's text size.
+        val shown = rule.onNode(advice and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        assertEquals(shown.getUnclippedBoundsInRoot().top, shown.getBoundsInRoot().top)
+
+        rule.onNodeWithText("Done").performClick()
+        rule.onNode(advice).assertExists()
         rule.runOnUiThread { recent = false }
         rule.waitForIdle()
-        rule.onNodeWithText("no bleed within 3 weeks", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun selectedOptions_areShownSelected() {
-        rule.setContent {
-            SableTheme { TrackerLogContent(selected = setOf(TrackerOption.ACTIVITY_TRAVEL), onToggle = {}) }
-        }
-
-        // The chip carries the selected state (its own confirmation — no snackbar); others do not.
-        rule.onNodeWithText("Travel").assertIsSelected()
-        rule.onNodeWithText("Stress").assertIsNotSelected()
+        rule.onNode(advice).assertDoesNotExist()
     }
 }

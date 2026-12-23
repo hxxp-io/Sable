@@ -18,12 +18,7 @@ import com.hxxp.sable.data.db.entity.TrackerOption
  * The three display groups, mapping 1:1 to Tasks 2/3/4. Every [TrackerCategory] appears in exactly one
  * group; the order here is the on-screen order. (Verified exhaustive by [trackerGroupsCoverAllCategories].)
  */
-enum class TrackerGroup(
-    val titleRes: Int,
-    val categories: List<TrackerCategory>,
-    /** Each category is one line with a + that opens its options, instead of a grid that is always open. */
-    val optionsInDialog: Boolean = false,
-) {
+enum class TrackerGroup(val titleRes: Int, val categories: List<TrackerCategory>) {
     /** Task 2 — the "status" tracker: how the body/mind is doing today. */
     STATUS(
         R.string.tracker_group_status,
@@ -35,7 +30,6 @@ enum class TrackerGroup(
             TrackerCategory.DIGESTION,
             TrackerCategory.STOOL,
         ),
-        optionsInDialog = true,
     ),
 
     /** Task 3 — the "activity" tracker: sexual activity, tests, and notable events. */
@@ -60,13 +54,13 @@ enum class TrackerGroup(
     companion object {
         /**
          * Categories that are DELIBERATELY not in any [TrackerGroup] because a dedicated surface renders
-         * them instead — they must not also appear in the tracker grid, or the user would see the same
+         * them instead — they must not also appear among the trackers, or the user would see the same
          * options twice on one screen.
          *
          * [TrackerCategory.FLOW_COLOR] and [TrackerCategory.FLOW_TEXTURE] are rendered by
          * `FlowColorSection`/`FlowTextureSection` directly under "Today's flow" (HomeScreen), because
-         * they describe the flow and belong beside it — and because they need affordances the uniform
-         * grid cannot give: tinted droplet icons and a per-section explainer. Their storage still goes
+         * they describe the flow and belong beside it — and because they need affordances the other
+         * trackers don't have: tinted droplet icons and a per-section explainer. Their storage still goes
          * through the same [com.hxxp.sable.data.repository.TrackerRepository].
          *
          * `TrackerGroupingTest` asserts this set and the group lists together partition every category,

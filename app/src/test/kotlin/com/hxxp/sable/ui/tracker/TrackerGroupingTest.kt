@@ -24,7 +24,7 @@ class TrackerGroupingTest {
             grouped.size,
             grouped.toSet().size,
         )
-        // The grid's groups and the "rendered by a dedicated surface" set must PARTITION every category:
+        // The tracker groups and the "rendered by a dedicated surface" set must PARTITION every category:
         // together they cover everything (nothing silently missing from the UI) and they never overlap
         // (nothing rendered twice on the same screen).
         assertTrue(
@@ -40,12 +40,12 @@ class TrackerGroupingTest {
     }
 
     @Test
-    fun flowAppearanceCategoriesAreNotInTheGrid() {
+    fun flowAppearanceCategoriesAreNotAmongTheTrackers() {
         // Pins the intent of CATEGORIES_RENDERED_ELSEWHERE: these two are rendered under "Today's flow"
-        // by their own sections, so seeing them in the grid would be a duplicate-UI regression.
+        // by their own sections, so seeing them among the trackers would be a duplicate-UI regression.
         val grouped = TrackerGroup.entries.flatMap { it.categories }
-        assertTrue("FLOW_COLOR must not render in the tracker grid", TrackerCategory.FLOW_COLOR !in grouped)
-        assertTrue("FLOW_TEXTURE must not render in the tracker grid", TrackerCategory.FLOW_TEXTURE !in grouped)
+        assertTrue("FLOW_COLOR must not render among the trackers", TrackerCategory.FLOW_COLOR !in grouped)
+        assertTrue("FLOW_TEXTURE must not render among the trackers", TrackerCategory.FLOW_TEXTURE !in grouped)
     }
 
     @Test

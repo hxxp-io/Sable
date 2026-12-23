@@ -126,7 +126,7 @@ internal fun PeriodLoggingSections(
         FlowSection(selected = flow, onSelect = onSelectFlow, onClear = onClearFlow)
 
         // Optional flow APPEARANCE (colour + texture), directly under the flow tier they describe. Both
-        // are stored through the daily-tracker model, sharing one TrackerViewModel with the tracker grid
+        // are stored through the daily-tracker model, sharing one TrackerViewModel with the daily trackers
         // further down — one observer, one source of truth for today's selections. They contribute to NO
         // prediction, score or flag; see FlowAppearanceSections.kt for the honesty contract.
         FlowColorSection(selected = appearanceSelected, onToggle = onToggleAppearance)

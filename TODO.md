@@ -109,8 +109,8 @@
 
 ## Done
 
-- [x] 2026-12-23 — **Shorter "How you're feeling"**: one line per category with what is logged and a
-      square + button that opens its options in a pop-up, on Today and in the calendar's day sheet.
+- [x] 2026-12-23 — **Shorter daily trackers**: one line per category with what is logged and a square + button
+      that opens its options in a pop-up, on Today and in the calendar's day sheet.
 - [x] 2026-12-23 — **Better predictions**: the window rules out days as they pass, ovulation tests and
       temperature rises move it, and Insights shows how close past estimates were. On simulated cycles
       (`PredictionAccuracyTest`): four days past the estimate, the average miss fell from 8.3 to 3.9 days;

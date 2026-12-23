@@ -60,7 +60,6 @@ import com.hxxp.sable.data.repository.UpdatePeriodResult
 import com.hxxp.sable.ui.common.FlowColorSection
 import com.hxxp.sable.ui.common.FlowIntensitySelector
 import com.hxxp.sable.ui.common.FlowTextureSection
-import com.hxxp.sable.ui.tracker.TrackerGroup
 import com.hxxp.sable.ui.tracker.TrackerLogContent
 import com.hxxp.sable.ui.tracker.trackerCategoryTitleRes
 import com.hxxp.sable.ui.tracker.trackerOptionLabelRes
@@ -285,26 +284,28 @@ private fun DayTrackerSection(detail: DayDetail, onToggleTracker: (Long, Tracker
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.semantics { heading() },
     )
-    if (detail.trackerSelections.isEmpty()) {
-        Text(
-            text = stringResource(R.string.sheet_tracker_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        // Grouped by category, because a bare "Low" or "High" says nothing without "Sex drive" beside it.
-        // Once the choices are open, the rows of [TrackerGroup.STATUS] list their own entries.
-        TrackerCategory.entries.filterNot { expanded && it in TrackerGroup.STATUS.categories }.forEach { category ->
-            val logged = TrackerOption.forCategory(category).filter { it in detail.trackerSelections }
-            if (logged.isNotEmpty()) {
-                Text(
-                    text = stringResource(
-                        R.string.sheet_tracker_category_line,
-                        stringResource(trackerCategoryTitleRes(category)),
-                        logged.map { stringResource(trackerOptionLabelRes(it)) }.joinToString(", "),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+    // Once open, the choices themselves show what is logged.
+    if (!expanded) {
+        if (detail.trackerSelections.isEmpty()) {
+            Text(
+                text = stringResource(R.string.sheet_tracker_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            // Grouped by category, because a bare "Low" or "High" says nothing without "Sex drive" beside it.
+            TrackerCategory.entries.forEach { category ->
+                val logged = TrackerOption.forCategory(category).filter { it in detail.trackerSelections }
+                if (logged.isNotEmpty()) {
+                    Text(
+                        text = stringResource(
+                            R.string.sheet_tracker_category_line,
+                            stringResource(trackerCategoryTitleRes(category)),
+                            logged.map { stringResource(trackerOptionLabelRes(it)) }.joinToString(", "),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }
