@@ -60,6 +60,7 @@ import com.hxxp.sable.data.repository.UpdatePeriodResult
 import com.hxxp.sable.ui.common.FlowColorSection
 import com.hxxp.sable.ui.common.FlowIntensitySelector
 import com.hxxp.sable.ui.common.FlowTextureSection
+import com.hxxp.sable.ui.tracker.TrackerGroup
 import com.hxxp.sable.ui.tracker.TrackerLogContent
 import com.hxxp.sable.ui.tracker.trackerCategoryTitleRes
 import com.hxxp.sable.ui.tracker.trackerOptionLabelRes
@@ -292,7 +293,8 @@ private fun DayTrackerSection(detail: DayDetail, onToggleTracker: (Long, Tracker
         )
     } else {
         // Grouped by category, because a bare "Low" or "High" says nothing without "Sex drive" beside it.
-        TrackerCategory.entries.forEach { category ->
+        // Once the choices are open, the rows of [TrackerGroup.STATUS] list their own entries.
+        TrackerCategory.entries.filterNot { expanded && it in TrackerGroup.STATUS.categories }.forEach { category ->
             val logged = TrackerOption.forCategory(category).filter { it in detail.trackerSelections }
             if (logged.isNotEmpty()) {
                 Text(

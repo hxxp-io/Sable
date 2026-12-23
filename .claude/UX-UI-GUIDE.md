@@ -80,6 +80,7 @@ These are hard minimums, not aspirations. Sable's users span teens to perimenopa
 
 - **Log period (most frequent):** one tap from Home opens a fast log (start/end today by default, flow intensity optional). No mandatory long form. Advanced fields (clots, products, a "why different?" note) are disclosed behind a "more" affordance, never required.
 - **See prediction:** the next-period **range + confidence** is *already on Home* — not a task the user has to initiate. (Ties to `SCIENCE-FRAMEWORK.md` §1 — always a range, width from the user's own variability.)
+- **"How you're feeling" on Today and in the calendar's day sheet** (owner's decision, 2026-12): one line per category with what is logged and a square +, which opens that category's options in a dialog. Two taps instead of one, in exchange for a much shorter screen; the other tracker groups keep their open grids.
 - **Daily symptom/mood log:** quick-add of a few defaults with severity; the full DRSP-style set (for the PMS/PMDD feature) is opt-in depth, not the default surface. (Ties to `SCIENCE-FRAMEWORK.md` §6 — prospective, whole-cycle.)
 - **Doctor export:** a **first-class button** in Insights/Settings, not buried. **[🟢]**
 - **Onboarding:** step-by-step progressive disclosure, minimal — lead with the **privacy statement in plain words** ("Your data stays on this phone. No account. No ads. No tracking. Export or delete anytime."), then the minimum to start logging. Don't gate the app behind a long setup.

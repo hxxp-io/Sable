@@ -5,32 +5,56 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.TrackerCategory
 import com.hxxp.sable.data.db.entity.TrackerOption
 
@@ -44,6 +68,9 @@ import com.hxxp.sable.data.db.entity.TrackerOption
  * (Task 5) — so the surface reads as one tidy, evenly-sized set. The column count (see [gridColumns]) is
  * width- AND font-scale-aware, so a button is never smaller than the 48dp touch target and a label never
  * truncates (fewer, bigger squares on narrow screens or at large text).
+ *
+ * The first group has six categories and most of the options, so its categories are one line each: the title,
+ * what is logged, and a square + that opens the options in a dialog ([TrackerGroup.optionsInDialog]).
  *
  * Accessibility (UX-UI-GUIDE.md §2): group + category titles are TalkBack headings; each button is a
  * ≥48dp selectable that announces its label + selected state. All colour comes from theme roles (no raw
@@ -76,12 +103,12 @@ internal fun TrackerLogContent(
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             if (showTodayIntro) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = stringResource(com.hxxp.sable.R.string.tracker_today_title),
+                    text = stringResource(R.string.tracker_today_title),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = stringResource(com.hxxp.sable.R.string.tracker_today_subtitle),
+                    text = stringResource(R.string.tracker_today_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -102,19 +129,24 @@ private fun TrackerGroupSection(
     onToggle: (TrackerOption) -> Unit,
     showEmergencyPillAdvice: Boolean,
 ) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val gap = if (group.optionsInDialog) TRACKER_GRID_GAP else 16.dp
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         Text(
             text = stringResource(group.titleRes),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { heading() },
         )
         group.categories.forEach { category ->
-            TrackerCategorySection(category, columns, selected, onToggle)
+            if (group.optionsInDialog) {
+                TrackerCategoryRow(category, selected, onToggle)
+            } else {
+                TrackerCategorySection(category, columns, selected, onToggle)
+            }
             if (showEmergencyPillAdvice && category == TrackerOption.ACTIVITY_EMERGENCY_PILL.category &&
                 TrackerOption.ACTIVITY_EMERGENCY_PILL in selected
             ) {
                 Text(
-                    text = stringResource(com.hxxp.sable.R.string.emergency_pill_advice_short),
+                    text = stringResource(R.string.emergency_pill_advice_short),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
@@ -158,6 +190,133 @@ private fun TrackerCategorySection(
             }
         }
     }
+}
+
+/** One line per category: its title, what is logged under it, and the + that opens its options. */
+@Composable
+private fun TrackerCategoryRow(
+    category: TrackerCategory,
+    selected: Set<TrackerOption>,
+    onToggle: (TrackerOption) -> Unit,
+) {
+    var showOptions by rememberSaveable(category) { mutableStateOf(false) }
+    val title = stringResource(trackerCategoryTitleRes(category))
+    val logged = TrackerOption.forCategory(category).filter { it in selected }
+        .map { stringResource(trackerOptionLabelRes(it)) }
+        .joinToString(", ")
+    // Spoken with its category: several of them share a bare "None" or "Low".
+    val loggedSpoken = stringResource(R.string.sheet_tracker_category_line, title, logged)
+    val cs = MaterialTheme.colorScheme
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (logged.isNotEmpty()) {
+                Text(
+                    text = logged,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { contentDescription = loggedSpoken },
+                )
+            }
+        }
+        Surface(
+            onClick = { showOptions = true },
+            shape = RoundedCornerShape(TRACKER_BUTTON_CORNER),
+            color = cs.surfaceContainerHighest,
+            contentColor = cs.onSurfaceVariant,
+            border = BorderStroke(TRACKER_BUTTON_BORDER, cs.outlineVariant),
+            modifier = Modifier.size(TRACKER_BUTTON_MIN_SIZE).semantics {
+                role = Role.Button
+                // Focus returns here when the options close, so this confirms what was picked.
+                if (logged.isNotEmpty()) stateDescription = logged
+            },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.tracker_add_a11y, title),
+                )
+            }
+        }
+    }
+
+    if (showOptions) {
+        TrackerOptionsDialog(
+            title = title,
+            category = category,
+            selected = selected,
+            onToggle = {
+                onToggle(it)
+                // Only one can apply, so picking it is the whole job.
+                if (category.singleSelect) showOptions = false
+            },
+            onDismiss = { showOptions = false },
+        )
+    }
+}
+
+/**
+ * All options of one category. Every tap is saved at once, as on the rest of this surface, so closing it any
+ * way loses nothing. The window keeps the app's screenshot protection (Part E), as in `InfoDialog`.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrackerOptionsDialog(
+    title: String,
+    category: TrackerCategory,
+    selected: Set<TrackerOption>,
+    onToggle: (TrackerOption) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.Inherit),
+        title = { Text(text = title, modifier = Modifier.semantics { heading() }) },
+        text = {
+            // Chips as wide as their words: squares this narrow would break long ones in two.
+            FlowRow(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .then(if (category.singleSelect) Modifier.selectableGroup() else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(TRACKER_GRID_GAP),
+                verticalArrangement = Arrangement.spacedBy(TRACKER_GRID_GAP),
+            ) {
+                TrackerOption.forCategory(category).forEach { option ->
+                    val isSelected = option in selected
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onToggle(option) },
+                        label = { Text(stringResource(trackerOptionLabelRes(option))) },
+                        // Always an icon, so no chip changes width and moves the others under a tapping finger.
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Filled.Check else Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = TRACKER_BUTTON_MIN_SIZE)
+                            .semantics { if (category.singleSelect) role = Role.RadioButton },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.tracker_options_done))
+            }
+        },
+    )
 }
 
 /**

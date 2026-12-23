@@ -138,6 +138,10 @@ class LogDaySheetTest {
         rule.onNodeWithText("Sex drive: Low").assertExists()
         rule.onNodeWithText("Migraine").assertDoesNotExist() // the full grid stays closed
         rule.onNodeWithText("How today went").assertDoesNotExist()
+
+        rule.onNodeWithText("Change what's logged").performScrollTo().performClick()
+        rule.onNodeWithText("Symptoms: Cramps, Headache").assertDoesNotExist() // its own row says it now
+        rule.onNodeWithText("Cramps, Headache").performScrollTo().assertExists()
     }
 
     @Test
@@ -147,6 +151,7 @@ class LogDaySheetTest {
         rule.onNodeWithText("No moods, symptoms or other entries for this day.").performScrollTo().assertExists()
         rule.onNodeWithText("Add moods, symptoms or flow color").performScrollTo().performClick()
         rule.onNodeWithText("How today went").assertDoesNotExist() // it isn't today
+        rule.onNodeWithContentDescription("Symptoms: add or change").performScrollTo().performClick()
         rule.onNodeWithText("Migraine").performScrollTo().performClick()
         assertEquals(listOf(100L to TrackerOption.SYMPTOM_MIGRAINE), captured.toggled)
     }

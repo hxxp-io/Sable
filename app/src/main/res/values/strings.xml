@@ -382,12 +382,16 @@
          map to the three trackers — Status (how you feel), Activity, and Movement. Voice: plain, warm,
          discreet, non-diagnostic (these are logs, never a diagnosis). Chips are ≥48dp; theme roles only. -->
     <string name="tracker_today_title">How today went</string>
-    <string name="tracker_today_subtitle">Tap anything that fits. It only ever lives on this phone.</string>
+    <string name="tracker_today_subtitle">Add anything that fits. It only ever lives on this phone.</string>
 
     <!-- The three group headers (Tasks 2/3/4) -->
     <string name="tracker_group_status">How you\'re feeling</string>
     <string name="tracker_group_activity">Activity</string>
     <string name="tracker_group_movement">Movement</string>
+
+    <!-- The + beside a category, and the button that closes its options. %1$s = category title, e.g. "Mood" -->
+    <string name="tracker_add_a11y">%1$s: add or change</string>
+    <string name="tracker_options_done">Done</string>
 
     <!-- Category titles -->
     <string name="tracker_cat_mood">Mood</string>
