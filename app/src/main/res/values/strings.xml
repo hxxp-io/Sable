@@ -991,12 +991,12 @@
 
     <!-- Export passphrase dialog -->
     <string name="backup_set_passphrase_title">Choose a passphrase</string>
-    <string name="backup_set_passphrase_body">This locks your backup. You\'ll need it to restore, so pick something you\'ll remember.</string>
+    <string name="backup_set_passphrase_body">This locks your backup. You\'ll need it to restore, so pick something you\'ll remember. Next, you\'ll choose where to save it.</string>
     <string name="backup_passphrase_label">Passphrase</string>
     <string name="backup_passphrase_confirm_label">Confirm passphrase</string>
     <string name="backup_passphrase_hint">At least 8 characters</string>
     <string name="backup_passphrase_mismatch">These don\'t match</string>
-    <string name="backup_export_confirm">Create backup</string>
+    <string name="backup_export_confirm">Choose where to save</string>
     <string name="backup_show">Show</string>
     <string name="backup_hide">Hide</string>
 
@@ -1022,6 +1022,10 @@
     <string name="backup_error_incompatible">This backup was made by a newer version of Sable. Update Sable, then try again — your backup is fine.</string>
     <string name="backup_error_malformed">This file isn\'t a Sable backup, or it\'s incomplete.</string>
     <string name="backup_error_io">Couldn\'t read or write the file. Please try again.</string>
+    <!-- Android closed the app while the "save as" picker was open, so the passphrase is gone. -->
+    <string name="backup_error_export_interrupted">Your backup wasn\'t saved, because Sable was closed while you were choosing where to put it. Please create it again. If an empty file was left there, you can delete it.</string>
+    <!-- The write failed, so the chosen file may be empty or cut short. -->
+    <string name="backup_error_export_failed">Your backup wasn\'t saved. Don\'t rely on the file you chose. Please create a new backup, or try saving it somewhere else.</string>
     <string name="backup_error_unknown">Something went wrong. Your existing data is unchanged.</string>
 
     <!-- ══════════════════════════════════════════════════════════════════════════════════════

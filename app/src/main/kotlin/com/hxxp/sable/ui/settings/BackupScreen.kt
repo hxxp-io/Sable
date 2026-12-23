@@ -53,18 +53,40 @@ private const val MIN_PASSPHRASE = 8
 @Composable
 fun BackupScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val phase by viewModel.backupPhase.collectAsStateWithLifecycle()
+    BackupContent(
+        phase = phase,
+        onExportPassphrase = viewModel::beginExport,
+        onExportDestination = viewModel::onExportDestination,
+        onImport = { uri, pass -> viewModel.importFrom(uri, pass) },
+        onClearStatus = viewModel::clearBackupStatus,
+        onBack = onBack,
+    )
+}
 
-    // The user picks the destination/source first, then enters the passphrase in a dialog.
-    // Saveable so the pending destination survives recreation too - otherwise the passphrase dialog
-    // could come back with nowhere to write.
-    var pendingExportUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+/** The page itself, free of the ViewModel so its flow can be tested with a fake file picker. */
+@Composable
+internal fun BackupContent(
+    phase: BackupPhase,
+    onExportPassphrase: (String) -> Unit,
+    onExportDestination: (Uri?) -> Unit,
+    onImport: (Uri, String) -> Unit,
+    onClearStatus: () -> Unit,
+    onBack: () -> Unit,
+) {
+    // EXPORT asks for the passphrase first and the destination last, because the system picker creates
+    // the file as soon as the user taps Save. The other order left an empty file that looked like a
+    // backup whenever someone cancelled at the passphrase.
+    var askExportPassphrase by rememberSaveable { mutableStateOf(false) }
+
+    // IMPORT picks the file first; opening an existing file creates nothing. Saveable so the choice
+    // survives recreation - otherwise the passphrase dialog could come back with nothing to read.
     var pendingImportUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val suggestedName = remember { "sable-backup-${LocalDate.now()}.sable" }
 
     val createDoc = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri -> if (uri != null) pendingExportUri = uri }
+    ) { uri -> onExportDestination(uri) }
 
     val openDoc = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -102,7 +124,7 @@ fun BackupScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
-                        onClick = { createDoc.launch(suggestedName) },
+                        onClick = { askExportPassphrase = true },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = phase != BackupPhase.Working,
                     ) { Text(stringResource(R.string.backup_export_action)) }
@@ -134,15 +156,22 @@ fun BackupScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     }
 
     // ── Passphrase collection dialogs ─────────────────────────────────────────
-    pendingExportUri?.let { uri ->
+    if (askExportPassphrase) {
         ExportPassphraseDialog(
-            onConfirm = { pass -> pendingExportUri = null; viewModel.exportTo(uri, pass) },
-            onDismiss = { pendingExportUri = null },
+            onConfirm = { pass ->
+                // Guarded: a second tap landing before the dialog closes must not open a second picker.
+                if (askExportPassphrase) {
+                    askExportPassphrase = false
+                    onExportPassphrase(pass)
+                    createDoc.launch(suggestedName)
+                }
+            },
+            onDismiss = { askExportPassphrase = false },
         )
     }
     pendingImportUri?.let { uri ->
         ImportPassphraseDialog(
-            onConfirm = { pass -> pendingImportUri = null; viewModel.importFrom(uri, pass) },
+            onConfirm = { pass -> pendingImportUri = null; onImport(uri, pass) },
             onDismiss = { pendingImportUri = null },
         )
     }
@@ -153,17 +182,17 @@ fun BackupScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         BackupPhase.ExportDone -> ResultDialog(
             titleRes = R.string.backup_export_done_title,
             message = stringResource(R.string.backup_export_done_body),
-            onDismiss = viewModel::clearBackupStatus,
+            onDismiss = onClearStatus,
         )
         is BackupPhase.ImportDone -> ResultDialog(
             titleRes = R.string.backup_import_done_title,
             message = pluralStringResource(R.plurals.backup_import_done_body, p.recordCount, p.recordCount),
-            onDismiss = viewModel::clearBackupStatus,
+            onDismiss = onClearStatus,
         )
         is BackupPhase.Failed -> ResultDialog(
             titleRes = R.string.backup_error_title,
             message = stringResource(p.error.messageRes()),
-            onDismiss = viewModel::clearBackupStatus,
+            onDismiss = onClearStatus,
         )
         BackupPhase.Idle -> Unit
     }
@@ -174,6 +203,8 @@ private fun BackupError.messageRes(): Int = when (this) {
     BackupError.INCOMPATIBLE_VERSION -> R.string.backup_error_incompatible
     BackupError.MALFORMED -> R.string.backup_error_malformed
     BackupError.IO -> R.string.backup_error_io
+    BackupError.EXPORT_INTERRUPTED -> R.string.backup_error_export_interrupted
+    BackupError.EXPORT_FAILED -> R.string.backup_error_export_failed
     BackupError.UNKNOWN -> R.string.backup_error_unknown
 }
 
@@ -194,8 +225,7 @@ private fun InfoCard(titleRes: Int, bodyRes: Int) {
 @Composable
 private fun ExportPassphraseDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     // rememberSaveable, not remember: a rotation (or a system-initiated recreation while the user is
-    // in their password manager) previously dropped the dialog's state silently, aborting the flow -
-    // and on export that could leave a 0-byte file at the chosen destination that looks like a backup.
+    // in their password manager) previously dropped the dialog's state silently, aborting the flow.
     var passphrase by rememberSaveable { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf("") }
     var reveal by rememberSaveable { mutableStateOf(false) }

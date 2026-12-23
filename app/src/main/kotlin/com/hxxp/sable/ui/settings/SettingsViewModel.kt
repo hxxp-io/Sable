@@ -14,7 +14,9 @@ import com.hxxp.sable.data.db.DataWipe
 import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.DarkModePref
 import com.hxxp.sable.ui.theme.SableThemeCatalog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +56,7 @@ data class StorageUiState(
 )
 
 /** Distinct, localisable failure kinds for the Backup page (mapped to strings in the composable). */
-enum class BackupError { WRONG_PASSPHRASE, INCOMPATIBLE_VERSION, MALFORMED, IO, UNKNOWN }
+enum class BackupError { WRONG_PASSPHRASE, INCOMPATIBLE_VERSION, MALFORMED, IO, EXPORT_INTERRUPTED, EXPORT_FAILED, UNKNOWN }
 
 /** The Backup page's transient status. Idle between operations; the UI shows progress/result/error. */
 sealed interface BackupPhase {
@@ -150,13 +152,55 @@ class SettingsViewModel(private val app: SableApplication) : AndroidViewModel(ap
     fun clearBackupStatus() { _backupPhase.value = BackupPhase.Idle }
 
     /**
-     * Encrypt the whole database under [passphrase] and write it to the user-picked [uri] (SAF). The
-     * passphrase String is converted to a CharArray and zeroed after use (the String itself is
-     * immutable and cannot be cleared — an accepted Compose-TextField limitation).
+     * The passphrase chosen for an export, held while the system "save as" picker is open. This copy is
+     * memory only, on purpose: if Android kills Sable behind the picker it is gone, and
+     * [onExportDestination] reports that nothing was saved.
      */
-    fun exportTo(uri: Uri, passphrase: String) = viewModelScope.launch {
+    private var pendingExportPassphrase: CharArray? = null
+
+    /**
+     * Step 1 of an export: remember [passphrase] until the user has picked where to save. Asking for it
+     * BEFORE the picker is what stops a cancelled export leaving an empty file: the picker creates the
+     * file, so nothing after it may be cancellable.
+     */
+    fun beginExport(passphrase: String) {
+        clearPendingExport()
+        pendingExportPassphrase = passphrase.toCharArray()
+    }
+
+    /** Step 2: the picker closed with a file to write, or null if the user backed out of it. */
+    fun onExportDestination(uri: Uri?) {
+        val pass = pendingExportPassphrase
+        pendingExportPassphrase = null
+        when {
+            uri == null -> pass?.fill('\u0000')
+            pass == null -> viewModelScope.launch {
+                _backupPhase.value = BackupPhase.Working
+                discardIfEmpty(uri)
+                _backupPhase.value = BackupPhase.Failed(BackupError.EXPORT_INTERRUPTED)
+            }
+            else -> exportTo(uri, pass)
+        }
+    }
+
+    private fun clearPendingExport() {
+        pendingExportPassphrase?.fill('\u0000')
+        pendingExportPassphrase = null
+    }
+
+    override fun onCleared() = clearPendingExport()
+
+    /** Not cancellable: closing Sable mid-export is exactly when an empty file would be left behind. */
+    private suspend fun discardIfEmpty(uri: Uri) =
+        withContext(NonCancellable + Dispatchers.IO) { EmptyDocument.discard(app.contentResolver, uri) }
+
+    /**
+     * Encrypt the whole database under [pass] and write it to the user-picked [uri] (SAF). [pass] is
+     * zeroed after use (the String it came from is immutable and cannot be cleared — an accepted
+     * Compose-TextField limitation). If nothing gets written, the empty file is removed where possible.
+     */
+    private fun exportTo(uri: Uri, pass: CharArray) = viewModelScope.launch {
         _backupPhase.value = BackupPhase.Working
-        val pass = passphrase.toCharArray()
         try {
             val bytes = backup.exportToBytes(pass)
             withContext(Dispatchers.IO) {
@@ -166,7 +210,9 @@ class SettingsViewModel(private val app: SableApplication) : AndroidViewModel(ap
             }
             _backupPhase.value = BackupPhase.ExportDone
         } catch (e: Exception) {
-            _backupPhase.value = BackupPhase.Failed(mapError(e))
+            discardIfEmpty(uri)
+            if (e is CancellationException) throw e
+            _backupPhase.value = BackupPhase.Failed(BackupError.EXPORT_FAILED)
         } finally {
             pass.fill('\u0000')
         }

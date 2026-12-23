@@ -89,9 +89,11 @@
       not in the repo — recover them or update the references.
 - [ ] "Remove period start" in the calendar sheet deletes the whole period, end date included, with
       no confirmation. Now that dates can be edited, relabel it "Remove this period" and confirm first.
-- [ ] **Backup: cancelling at the passphrase step leaves an empty `.sable` file** that looks like a
-      real backup. The real one, saved next, becomes "… (1).sable", so the empty one has the tidier
-      name. Ask for the passphrase before the save location, or delete the empty file on cancel.
+- [ ] Doctor-summary PDF export deletes the chosen file on any failure (`InsightsScreen.kt`), even an
+      older good PDF the user picked to overwrite. Use the backup export's `EmptyDocument` rule.
+- [ ] Backup export: overwriting an older backup erases it before the new one is written, so a full
+      disk or dropped connection can lose both (the app does say the save failed). Also accept only
+      `content://` destinations from the picker.
 - [ ] Remove the sync tool's leftover conflict copies: the `app/build (# Temporary renamed
       2026-07-19 …#)` folder, four `.git/index (# Name clash … #)` files (Jul 30 – Aug 1) and a
       few under `.gradle/`. None are in the source tree. (2026-12-20: one in
@@ -116,6 +118,10 @@
 - [x] 2026-12-23 — Backup & restore tested by hand on the emulator with demo data: save → uninstall
       → reinstall → restore gave byte-identical data (1,109 entries plus name and theme). A wrong
       passphrase and an empty file were both refused, with the current data kept.
+- [x] 2026-12-23 — **Cancelling a backup no longer leaves an empty file.** The passphrase is asked for
+      before the save location; if a save still can't go ahead, a leftover empty file is removed, but
+      never a file with content. Left over: if Android kills the app during the second or so of
+      encryption, an empty file can remain.
 - [x] 2026-12-19 — CI: setup-android no longer requests the removed SDK `tools` package.
 
 - [x] 2026-12-19 — Project to-do list created; backups to `D:\Projects\Sable App` set up.
