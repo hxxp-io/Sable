@@ -45,6 +45,21 @@
 
 ## Next — Tier 2
 
+- [ ] **Give logged symptoms, moods and events back to the user** — tracker entries can only be
+      logged for today and, once the day passes, are shown nowhere (only backups read them). Add past-day
+      logging and viewing on the calendar, then presence-based pattern cards ("cramps in 3 of your
+      last 4 cycles, 1–2 days before") including the honest "no clear pattern" result. Own data only,
+      no phase claims (INSIGHTS 4.4). Does not need severity logging.
+- [ ] **Predicted days on the calendar** — it shows logged history only. Draw the next-period range as a
+      distinct outline/pattern with a label, never like logged days. First step of the
+      multi-cycle calendar below.
+- [ ] **Re-centre the estimate as days pass** — the engine receives today's date but does not use it, so
+      the range stays put once a period runs long. Narrow to the days still possible, from the user's
+      own cycles (DATA-INTERCONNECTIONS A2).
+- [ ] **"How close were we?"** — replay past cycles through the engine and show how often the range held.
+      Build first as a test harness: it is also how to prove any prediction change is an improvement.
+- [ ] **Gentle motion and touch feedback** — only the tab cross-fade exists. Wheel marker eases to today,
+      confirmation on logging, light haptics; off when the phone's reduced-motion setting is on.
 - [ ] **Cycle-note annotations feed the prediction (Phase 8.1)** — life events can be logged but
       the engine ignores them; downweight/exclude annotated cycles as the engine KDoc promises.
 - [ ] **Fertile window tightened by body signals (Phase 8.2 / INSIGHTS 6.1)** — fuse BBT (logged,
@@ -58,8 +73,8 @@
 - [ ] Flags: gate on how much of the 6-month window the cycles cover, not just cycle count
       (INSIGHTS F2-b).
 - [ ] PMS/PMDD read-out and symptom patterns (INSIGHTS Phase 4.1–4.4) — after severity logging.
-- [ ] LH-test / cervical-mucus schema (additive, nullable tables) for fertile-window tightening
-      (INSIGHTS §6 #5).
+- [ ] LH-test / cervical-mucus schema for fertile-window tightening (INSIGHTS §6 #5) — check first
+      whether it is needed: the tracker already stores ovulation-test results and discharge types.
 
 ## Decisions waiting on the human
 
