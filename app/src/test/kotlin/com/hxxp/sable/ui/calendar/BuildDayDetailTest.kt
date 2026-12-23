@@ -1,6 +1,7 @@
 package com.hxxp.sable.ui.calendar
 
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.TrackerOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,6 +29,13 @@ class BuildDayDetailTest {
         assertEquals(457L, period.bounds.latestDayEpochDay) // day before the next one
         assertFalse(period.bounds.mayBeOngoing)
         assertFalse(d.isPeriodStart)
+    }
+
+    @Test
+    fun whatWasLoggedThatDay_isCarriedToTheSheet() {
+        val logged = setOf(TrackerOption.SYMPTOM_CRAMPS, TrackerOption.MOOD_CALM)
+        assertEquals(logged, buildDayDetail(432, periods, emptyList(), today, logged).trackerSelections)
+        assertTrue(buildDayDetail(432, periods, emptyList(), today).trackerSelections.isEmpty())
     }
 
     @Test

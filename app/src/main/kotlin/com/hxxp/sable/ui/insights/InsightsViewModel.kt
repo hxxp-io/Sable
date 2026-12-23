@@ -10,6 +10,7 @@ import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.SettingsRepository
+import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.data.time.TimeProvider
 import com.hxxp.sable.domain.cycle.CycleFlag
 import com.hxxp.sable.domain.cycle.CycleFlagEngine
@@ -21,9 +22,13 @@ import com.hxxp.sable.domain.cycle.PbacCalculator
 import com.hxxp.sable.domain.cycle.PbacCycleScore
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PeriodPredictionEngine
+import com.hxxp.sable.domain.tracker.SymptomPatternEngine
+import com.hxxp.sable.domain.tracker.SymptomPatternReport
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 
@@ -50,6 +55,8 @@ data class InsightsUiState(
     val predictionSuppressedByMethod: Boolean = false,
     /** The honest next-period forecast: always a RANGE + confidence + reason. Null until predictable. */
     val prediction: NextPeriodPrediction? = null,
+    /** Symptoms and moods logged around the user's own periods. EMPTY hides the card. */
+    val symptomPatterns: SymptomPatternReport = SymptomPatternReport.EMPTY,
     /**
      * "Today" as an epoch-day, so the forecast card can tell a live window from one that has passed.
      * Deliberately has NO default: it must travel with [prediction], and a silent 0L would make every
@@ -68,6 +75,7 @@ data class InsightsUiState(
 class InsightsViewModel(
     private val repository: CycleRepository,
     private val settings: SettingsRepository,
+    private val tracker: TrackerRepository,
     private val predictionEngine: PeriodPredictionEngine,
     private val time: TimeProvider,
 ) : ViewModel() {
@@ -99,7 +107,8 @@ class InsightsViewModel(
             repository.observePeriods(),
             settings.observeProfile(),
             repository.observeFlowLogs(),
-        ) { periods, profile, flowLogs ->
+            tracker.observeHistory(),
+        ) { periods, profile, flowLogs, trackerHistory ->
             val ageYears = profile?.birthYear?.let { currentYear - it }
             val history = CycleHistoryCalculator.compute(
                 periods = periods,
@@ -134,6 +143,18 @@ class InsightsViewModel(
                     todayEpochDay = today,
                 )
             }
+            // Bleeding on a progestin-only-class method follows no cycle, so there is no "week before" to
+            // compare; the card stays hidden rather than reading a rhythm into it.
+            val symptomPatterns = if (suppressedByMethod) {
+                SymptomPatternReport.EMPTY
+            } else {
+                SymptomPatternEngine.evaluate(
+                    periodStartEpochDays = periods.map { it.startDate },
+                    logsByDay = trackerHistory.selectionsByDay,
+                    todayEpochDay = today,
+                    filledInLaterDays = trackerHistory.filledInLaterDays,
+                )
+            }
             InsightsUiState(
                 loading = false,
                 hasAnyData = history.hasAnyData,
@@ -145,9 +166,10 @@ class InsightsViewModel(
                 flags = flags,
                 predictionSuppressedByMethod = suppressedByMethod,
                 prediction = prediction,
+                symptomPatterns = symptomPatterns,
                 todayEpochDay = today,
             )
-        }.stateIn(
+        }.flowOn(Dispatchers.Default).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = InsightsUiState.Loading,
@@ -162,6 +184,7 @@ class InsightsViewModel(
                 InsightsViewModel(
                     app.cycleRepository,
                     app.settingsRepository,
+                    app.trackerRepository,
                     app.periodPredictionEngine,
                     app.timeProvider,
                 )

@@ -285,6 +285,41 @@ object ClinicalConstants {
     const val PMDD_PREVALENCE_MAX_PERCENT: Int = 8
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Symptoms logged around the period (DATA-INTERCONNECTIONS D2/D4/D5): a DESCRIPTION of the user's own
+    // logs, not the PMS/PMDD read-out above. Adapted from C-PASS (PMC5205545) [T1] 🟢, which compares the 7
+    // days before menses onset with days 4–10 after it (onset = day 1) and wants ≥3 of 7 days recorded in
+    // each. The comparison week here starts one day later, on day 5 [JUDGMENT]: C-PASS weighs severity
+    // scores, while a yes/no log cannot discount period symptoms that trail into day 4.
+    // ─────────────────────────────────────────────────────────────────────────
+    const val SYMPTOM_WINDOW_BEFORE_DAYS: Int = 7
+    /** The comparison week runs from period start + this… (day 5 of the cycle, counting the start as day 1). */
+    const val SYMPTOM_COMPARISON_START_OFFSET_DAYS: Int = 4
+    /** …to period start + this, inclusive (day 11). */
+    const val SYMPTOM_COMPARISON_END_OFFSET_DAYS: Int = 10
+    const val SYMPTOM_PATTERN_MIN_DAYS_PER_WINDOW: Int = 3
+    /**
+     * [JUDGMENT] Symptoms filled in more than this many days later are left out of patterns. Memory makes
+     * symptoms look more tied to the cycle than they are, which is why SCIENCE-FRAMEWORK §7 wants
+     * same-time logging; a few days' grace covers a busy weekend.
+     */
+    const val SYMPTOM_PATTERN_MAX_LOG_DELAY_DAYS: Int = 3
+    /** [JUDGMENT] Only the latest cycles, and none older than this, so a pattern that has stopped fades. */
+    const val SYMPTOM_PATTERN_MAX_CYCLES: Int = 8
+    const val SYMPTOM_PATTERN_MAX_AGE_DAYS: Int = 365
+    /** Below this, no result can meet [SYMPTOM_PATTERN_MAX_CHANCE]: 3 of 3 happens by luck up to 1.6% of the time. */
+    const val SYMPTOM_PATTERN_MIN_CYCLES: Int = 4
+    /** Up to this many cycles, a pattern is shown as an early one (DATA-INTERCONNECTIONS D6) [JUDGMENT]. */
+    const val SYMPTOM_PATTERN_EARLY_MAX_CYCLES: Int = 5
+    /**
+     * [JUDGMENT] The most often a symptom with NO link to the period may pass as a pattern, per symptom and
+     * per stretch. Kept near 1% because a user can log ~28 different symptoms, and each is another chance to
+     * be wrong. SymptomPatternEngine turns this into the number of cycles a symptom has to lead by.
+     */
+    const val SYMPTOM_PATTERN_MAX_CHANCE: Double = 0.011
+    /** [JUDGMENT] Rounding room, in cycles, for the even-days check in SymptomPatternEngine. */
+    const val SYMPTOM_PATTERN_EVEN_DAYS_SLACK: Double = 0.5
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Abnormal-bleeding flag window (SCIENCE-FRAMEWORK.md §4). A single odd cycle must NOT
     // trip a flag: FIGO defines chronic AUB as abnormal in ≥1 axis for the MAJORITY of the
     // preceding ~6 months. Every flag is non-diagnostic and ends in "consider a clinician".

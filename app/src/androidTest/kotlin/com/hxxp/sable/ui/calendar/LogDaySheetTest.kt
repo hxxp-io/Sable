@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
+import com.hxxp.sable.data.db.entity.TrackerOption
 import com.hxxp.sable.ui.theme.SableTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,6 +43,7 @@ class LogDaySheetTest {
         var products: Int? = null,
         var flooding: Int? = null,
         var calls: Int = 0,
+        val toggled: MutableList<Pair<Long, TrackerOption>> = mutableListOf(),
     )
 
     private fun show(detail: DayDetail, captured: Captured) {
@@ -63,6 +65,7 @@ class LogDaySheetTest {
                         captured.calls++
                     },
                     onEditPeriodDates = { _, _, _ -> com.hxxp.sable.data.repository.UpdatePeriodResult.Updated },
+                    onToggleTracker = { day, option -> captured.toggled += day to option },
                 )
             }
         }
@@ -123,6 +126,29 @@ class LogDaySheetTest {
             .performScrollTo()
             .performClick()
         assertEquals("no write at the floor", 0, captured.calls)
+    }
+
+    @Test
+    fun whatWasLoggedThatDay_isListedByCategory_withoutOpeningTheChoices() {
+        show(
+            detail().copy(trackerSelections = setOf(TrackerOption.SEX_DRIVE_LOW, TrackerOption.SYMPTOM_CRAMPS, TrackerOption.SYMPTOM_HEADACHE)),
+            Captured(),
+        )
+        rule.onNodeWithText("Symptoms: Cramps, Headache").performScrollTo().assertExists()
+        rule.onNodeWithText("Sex drive: Low").assertExists()
+        rule.onNodeWithText("Migraine").assertDoesNotExist() // the full grid stays closed
+        rule.onNodeWithText("How today went").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPastDayWithNothingLogged_saysSo_andASymptomCanBeAddedToThatDay() {
+        val captured = Captured()
+        show(detail(), captured)
+        rule.onNodeWithText("No moods, symptoms or other entries for this day.").performScrollTo().assertExists()
+        rule.onNodeWithText("Add moods, symptoms or flow color").performScrollTo().performClick()
+        rule.onNodeWithText("How today went").assertDoesNotExist() // it isn't today
+        rule.onNodeWithText("Migraine").performScrollTo().performClick()
+        assertEquals(listOf(100L to TrackerOption.SYMPTOM_MIGRAINE), captured.toggled)
     }
 
     @Test

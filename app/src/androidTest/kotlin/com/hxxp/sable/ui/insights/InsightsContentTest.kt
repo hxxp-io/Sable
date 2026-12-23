@@ -19,6 +19,10 @@ import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
+import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.domain.tracker.PatternTiming
+import com.hxxp.sable.domain.tracker.SymptomPattern
+import com.hxxp.sable.domain.tracker.SymptomPatternReport
 import com.hxxp.sable.ui.theme.SableTheme
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +56,58 @@ class InsightsContentTest {
             loading = false, hasAnyData = h.hasAnyData, history = h, maskingActive = masking,
             flowHistory = fh, todayEpochDay = 60L,
         )
+    }
+
+    private fun showPatterns(report: SymptomPatternReport, masking: Boolean = false) = rule.setContent {
+        SableTheme { InsightsContent(state(listOf(p(0), p(28)), masking = masking).copy(symptomPatterns = report)) }
+    }
+
+    @Test
+    fun symptomPattern_showsBothCounts_andTheNotADiagnosisLine() {
+        showPatterns(
+            SymptomPatternReport(true, 6, listOf(SymptomPattern(TrackerOption.SYMPTOM_CRAMPS, PatternTiming.BEFORE_PERIOD, 5, 1, 6))),
+        )
+        rule.onNodeWithText("Around your period").performScrollTo().assertExists()
+        rule.onNodeWithText("than on days 5 to 11, which Sable uses for comparison", substring = true).assertExists()
+        rule.onNodeWithText("Based on the last 6 periods", substring = true).assertExists()
+        rule.onNodeWithText("by chance", substring = true).assertExists()
+        rule.onNodeWithText("early look", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("In the week before 5 of 6 periods", substring = true).assertExists()
+        rule.onNodeWithText("On days 5 to 11, for comparison: 1 of 6", substring = true).assertExists()
+        rule.onNodeWithText("not a cause or a diagnosis", substring = true).assertExists()
+    }
+
+    @Test
+    fun symptomPattern_noPattern_isStatedAsCommon_withTheClinicianLine() {
+        showPatterns(SymptomPatternReport(true, 4, emptyList()))
+        rule.onNodeWithText("That's common.", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("consider mentioning them to a clinician", substring = true).assertExists()
+        rule.onNodeWithText("Based on the last 4 periods", substring = true).assertExists()
+    }
+
+    @Test
+    fun symptomPattern_tooFewCycles_showsProgress_notAnAnswer() {
+        showPatterns(SymptomPatternReport(true, 1, emptyList()))
+        rule.onNodeWithText("1 of 4 periods ready to compare", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("That's common", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("more than 3 days later aren't used", substring = true).assertExists()
+    }
+
+    @Test
+    fun symptomPattern_onAHormonalMethod_saysBleed_neverPeriod() {
+        showPatterns(
+            SymptomPatternReport(true, 4, listOf(SymptomPattern(TrackerOption.SYMPTOM_CRAMPS, PatternTiming.DURING_PERIOD, 4, 0, 4))),
+            masking = true,
+        )
+        rule.onNodeWithText("Around your bleeds").performScrollTo().assertExists()
+        rule.onNodeWithText("In the first 4 days of 4 of 4 bleeds", substring = true).assertExists()
+        rule.onNodeWithText("early look", substring = true).assertExists()
+    }
+
+    @Test
+    fun symptomPattern_nothingEverLogged_showsNoCard() {
+        showPatterns(SymptomPatternReport.EMPTY)
+        rule.onNodeWithText("Around your period").assertDoesNotExist()
     }
 
     @Test

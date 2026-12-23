@@ -42,6 +42,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -52,8 +53,15 @@ import com.hxxp.sable.R
 import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
+import com.hxxp.sable.data.db.entity.TrackerCategory
+import com.hxxp.sable.data.db.entity.TrackerOption
 import com.hxxp.sable.data.repository.UpdatePeriodResult
+import com.hxxp.sable.ui.common.FlowColorSection
 import com.hxxp.sable.ui.common.FlowIntensitySelector
+import com.hxxp.sable.ui.common.FlowTextureSection
+import com.hxxp.sable.ui.tracker.TrackerLogContent
+import com.hxxp.sable.ui.tracker.trackerCategoryTitleRes
+import com.hxxp.sable.ui.tracker.trackerOptionLabelRes
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -82,6 +90,7 @@ fun LogDaySheet(
     onClearFlow: (Long) -> Unit,
     onSetFlowDetail: (epochDay: Long, clotSize: ClotSize?, productType: ProductType?, productCount: Int?, floodingCount: Int?) -> Unit,
     onEditPeriodDates: suspend (periodId: Long, startEpochDay: Long, endEpochDay: Long?) -> UpdatePeriodResult,
+    onToggleTracker: (Long, TrackerOption) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var editingPeriodId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -245,6 +254,8 @@ fun LogDaySheet(
                 FlowDetailSection(detail = detail, onSetFlowDetail = onSetFlowDetail)
             }
 
+            DayTrackerSection(detail = detail, onToggleTracker = onToggleTracker)
+
             OutlinedButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -252,6 +263,73 @@ fun LogDaySheet(
                 Text(stringResource(R.string.sheet_close))
             }
         }
+    }
+}
+
+/**
+ * What was logged for this day beyond bleeding: symptoms, moods, tests, events and flow appearance. Shown
+ * as a plain list first (looking back is the common reason to open an old day), with the same choices as
+ * Today one tap away to add something missed or fix a slip.
+ */
+@Composable
+private fun DayTrackerSection(detail: DayDetail, onToggleTracker: (Long, TrackerOption) -> Unit) {
+    var expanded by rememberSaveable(detail.epochDay) { mutableStateOf(false) }
+    val toggleState = stringResource(
+        if (expanded) R.string.insights_state_expanded else R.string.insights_state_collapsed,
+    )
+
+    Text(
+        text = stringResource(R.string.sheet_tracker_title),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() },
+    )
+    if (detail.trackerSelections.isEmpty()) {
+        Text(
+            text = stringResource(R.string.sheet_tracker_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        // Grouped by category, because a bare "Low" or "High" says nothing without "Sex drive" beside it.
+        TrackerCategory.entries.forEach { category ->
+            val logged = TrackerOption.forCategory(category).filter { it in detail.trackerSelections }
+            if (logged.isNotEmpty()) {
+                Text(
+                    text = stringResource(
+                        R.string.sheet_tracker_category_line,
+                        stringResource(trackerCategoryTitleRes(category)),
+                        logged.map { stringResource(trackerOptionLabelRes(it)) }.joinToString(", "),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+    OutlinedButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics { stateDescription = toggleState },
+    ) {
+        Text(
+            stringResource(
+                when {
+                    expanded -> R.string.sheet_tracker_hide
+                    detail.trackerSelections.isEmpty() -> R.string.sheet_tracker_add
+                    else -> R.string.sheet_tracker_change
+                },
+            ),
+        )
+    }
+    if (expanded) {
+        FlowColorSection(selected = detail.trackerSelections, onToggle = { onToggleTracker(detail.epochDay, it) })
+        FlowTextureSection(selected = detail.trackerSelections, onToggle = { onToggleTracker(detail.epochDay, it) })
+        TrackerLogContent(
+            selected = detail.trackerSelections,
+            onToggle = { onToggleTracker(detail.epochDay, it) },
+            showTodayIntro = false,
+        )
     }
 }
 

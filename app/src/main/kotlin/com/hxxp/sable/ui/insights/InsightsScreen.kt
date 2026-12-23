@@ -157,6 +157,9 @@ internal fun InsightsContent(state: InsightsUiState, modifier: Modifier = Modifi
                     },
                 )
             }
+            if (state.symptomPatterns.hasSymptomLogs) {
+                SymptomPatternCard(state.symptomPatterns, state.maskingActive)
+            }
             // Trends (INSIGHTS-PLAN.md Phase 1.2/1.4/1.5): each needs ≥2 points to be an honest series.
             if (history.cycleLengths.size >= MIN_CHART_POINTS) CycleLengthChartCard(history)
             if (history.periodDurations.size >= MIN_CHART_POINTS) DurationChartCard(history, state.maskingActive)

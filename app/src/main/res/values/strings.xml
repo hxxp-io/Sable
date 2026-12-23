@@ -235,10 +235,12 @@
     <string name="calendar_next_month">Next month</string>
     <string name="calendar_legend_period">Period</string>
     <string name="calendar_legend_flow">Flow logged</string>
+    <string name="calendar_legend_tracker">Other entries</string>
     <string name="calendar_legend_today">Today</string>
     <!-- Spoken-description suffixes appended to a formatted date to build a day cell's TalkBack label -->
     <string name="calendar_day_period_suffix">, period</string>
     <string name="calendar_day_flow_suffix">, flow logged</string>
+    <string name="calendar_day_tracker_suffix">, other entries logged</string>
     <string name="calendar_day_today_suffix">, today</string>
     <!-- TalkBack action label for activating a (loggable) day cell -->
     <string name="calendar_day_log_action">Log this day</string>
@@ -318,6 +320,14 @@
     <string name="clot_none">None</string>
     <string name="clot_small">Small (under 1 cm)</string>
     <string name="clot_large">Large (1 cm or more)</string>
+    <!-- The day's symptoms, moods, tests and events: shown as a list, editable on demand -->
+    <string name="sheet_tracker_title">How this day went</string>
+    <string name="sheet_tracker_empty">No moods, symptoms or other entries for this day.</string>
+    <!-- e.g. "Mood: Calm, Tired" -->
+    <string name="sheet_tracker_category_line">%1$s: %2$s</string>
+    <string name="sheet_tracker_add">Add moods, symptoms or flow color</string>
+    <string name="sheet_tracker_change">Change what\'s logged</string>
+    <string name="sheet_tracker_hide">Hide choices</string>
     <string name="sheet_close">Close</string>
 
     <!-- ==================== Daily trackers (Tasks 2–4) ====================
@@ -626,6 +636,43 @@
          directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
     <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
     <string name="insights_flag_prolonged_why_masked">%1$d of the last %2$d bleeds Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
+
+    <!-- Symptoms and moods around the period (DATA-INTERCONNECTIONS D4/D5). Describes the user's own logs
+         as counts, never a cause, a phase claim or a condition. "Nothing stands out" is a normal result and
+         is written as one. The _masked versions say "bleed": on the pill, patch or ring it isn't a period. -->
+    <string name="symptom_pattern_title">Around your period</string>
+    <string name="symptom_pattern_title_masked">Around your bleeds</string>
+    <!-- "Days 5 to 11" counts the first day of bleeding as day 1 -->
+    <string name="symptom_pattern_intro">You logged these around more of your periods than on days %1$d to %2$d, which Sable uses for comparison. Day 1 is the first day of your period.</string>
+    <string name="symptom_pattern_intro_masked">You logged these around more of your bleeds than on days %1$d to %2$d, which Sable uses for comparison. Day 1 is the first day of a bleed.</string>
+    <string name="symptom_pattern_early">This is an early look. Keep logging to see if it holds.</string>
+    <string name="symptom_pattern_before">In the week before %1$d of %2$d periods</string>
+    <string name="symptom_pattern_before_masked">In the week before %1$d of %2$d bleeds</string>
+    <string name="symptom_pattern_during">In the first %3$d days of %1$d of %2$d periods</string>
+    <string name="symptom_pattern_during_masked">In the first %3$d days of %1$d of %2$d bleeds</string>
+    <string name="symptom_pattern_comparison">On days %1$d to %2$d, for comparison: %3$d of %4$d</string>
+    <string name="symptom_pattern_none">Your logs so far don\'t show a clear pattern around your period. That\'s common.</string>
+    <string name="symptom_pattern_none_masked">Your logs so far don\'t show a clear pattern around your bleeds. That\'s common.</string>
+    <plurals name="symptom_pattern_basis">
+        <item quantity="one">Based on the last %1$d period with enough logged days.</item>
+        <item quantity="other">Based on the last %1$d periods with enough logged days.</item>
+    </plurals>
+    <plurals name="symptom_pattern_basis_masked">
+        <item quantity="one">Based on the last %1$d bleed with enough logged days.</item>
+        <item quantity="other">Based on the last %1$d bleeds with enough logged days.</item>
+    </plurals>
+    <string name="symptom_pattern_progress">Still learning: %1$d of %2$d periods ready to compare.</string>
+    <string name="symptom_pattern_progress_masked">Still learning: %1$d of %2$d bleeds ready to compare.</string>
+    <string name="symptom_pattern_needs">To compare fairly, Sable needs a mood, symptom or digestion entry on %1$d or more days in the week before a period, and again on %1$d or more days from day %2$d to day %3$d of your cycle. Good days count too.</string>
+    <string name="symptom_pattern_needs_masked">To compare fairly, Sable needs a mood, symptom or digestion entry on %1$d or more days in the week before a bleed, and again on %1$d or more days from day %2$d to day %3$d, counting from its first day. Good days count too.</string>
+    <plurals name="symptom_pattern_show_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <string name="symptom_pattern_show_fewer">Show fewer</string>
+    <string name="symptom_pattern_late">Days you add to or change more than %1$d days later aren\'t used, because symptoms are hard to remember accurately.</string>
+    <string name="symptom_pattern_chance">With this many things to log, one can line up by chance.</string>
+    <string name="symptom_pattern_footer">This describes what you logged, not a cause or a diagnosis. If symptoms get in the way of your days, at any time of the month, consider mentioning them to a clinician.</string>
 
     <!-- Forward forecast (Phase 3.1, SCIENCE-FRAMEWORK.md §1). THE HONESTY RULE lives here: this is
          ALWAYS a date RANGE, never "your period is on the 14th" (§1 "Honesty / display"). The Cycle tab's

@@ -95,6 +95,15 @@ class CalendarModelTest {
     }
 
     @Test
+    fun buildWeeks_marksOnlyDaysWithATrackerEntry() {
+        val weeks = CalendarModel.buildWeeks(
+            YearMonth.of(2026, 7), emptyList(), emptyList(), ed(2026, 7, 15), DayOfWeek.MONDAY,
+            trackerDays = setOf(ed(2026, 7, 3), ed(2026, 7, 9), ed(2026, 8, 3)),
+        )
+        assertEquals(listOf(3, 9), weeks.flatten().filterNotNull().filter { it.hasTrackerLog }.map { it.dayOfMonth })
+    }
+
+    @Test
     fun buildWeeks_respectsFirstDayOfWeekSunday() {
         val ym = YearMonth.of(2026, 7)
         val today = ed(2026, 7, 1)

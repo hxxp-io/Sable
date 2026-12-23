@@ -45,11 +45,6 @@
 
 ## Next — Tier 2
 
-- [ ] **Give logged symptoms, moods and events back to the user** — tracker entries can only be
-      logged for today and, once the day passes, are shown nowhere (only backups read them). Add past-day
-      logging and viewing on the calendar, then presence-based pattern cards ("cramps in 3 of your
-      last 4 cycles, 1–2 days before") including the honest "no clear pattern" result. Own data only,
-      no phase claims (INSIGHTS 4.4). Does not need severity logging.
 - [ ] **Predicted days on the calendar** — it shows logged history only. Draw the next-period range as a
       distinct outline/pattern with a label, never like logged days. First step of the
       multi-cycle calendar below.
@@ -72,7 +67,7 @@
       clinician nudge (INSIGHTS F3-b(b)).
 - [ ] Flags: gate on how much of the 6-month window the cycles cover, not just cycle count
       (INSIGHTS F2-b).
-- [ ] PMS/PMDD read-out and symptom patterns (INSIGHTS Phase 4.1–4.4) — after severity logging.
+- [ ] PMS/PMDD read-out (INSIGHTS Phase 4.1–4.3) — after severity logging. (Plain symptom patterns are done.)
 - [ ] LH-test / cervical-mucus schema for fertile-window tightening (INSIGHTS §6 #5) — check first
       whether it is needed: the tracker already stores ovulation-test results and discharge types.
 
@@ -117,6 +112,10 @@
 
 ## Done
 
+- [x] 2026-12-23 — **Symptoms, moods and events for past days**: marked on the calendar, viewed and added
+      from a day's sheet. Insights now shows which ones come up around the user's periods, or says there is
+      no clear pattern. Own data only; needs 4 comparable cycles; uneven logging and entries added from
+      memory can't create a pattern (chance rate about 1% per symptom, simulated).
 - [x] 2026-12-19 — **Edit period start/end dates** from the calendar: "Edit period dates" on any
       period day (date pickers limited to valid days; "still going" for the latest period only);
       a period can't be started inside another; "Move period start to this day" up to 7 days before

@@ -8,7 +8,7 @@ import java.time.YearMonth
 
 /**
  * One cell in the month grid. [epochDay] uniquely identifies the calendar day; the flags drive
- * rendering (period highlight, today ring, flow dot). A cell is never null here — grid PADDING for
+ * rendering (period highlight, today ring, flow dot, entry mark). A cell is never null here — grid PADDING for
  * days outside the month is represented as a null entry in the week list, not a [DayCell].
  */
 data class DayCell(
@@ -19,6 +19,8 @@ data class DayCell(
     val isPeriodStart: Boolean,
     val flowIntensityCode: Int?,
     val isFuture: Boolean,
+    /** True when the day has any tracker entry (mood, symptom, event, flow appearance…). */
+    val hasTrackerLog: Boolean = false,
 )
 
 /**
@@ -67,6 +69,7 @@ object CalendarModel {
         flowLogs: List<FlowLogEntity>,
         todayEpochDay: Long,
         firstDayOfWeek: DayOfWeek,
+        trackerDays: Set<Long> = emptySet(),
     ): List<List<DayCell?>> {
         val covered = coveredPeriodDays(periods, todayEpochDay)
         val startDays = periods.mapTo(HashSet()) { it.startDate }
@@ -91,6 +94,7 @@ object CalendarModel {
                     isPeriodStart = startDays.contains(epochDay),
                     flowIntensityCode = flowByDay[epochDay],
                     isFuture = epochDay > todayEpochDay,
+                    hasTrackerLog = epochDay in trackerDays,
                 ),
             )
         }

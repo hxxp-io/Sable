@@ -62,12 +62,14 @@ internal fun TrackerLogContent(
     selected: Set<TrackerOption>,
     onToggle: (TrackerOption) -> Unit,
     modifier: Modifier = Modifier,
+    // The "How today went" heading; the calendar's day sheet turns it off and names the day itself.
+    showTodayIntro: Boolean = true,
 ) {
     // One measured pass fixes the grid width for every category, so all rows share one column count.
     BoxWithConstraints(modifier = modifier) {
         val columns = gridColumns(availableWidth = maxWidth, fontScale = LocalDensity.current.fontScale)
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (showTodayIntro) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = stringResource(com.hxxp.sable.R.string.tracker_today_title),
                     style = MaterialTheme.typography.titleMedium,

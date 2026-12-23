@@ -11,7 +11,9 @@ import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.TrackerOption
 import com.hxxp.sable.data.repository.CycleRepository
+import com.hxxp.sable.data.repository.TrackerRepository
 import com.hxxp.sable.data.repository.UpdatePeriodResult
 import com.hxxp.sable.data.time.TimeProvider
 import com.hxxp.sable.domain.calendar.CalendarModel
@@ -94,6 +96,7 @@ data class PeriodOnDay(
  *                            whose start may legally move here, or null. The sheet then offers "move
  *                            its start to this day" INSTEAD of logging a new period, which would
  *                            create a fake cycle a few days long.
+ * @property trackerSelections  the symptoms, moods, events and flow appearance logged for this day.
  */
 data class DayDetail(
     val epochDay: Long,
@@ -108,10 +111,12 @@ data class DayDetail(
     val productType: ProductType? = null,
     val productCount: Int? = null,
     val floodingCount: Int? = null,
+    val trackerSelections: Set<TrackerOption> = emptySet(),
 )
 
 class CalendarViewModel(
     private val repository: CycleRepository,
+    private val trackerRepository: TrackerRepository,
     private val time: TimeProvider,
 ) : ViewModel() {
 
@@ -135,12 +140,13 @@ class CalendarViewModel(
             displayedMonth,
             repository.observePeriods(),
             repository.observeFlowLogs(),
-        ) { month, periods, flows ->
+            trackerRepository.observeSelectionsByDay(),
+        ) { month, periods, flows, tracker ->
             CalendarUiState(
                 loading = false,
                 yearMonth = month,
                 firstDayOfWeek = firstDayOfWeek,
-                weeks = CalendarModel.buildWeeks(month, periods, flows, today, firstDayOfWeek),
+                weeks = CalendarModel.buildWeeks(month, periods, flows, today, firstDayOfWeek, tracker.keys),
             )
         }.flowOn(Dispatchers.Default).stateIn(
             scope = viewModelScope,
@@ -158,8 +164,9 @@ class CalendarViewModel(
             selectedDate,
             repository.observePeriods(),
             repository.observeFlowLogs(),
-        ) { date, periods, flows ->
-            date?.let { buildDayDetail(it, periods, flows, today) }
+            trackerRepository.observeSelectionsByDay(),
+        ) { date, periods, flows, tracker ->
+            date?.let { buildDayDetail(it, periods, flows, today, tracker[it].orEmpty()) }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -206,13 +213,17 @@ class CalendarViewModel(
         )
     }
 
+    /** Add or remove one symptom, mood or event on [epochDay] (same rules as logging it on the day). */
+    fun toggleTrackerOn(epochDay: Long, option: TrackerOption) =
+        viewModelScope.launch { trackerRepository.toggle(epochDay, option) }
+
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
 
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as SableApplication
-                CalendarViewModel(app.cycleRepository, app.timeProvider)
+                CalendarViewModel(app.cycleRepository, app.trackerRepository, app.timeProvider)
             }
         }
     }
@@ -227,6 +238,7 @@ internal fun buildDayDetail(
     periods: List<PeriodEntity>,
     flows: List<FlowLogEntity>,
     today: Long,
+    trackerSelections: Set<TrackerOption> = emptySet(),
 ): DayDetail {
     val openPeriod = periods.filter { it.endDate == null }.maxByOrNull { it.startDate }
     val endable = openPeriod
@@ -258,6 +270,7 @@ internal fun buildDayDetail(
         floodingCount = flowRow?.floodingCount,
         period = covering?.let { periodOnDay(it, PeriodDateRules.boundsFor(it, periods, today), periods, flows, today) },
         movablePeriod = movable?.let { (p, b) -> periodOnDay(p, b, periods, flows, today) },
+        trackerSelections = trackerSelections,
     )
 }
 

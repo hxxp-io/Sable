@@ -1,5 +1,6 @@
 package com.hxxp.sable.data.time
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -17,6 +18,10 @@ interface TimeProvider {
 
     /** Current wall-clock instant as epoch millis — used only for audit createdAt/updatedAt. */
     fun nowEpochMillis(): Long
+
+    /** The local calendar day (epoch-day) that [epochMillis] falls on. */
+    fun epochDayOf(epochMillis: Long): Long =
+        Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 }
 
 /** Real implementation backed by the system clock and the device's default time zone. */
@@ -25,4 +30,6 @@ class SystemTimeProvider(
 ) : TimeProvider {
     override fun todayEpochDay(): Long = LocalDate.now(zone).toEpochDay()
     override fun nowEpochMillis(): Long = System.currentTimeMillis()
+    override fun epochDayOf(epochMillis: Long): Long =
+        Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate().toEpochDay()
 }

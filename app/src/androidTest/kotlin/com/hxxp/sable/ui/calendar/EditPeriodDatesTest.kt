@@ -84,6 +84,7 @@ class EditPeriodDatesTest {
                         saved.calls++; saved.id = id; saved.start = s; saved.end = e
                         result
                     },
+                    onToggleTracker = { _, _ -> },
                 )
             }
         }
