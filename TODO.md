@@ -7,7 +7,7 @@
 > Roadmap source: `.claude/CLAUDE.md` Part C · Insights plan: `.claude/INSIGHTS-PLAN.md` ·
 > Release gate: `.claude/CLAUDE.md` Part F.6 · Security: `docs/SECURITY-MAS-CHECKLIST.md`.
 >
-> Last reviewed: 2026-12-19
+> Last reviewed: 2026-12-23
 
 ## Now — Tier-1 MVP gaps (the app should not ship without these)
 
@@ -36,7 +36,8 @@
 - [ ] Beta testers run the DEBUG build (`com.hxxp.sable.debug`, signed with this PC's debug key).
       The release app is a separate package: when testers move to it, tell them to make an
       encrypted backup in the debug app and restore it in the release app — data won't carry over
-      on its own.
+      on its own. (Emulator-tested 2026-12-23: a debug backup restored identically in the minified
+      2026-08-29 release build. Repeat with the real signed build.)
 - [ ] Purge the burned keystore from git history first if the repo is ever made public
       (`git filter-repo --path keystore/ --invert-paths`).
 - [ ] MASA AL1 self-assessment (~US$500) — pre-launch.
@@ -88,6 +89,9 @@
       not in the repo — recover them or update the references.
 - [ ] "Remove period start" in the calendar sheet deletes the whole period, end date included, with
       no confirmation. Now that dates can be edited, relabel it "Remove this period" and confirm first.
+- [ ] **Backup: cancelling at the passphrase step leaves an empty `.sable` file** that looks like a
+      real backup. The real one, saved next, becomes "… (1).sable", so the empty one has the tidier
+      name. Ask for the passphrase before the save location, or delete the empty file on cancel.
 - [ ] Remove the sync tool's leftover conflict copies: the `app/build (# Temporary renamed
       2026-07-19 …#)` folder, four `.git/index (# Name clash … #)` files (Jul 30 – Aug 1) and a
       few under `.gradle/`. None are in the source tree. (2026-12-20: one in
@@ -109,6 +113,9 @@
       off too, and asks first when it would (one tap when there's nothing to remove).
 - [x] 2026-12-20 — Debug signing key backed up to `D:\Projects\Sable Signing Keys\` (with a
       README). Every tester APK must be signed with it, or testers can't update without losing data.
+- [x] 2026-12-23 — Backup & restore tested by hand on the emulator with demo data: save → uninstall
+      → reinstall → restore gave byte-identical data (1,109 entries plus name and theme). A wrong
+      passphrase and an empty file were both refused, with the current data kept.
 - [x] 2026-12-19 — CI: setup-android no longer requests the removed SDK `tools` package.
 
 - [x] 2026-12-19 — Project to-do list created; backups to `D:\Projects\Sable App` set up.
