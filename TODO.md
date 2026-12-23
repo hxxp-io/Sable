@@ -32,7 +32,8 @@
 - [ ] Real brand launcher icon (the current one is a placeholder).
 - [ ] Real-device check: `KeyInfo` reports hardware-backed key (StrongBox/TEE); smoke-test a signed
       minified build (log → reopen → export → import).
-- [ ] Over-the-top upgrade test with two real version codes (Part F.6).
+- [ ] Over-the-top upgrade test with two real, signed version codes (Part F.6). (Debug builds tested 2026-12-23:
+      schema v5 with demo data → v6 installed over it, every table identical by row count and hash.)
 - [ ] Beta testers run the DEBUG build (`com.hxxp.sable.debug`, signed with this PC's debug key).
       The release app is a separate package: when testers move to it, tell them to make an
       encrypted backup in the debug app and restore it in the release app — data won't carry over
@@ -41,7 +42,7 @@
 - [ ] Purge the burned keystore from git history first if the repo is ever made public
       (`git filter-repo --path keystore/ --invert-paths`).
 - [ ] MASA AL1 self-assessment (~US$500) — pre-launch.
-- [ ] Release `development` → `main` (main is 7 commits behind: all of the 2026-08-29 audit work).
+- [ ] Release `development` → `main` (main is behind by all work since 2026-08-29).
 
 ## Next — Tier 2
 
@@ -62,7 +63,6 @@
 - [ ] Multi-cycle forward calendar, next 1–3 periods with widening bands (INSIGHTS 3.3) — confirm
       the 3-cycle cap + √k widening first.
 - [ ] Premenstrual-window heads-up (INSIGHTS 3.5).
-- [ ] Combined-pill pack-cadence model (needs pack settings: schema + UI) (INSIGHTS F3-b(a)).
 - [ ] Progestin-only methods: route persistent heavy/prolonged breakthrough bleeding to a
       clinician nudge (INSIGHTS F3-b(b)).
 - [ ] Flags: gate on how much of the 6-month window the cycles cover, not just cycle count
@@ -112,6 +112,10 @@
 
 ## Done
 
+- [x] 2026-12-23 — **Birth control**: method, pack schedule and dates, with past methods kept (schema v6).
+      Pack users get a forecast from their pack, progestin-only methods get no date, and cycles affected by
+      a hormonal method or emergency pill stay out of averages and patterns. Emergency pill can be logged.
+      What the app says and its sources: DATA-INTERCONNECTIONS E7.
 - [x] 2026-12-23 — **Symptoms, moods and events for past days**: marked on the calendar, viewed and added
       from a day's sheet. Insights now shows which ones come up around the user's periods, or says there is
       no clear pattern. Own data only; needs 4 comparable cycles; uneven logging and entries added from

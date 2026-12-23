@@ -9,6 +9,7 @@ import java.io.File
 import com.hxxp.sable.data.health.HealthConnectClientGateway
 import com.hxxp.sable.data.health.HealthConnectGateway
 import com.hxxp.sable.data.repository.BbtRepository
+import com.hxxp.sable.data.repository.ContraceptionRepository
 import com.hxxp.sable.data.repository.CycleRepository
 import com.hxxp.sable.data.repository.CycleRepositoryImpl
 import com.hxxp.sable.data.repository.SettingsRepository
@@ -97,6 +98,15 @@ class SableApplication : Application() {
     val trackerRepository: TrackerRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         TrackerRepository(
             databaseProvider = { database },
+            time = timeProvider,
+        )
+    }
+
+    /** Birth control history. Main-thread-safe to construct (lazy database provider). */
+    val contraceptionRepository: ContraceptionRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ContraceptionRepository(
+            databaseProvider = { database },
+            settings = settingsRepository,
             time = timeProvider,
         )
     }

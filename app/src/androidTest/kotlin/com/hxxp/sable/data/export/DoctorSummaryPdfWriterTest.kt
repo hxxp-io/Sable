@@ -3,8 +3,11 @@ package com.hxxp.sable.data.export
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hxxp.sable.data.db.entity.FlowLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.PackSchedule
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.CycleFlagEngine
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
@@ -40,6 +43,11 @@ class DoctorSummaryPdfWriterTest {
             flags = CycleFlagEngine.evaluate(h, 0L, 30, maskingActive = false),
             pbacScores = PbacCalculator.compute(flow, periods),
             maskingActive = false, todayEpochDay = 80L,
+            birthControl = listOf(
+                ContraceptionUse(1, ContraceptionType.INJECTION, null, null, 10L),
+                ContraceptionUse(2, ContraceptionType.RING, PackSchedule.DAYS_21_7, 11L, 40L),
+                ContraceptionUse(3, ContraceptionType.COPPER_IUD, null, 41L, null),
+            ),
         )
         val bytes = write(content)
         assertTrue("PDF magic header", bytes.size > 4 && String(bytes, 0, 4) == "%PDF")

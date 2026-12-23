@@ -72,6 +72,7 @@ class DemoDataSeeder {
         db.trackerDao().deleteAll()
         db.weightDao().deleteAll()
         db.bbtDao().deleteAll()
+        db.contraceptionDao().deleteAll()
 
         // Age drives the age-banded regularity threshold and the life-stage framing.
         app.settingsRepository.setBirthYear(BIRTH_YEAR)

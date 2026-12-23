@@ -3,6 +3,7 @@ package com.hxxp.sable.ui.home
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
 import org.junit.Assert.assertEquals
@@ -34,7 +35,7 @@ class CycleWheelDecisionTest {
         bleeding: BleedingToday,
         cycleDay: Int? = 3,
         pred: NextPeriodPrediction? = prediction(25),
-        suppressed: Boolean = false,
+        noForecast: NoForecast? = null,
         masks: Boolean = false,
         withPhase: Boolean = true,
     ) = HomeUiState(
@@ -51,7 +52,7 @@ class CycleWheelDecisionTest {
         } else {
             null
         },
-        predictionSuppressedByMethod = suppressed,
+        noForecast = noForecast,
         masksMenstruation = masks,
     )
 
@@ -83,8 +84,8 @@ class CycleWheelDecisionTest {
     @Test
     fun aSuppressingMethodBeatsTheCountdown_evenOnTheDayAPeriodEnds() {
         assertEquals(
-            WheelCenterState.METHOD_NO_GUESS,
-            wheelCenterStateOf(state(BleedingToday.ENDED_TODAY, pred = null, suppressed = true)),
+            WheelCenterState.NO_GUESS,
+            wheelCenterStateOf(state(BleedingToday.ENDED_TODAY, pred = null, noForecast = NoForecast.METHOD_HAS_NO_RHYTHM)),
         )
     }
 
@@ -92,7 +93,7 @@ class CycleWheelDecisionTest {
     fun bleedingInProgressStillBeatsASuppressingMethod_soTheOrderingIsUnchanged() {
         assertEquals(
             WheelCenterState.BLEEDING_NOW,
-            wheelCenterStateOf(state(BleedingToday.IN_PROGRESS, pred = null, suppressed = true)),
+            wheelCenterStateOf(state(BleedingToday.IN_PROGRESS, pred = null, noForecast = NoForecast.METHOD_HAS_NO_RHYTHM)),
         )
     }
 
@@ -110,26 +111,10 @@ class CycleWheelDecisionTest {
     // `CycleWheelTest.periodEndedToday_afterALongBleed_readsAsRunningLong_notAsStillBleeding`.
 
     @Test
-    fun theLastTwoCentreStatesAreDistinguishedSolelyByWhetherAPredictionExists() {
-        // rememberWheelDisplay writes its last two arms as `prediction == null` / `else` so the compiler
-        // can smart-cast the countdown maths. This pins the property those arms rely on: once BLEEDING_NOW
-        // and METHOD_NO_GUESS are ruled out, STILL_LEARNING and COUNTDOWN are separated by exactly
-        // `prediction == null` and nothing else. (It cannot detect an edit to the composable itself —
-        // that file is not reachable from a JVM test — so it is a property check, not a mirror.)
-        for (bleeding in BleedingToday.entries) {
-            for (suppressed in listOf(false, true)) {
-                for (pred in listOf(null, prediction(25))) {
-                    val s = state(bleeding, pred = pred, suppressed = suppressed)
-                    val decided = wheelCenterStateOf(s)
-                    val rendered = when {
-                        decided == WheelCenterState.BLEEDING_NOW -> WheelCenterState.BLEEDING_NOW
-                        decided == WheelCenterState.METHOD_NO_GUESS -> WheelCenterState.METHOD_NO_GUESS
-                        s.prediction == null -> WheelCenterState.STILL_LEARNING
-                        else -> WheelCenterState.COUNTDOWN
-                    }
-                    assertEquals("bleeding=$bleeding suppressed=$suppressed pred=${pred != null}", decided, rendered)
-                }
-            }
+    fun stillLearning_isShownOnlyWhenMoreLoggingWouldHelp() {
+        for (reason in NoForecast.entries) {
+            val expected = if (reason == NoForecast.STILL_LEARNING) WheelCenterState.STILL_LEARNING else WheelCenterState.NO_GUESS
+            assertEquals(reason.name, expected, wheelCenterStateOf(state(BleedingToday.NONE, pred = null, noForecast = reason)))
         }
     }
 

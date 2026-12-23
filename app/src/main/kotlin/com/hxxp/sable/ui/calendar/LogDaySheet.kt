@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.hxxp.sable.R
+import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.ClotSize
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.ProductType
@@ -329,6 +330,7 @@ private fun DayTrackerSection(detail: DayDetail, onToggleTracker: (Long, Tracker
             selected = detail.trackerSelections,
             onToggle = { onToggleTracker(detail.epochDay, it) },
             showTodayIntro = false,
+            showEmergencyPillAdvice = LocalDate.now().toEpochDay() - detail.epochDay <= ClinicalConstants.EMERGENCY_PILL_ADVICE_DAYS,
         )
     }
 }

@@ -276,7 +276,7 @@ internal fun refusalMessage(code: String): String = stringResource(
  * never faint disabled-button text, and is announced as one "label, value" node.
  */
 @Composable
-private fun DateRow(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun DateRow(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
     if (!enabled) {
         Column(
             modifier = Modifier.semantics(mergeDescendants = true) {},
@@ -310,7 +310,7 @@ private fun DateRow(label: String, value: String, enabled: Boolean, onClick: () 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPicker(
+internal fun DayPicker(
     initial: Long,
     earliest: Long?,
     latest: Long,
@@ -352,7 +352,7 @@ private fun DayPicker(
 }
 
 @Composable
-private fun formatDay(epochDay: Long): String = remember(epochDay) {
+internal fun formatDay(epochDay: Long): String = remember(epochDay) {
     // Built per call (not a top-level formatter) so a runtime locale change is honoured.
     LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 }

@@ -76,6 +76,12 @@ class TrackerRepository(
             }
             .flowOn(io)
 
+    /** Every day [option] was logged. Reactive. */
+    fun observeDaysWith(option: TrackerOption): Flow<Set<Long>> =
+        flow { emitAll(databaseProvider().trackerDao().observeDaysWith(option.category.code, option.code)) }
+            .map { it.toSet() }
+            .flowOn(io)
+
     /** One-shot read of the options selected on [epochDay]. */
     suspend fun getSelectionsForDate(epochDay: Long): Set<TrackerOption> = withContext(io) {
         databaseProvider().trackerDao().getForDate(epochDay).toOptions()

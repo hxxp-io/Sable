@@ -13,10 +13,13 @@ import com.hxxp.sable.data.backup.WrongPassphraseOrCorruptException
 import com.hxxp.sable.data.db.DataWipe
 import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.DarkModePref
+import com.hxxp.sable.domain.contraception.ContraceptionDateRules
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.ui.theme.SableThemeCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +47,17 @@ data class AppearanceUiState(
     val themeId: String = SableThemeCatalog.DEFAULT_ID,
     val darkMode: DarkModePref = DarkModePref.SYSTEM,
     val dynamicColor: Boolean = false,
+)
+
+/** The Birth control page. [current] is the method in use; [past] is newest first. */
+data class BirthControlUiState(
+    val loading: Boolean = true,
+    val current: ContraceptionUse? = null,
+    val past: List<ContraceptionUse> = emptyList(),
+    val saysNone: Boolean = false,
+    /** The day an injection already stopped wears off, while that is still ahead. */
+    val injectionWearsOffEpochDay: Long? = null,
+    val todayEpochDay: Long = 0L,
 )
 
 /** What's stored on this device (Storage page). */
@@ -87,6 +101,7 @@ class SettingsViewModel(private val app: SableApplication) : AndroidViewModel(ap
     private val settings = app.settingsRepository
     private val cycles = app.cycleRepository
     private val backup = app.backupRepository
+    private val contraception = app.contraceptionRepository
 
     val profile: StateFlow<ProfileUiState> =
         settings.observeProfile()
@@ -98,6 +113,21 @@ class SettingsViewModel(private val app: SableApplication) : AndroidViewModel(ap
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ProfileUiState())
+
+    val birthControl: StateFlow<BirthControlUiState> =
+        combine(contraception.observeUses(), settings.observeProfile()) { rows, p ->
+            val uses = rows.mapNotNull(ContraceptionUse::from)
+            val today = app.timeProvider.todayEpochDay()
+            BirthControlUiState(
+                loading = false,
+                current = uses.firstOrNull { it.endEpochDay == null },
+                past = uses.filter { it.endEpochDay != null }.sortedByDescending { it.endEpochDay },
+                saysNone = p?.contraceptionTypeCode == ContraceptionType.NONE.code,
+                injectionWearsOffEpochDay = uses.filter { it.method == ContraceptionType.INJECTION }
+                    .mapNotNull { it.effectEndEpochDay }.maxOrNull()?.takeIf { it >= today },
+                todayEpochDay = today,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), BirthControlUiState())
 
     /** Raw avatar bytes (null = none). Decoded to an image in the composable, keyed by the bytes. */
     val avatarBytes: StateFlow<ByteArray?> =
@@ -134,7 +164,20 @@ class SettingsViewModel(private val app: SableApplication) : AndroidViewModel(ap
     // ── Actions ─────────────────────────────────────────────────────────────
     fun setDisplayName(name: String?) = viewModelScope.launch { settings.setDisplayName(name) }
     fun setBirthYear(year: Int?) = viewModelScope.launch { settings.setBirthYear(year) }
-    fun setContraception(type: ContraceptionType?) = viewModelScope.launch { settings.setContraceptionCode(type?.code) }
+
+    /** Runs in this ViewModel's scope so it finishes even if the screen is left first. Null if it failed. */
+    suspend fun saveBirthControl(use: ContraceptionUse, lastInjection: Long?): ContraceptionDateRules.Verdict? = viewModelScope.async {
+        try {
+            contraception.save(use, lastInjection)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }.await()
+    fun deleteBirthControl(id: Long) = viewModelScope.launch { contraception.delete(id) }
+    fun setNoBirthControl() = viewModelScope.launch { contraception.setNone() }
+
     fun setThemeId(id: String) = viewModelScope.launch { settings.setThemeId(id) }
     fun setDarkMode(pref: DarkModePref) = viewModelScope.launch { settings.setDarkMode(pref) }
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settings.setDynamicColor(enabled) }

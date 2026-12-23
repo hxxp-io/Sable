@@ -1,6 +1,7 @@
 package com.hxxp.sable.domain.tracker
 
 import com.hxxp.sable.data.clinical.ClinicalConstants
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.TrackerCategory
 import com.hxxp.sable.data.db.entity.TrackerOption
 import com.hxxp.sable.data.db.entity.TrackerOption.DIGESTION_BLOATED
@@ -11,6 +12,8 @@ import com.hxxp.sable.data.db.entity.TrackerOption.MOOD_IRRITABLE
 import com.hxxp.sable.data.db.entity.TrackerOption.SYMPTOM_BLOATING
 import com.hxxp.sable.data.db.entity.TrackerOption.SYMPTOM_CRAMPS
 import com.hxxp.sable.data.db.entity.TrackerOption.SYMPTOM_HEADACHE
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,6 +49,19 @@ class SymptomPatternEngineTest {
             listOf(SymptomPattern(SYMPTOM_HEADACHE, PatternTiming.BEFORE_PERIOD, 6, 1, 6)),
             evaluate(s, logs).patterns,
         )
+    }
+
+    @Test
+    fun cyclesOnBirthControlOrWithAnEmergencyPill_areLeftOut() {
+        val s = starts(6)
+        val logs = dailyLogs(s)
+        s.forEach { logs.log(it - 2, SYMPTOM_HEADACHE) }
+        val today = s.last() + 100
+        fun cycles(vararg uses: ContraceptionUse, pills: Set<Long> = emptySet()) =
+            SymptomPatternEngine.evaluate(s, logs, today, emptySet(), ContraceptionTimeline(uses.toList(), pills, today)).cyclesCompared
+        assertEquals(6, cycles())
+        assertEquals("the period that follows the pill", 5, cycles(pills = setOf(s[3] - 14)))
+        assertEquals(3, cycles(ContraceptionUse(1, ContraceptionType.IMPLANT, null, s[0] - 400, s[2] + 10)))
     }
 
     @Test

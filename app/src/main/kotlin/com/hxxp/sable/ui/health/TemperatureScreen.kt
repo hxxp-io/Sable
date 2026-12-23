@@ -111,6 +111,16 @@ fun TemperatureScreen(
             if (state.series.isEmpty()) {
                 EmptyState()
             } else {
+                state.birthControl?.takeIf { it.masksMenstruation }?.let { method ->
+                    Text(
+                        text = stringResource(
+                            if (method.hasPackSchedule) R.string.temp_combined_method_note
+                            else R.string.temp_hormonal_method_note,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 HeadlineCard(series = state.series, unit = state.unit)
                 ChartCard(series = state.series)
                 HistoryCard(series = state.series, unit = state.unit, onDelete = { pendingDelete = it })

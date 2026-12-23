@@ -1,6 +1,7 @@
 package com.hxxp.sable.data.backup
 
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
@@ -28,13 +29,14 @@ data class BackupData(
     val weightLogs: List<WeightLogEntity>,
     val bbtLogs: List<BbtLogEntity>,
     val sleepSessions: List<SleepSessionEntity>,
+    val contraceptionUses: List<ContraceptionUseEntity>,
     val userProfile: UserProfileEntity?,
     val profileAvatar: ProfileAvatarEntity?,
 ) {
     /** Total logged rows (excludes the singleton profile/avatar) — for the "restored N entries" summary. */
     val recordCount: Int
         get() = periods.size + flowLogs.size + symptomDefinitions.size + symptomLogs.size +
-            trackerLogs.size + weightLogs.size + bbtLogs.size + sleepSessions.size
+            trackerLogs.size + weightLogs.size + bbtLogs.size + sleepSessions.size + contraceptionUses.size
 }
 
 /**

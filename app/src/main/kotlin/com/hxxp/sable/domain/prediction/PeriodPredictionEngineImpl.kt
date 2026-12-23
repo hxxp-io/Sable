@@ -39,10 +39,13 @@ class PeriodPredictionEngineImpl : PeriodPredictionEngine {
         periodStartEpochDays: List<Long>,
         ageYears: Int?,
         todayEpochDay: Long,
+        leaveOutCycleStarts: Set<Long>,
     ): NextPeriodPrediction? {
         val starts = periodStartEpochDays.distinct().sorted()
         val lastStart = starts.lastOrNull() ?: return null
-        val allCycleLengths = CycleCalculations.cycleLengthsDays(starts)
+        val allCycleLengths = starts.zipWithNext()
+            .filterNot { (start, _) -> start in leaveOutCycleStarts }
+            .map { (start, next) -> (next - start).toInt() }
         if (allCycleLengths.size < ClinicalConstants.PREDICTION_MIN_CYCLES_TO_PREDICT) return null
 
         // (1) Recency window — only the most recent N cycles feed the estimate (drift tracking).

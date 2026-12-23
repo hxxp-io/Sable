@@ -81,8 +81,9 @@ enum class ContraceptionType(val code: Int) {
     OTHER(99);
 
     /**
-     * True for hormonal methods whose bleeding is a withdrawal/absent bleed rather than true
-     * menstruation (CLAUDE.md §B.2; DATA-INTERCONNECTIONS.md E6 "masking gate"). Cycle-length,
+     * True for hormonal methods whose bleeding follows the METHOD rather than a natural cycle (CLAUDE.md
+     * §B.2; DATA-INTERCONNECTIONS.md E6 "masking gate"). This is about bleeding, not ovulation: many people
+     * still ovulate on a hormonal IUD or an older progestin-only pill. Cycle-length,
      * regularity and ovulation insights don't apply on these, so the Insights surface relabels/suppresses
      * them. NONE and the non-hormonal COPPER_IUD leave the natural cycle intact; OTHER is unknown and is
      * treated as NON-masking (conservative — we never suppress a real cycle on a guess).
@@ -108,8 +109,26 @@ enum class ContraceptionType(val code: Int) {
             NONE, COMBINED_PILL, PATCH, RING, COPPER_IUD, OTHER -> false
         }
 
+    /** Taken in packs or cycles with an optional hormone-free break, so a [PackSchedule] applies. */
+    val hasPackSchedule: Boolean get() = this == COMBINED_PILL || this == PATCH || this == RING
+
     companion object {
         fun fromCode(code: Int?): ContraceptionType? = code?.let { c -> entries.firstOrNull { it.code == c } }
+    }
+}
+
+/**
+ * How the combined pill, patch or ring is taken: days with hormones, then days without. Bleeding normally
+ * comes in the days without, so this is what sets its timing. "Not sure" is stored as null.
+ */
+enum class PackSchedule(val code: Int) {
+    DAYS_21_7(1),
+    DAYS_24_4(2),
+    EXTENDED_84_7(3),
+    CONTINUOUS(4); // no planned break, so no planned bleed
+
+    companion object {
+        fun fromCode(code: Int?): PackSchedule? = code?.let { c -> entries.firstOrNull { it.code == c } }
     }
 }
 

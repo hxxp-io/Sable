@@ -70,13 +70,7 @@
     <string name="home_phase_period_ended">Period ended today</string>
     <!-- Same state, on a hormonal method that masks menstruation. What ends is a withdrawal or
          breakthrough bleed, not a period (§B.2), so it is relabelled — matching the convention the
-         Insights copy already follows ("Typical bleeding length", "Your next withdrawal bleed").
-         KNOWN RESIDUAL GAP: the rest of this graphic is NOT yet relabelled for masking methods —
-         home_wheel_period_now, home_a11y_period_now, home_legend_period and home_wheel_days_label all
-         still say "period" there. That gap pre-dates this string and is unchanged in extent by it (those
-         phrases were already shown to masking-method users every other day); relabelling the whole wheel
-         is a separate change. Until then a masking user can see this correct label beside those older
-         ones on the same screen. -->
+         Insights copy already follows ("Typical bleeding length", "Your next withdrawal bleed"). -->
     <string name="home_phase_bleeding_ended">Bleeding ended today</string>
     <string name="home_phase_follicular">Follicular phase</string>
     <string name="home_phase_fertile">Fertile window (estimate)</string>
@@ -95,9 +89,51 @@
     <string name="home_wheel_label_ovulation">Est. ovulation</string>
     <string name="home_wheel_label_next_cycle">Next cycle</string>
     <!-- Non-negotiable: a fertile-window/ovulation output must always carry a non-contraception caution. -->
+    <string name="home_wheel_fertility_caution_copper_iud">Fertile days are only an estimate. Don\'t use them to decide whether you need birth control, including when to have your IUD removed or replaced.</string>
     <string name="home_wheel_fertility_caution">Fertile days are an estimate — not reliable for preventing pregnancy.</string>
     <string name="home_a11y_cycle_day">Cycle day %1$d.</string>
     <string name="home_wheel_ranges_a11y">The ring marks your period, estimated fertile window and ovulation, and the pre-period run-up; the top marks where this cycle ends and a new one begins.</string>
+    <!-- The same states on a hormonal method: the bleed follows the method, so it isn't called a period, and
+         one that doesn't come is never called late (skipping one is common). -->
+    <string name="home_wheel_bleeding_now">Bleeding</string>
+    <string name="home_a11y_bleeding_now">You are bleeding.</string>
+    <string name="home_wheel_days_label_masked">days to your next bleed</string>
+    <string name="home_wheel_any_day_label_masked">your next bleed is likely around now</string>
+    <string name="home_wheel_later_masked">No bleed yet</string>
+    <plurals name="home_wheel_later_label_masked">
+        <item quantity="one">expected about %1$d day ago</item>
+        <item quantity="other">expected about %1$d days ago</item>
+    </plurals>
+    <plurals name="home_a11y_next_range_masked">
+        <item quantity="one">Next bleed estimated in %1$d to %2$d day.</item>
+        <item quantity="other">Next bleed estimated in %1$d to %2$d days.</item>
+    </plurals>
+    <string name="home_a11y_next_any_day_masked">Your next bleed is likely around now.</string>
+    <plurals name="home_a11y_next_later_masked">
+        <item quantity="one">Your next bleed was expected about %1$d day ago.</item>
+        <item quantity="other">Your next bleed was expected about %1$d days ago.</item>
+    </plurals>
+    <string name="home_wheel_learning_label_masked">add your schedule under Birth control in Settings, or log a few bleeds</string>
+    <!-- Why there is no date, when birth control is the reason. -->
+    <string name="home_wheel_no_break_label">no bleed is planned on your schedule. Log any that come</string>
+    <string name="home_a11y_no_break">No bleed is planned on your schedule, so there is no date to show. Log any that come.</string>
+    <string name="home_wheel_after_stopping_label">estimates return after a full cycle without your old method</string>
+    <string name="home_a11y_after_stopping">Estimates return after you log a full cycle without your old method.</string>
+    <string name="home_wheel_nothing_logged_label">no bleeds logged for a while. Log the next one to restart estimates</string>
+    <string name="home_a11y_nothing_logged">No bleeds logged for a while, so there is no date to show. Log the next one to restart estimates.</string>
+    <!-- What the estimate rests on, when it isn't simply past cycles. %s is the confidence phrase. -->
+    <string name="home_wheel_history_pack">Based on your pack schedule · %1$s</string>
+    <string name="home_wheel_history_emergency_pill">Wider than usual this cycle · low confidence</string>
+    <string name="home_advice_in_insights">There\'s important advice for this cycle in Insights.</string>
+    <plurals name="home_wheel_history_masked">
+        <item quantity="one">Based on your last bleed-to-bleed gap · %2$s</item>
+        <item quantity="other">Based on your last %1$d bleed-to-bleed gaps · %2$s</item>
+    </plurals>
+    <plurals name="home_wheel_history_after_stopping">
+        <item quantity="one">Based on your %1$d cycle since stopping birth control · %2$s</item>
+        <item quantity="other">Based on your %1$d cycles since stopping birth control · %2$s</item>
+    </plurals>
+
     <string name="home_phase_day_line">%1$s · Day %2$d</string>
     <!-- Screen-reader summary phrases (assembled in CycleWheel.kt with home_a11y_cycle_day). -->
     <plurals name="home_a11y_next_range">
@@ -458,6 +494,7 @@
     <string name="tracker_opt_activity_vaccination">Vaccination</string>
     <string name="tracker_opt_activity_poor_sleep">Poor sleep</string>
     <string name="tracker_opt_activity_worked_late">Worked late</string>
+    <string name="tracker_opt_activity_emergency_pill">Emergency pill</string>
 
     <!-- Physical activity / fitness -->
     <string name="tracker_opt_fitness_none">No activity</string>
@@ -478,6 +515,9 @@
     <string name="insights_title">Your cycle</string>
     <string name="insights_empty_body">Once you\'ve logged a couple of periods, your patterns show up here — all kept on this phone, nowhere else.</string>
     <string name="insights_masking_note">You\'ve noted a hormonal method. Bleeding on it is usually a withdrawal or breakthrough bleed rather than a true period, so the cycle-length and regularity patterns below may not apply to you.</string>
+    <!-- Shown when some charted cycles aren't in the "typical" numbers. -->
+    <string name="insights_left_out">Cycles affected by hormonal birth control or an emergency pill are left out of these numbers. The charts below show everything.</string>
+    <string name="insights_left_out_masked">Only bleeding on your current birth control counts in these numbers. The charts below show everything.</string>
     <string name="insights_summary_title">Your typical cycle</string>
     <string name="insights_cycle_length_label">Typical cycle length</string>
     <string name="insights_period_length_label">Typical period length</string>
@@ -587,7 +627,7 @@
          diverge), and honest framing: self-reported data, non-diagnostic flags, unencrypted file. -->
     <string name="export_button">Create doctor summary</string>
     <string name="export_dialog_title">Doctor summary</string>
-    <string name="export_dialog_body">This creates a plain, UNENCRYPTED PDF of your cycle stats and anything worth mentioning — made to hand to a clinician. Once saved it leaves Sable\'s protection, so keep it somewhere you trust and delete it when you\'re done. Your encrypted backup is separate and stays protected.</string>
+    <string name="export_dialog_body">This creates a plain, UNENCRYPTED PDF of your cycle stats, your current and past birth control, and anything worth mentioning — made to hand to a clinician. Once saved it leaves Sable\'s protection, so keep it somewhere you trust and delete it when you\'re done. Your encrypted backup is separate and stays protected.</string>
     <string name="export_dialog_confirm">Create file</string>
     <string name="export_dialog_cancel">Cancel</string>
     <string name="export_saved">Summary saved</string>
@@ -596,7 +636,7 @@
     <string name="export_generated">Generated %1$s</string>
     <string name="export_range">Covers logged data from %1$s to %2$s</string>
     <string name="export_self_reported">All values are self-reported by the user in the Sable app. Sable is not a medical device.</string>
-    <string name="export_masking_note">The user has noted a hormonal contraceptive method: bleeding below is withdrawal/breakthrough bleeding, not natural menstruation.</string>
+    <string name="export_masking_note">The user is on, or has recently stopped, a hormonal contraceptive. Bleeding while using it is withdrawal or breakthrough bleeding, not natural menstruation.</string>
     <string name="export_section_summary">Cycle overview (FIGO vital signs)</string>
     <string name="export_cycle_length">Cycle length: typically %1$d days (range %2$d–%3$d). Typical reference range: %4$d–%5$d days.</string>
     <string name="export_regular">Regularity: cycle-to-cycle variation about %1$d days — within the age-banded reference (≤%2$d days).</string>
@@ -609,6 +649,13 @@
     <string name="export_label_duration">period length</string>
     <string name="export_label_flow">flow</string>
     <string name="export_not_enough_data">Not enough logged data yet for %1$s.</string>
+    <string name="export_left_out">Some cycles in the tables below are not included in the typical values above, because contraception may have affected them.</string>
+    <string name="export_section_birth_control">Birth control</string>
+    <string name="export_birth_control_schedule">%1$s (%2$s)</string>
+    <string name="export_birth_control_start_unknown">start date not known</string>
+    <string name="export_birth_control_current">%1$s: from %2$s, still using</string>
+    <string name="export_birth_control_past">%1$s: from %2$s to %3$s</string>
+    <string name="export_birth_control_injection">%1$s: from %2$s, last injection %3$s</string>
     <string name="export_section_flags">Worth mentioning</string>
     <string name="export_no_flags">No persistent out-of-range patterns in the logged data.</string>
     <string name="export_flags_disclaimer">These are non-diagnostic patterns computed from self-logged data against FIGO reference ranges — not a diagnosis.</string>
@@ -634,6 +681,8 @@
     <!-- Duration is the one flag that still fires on a hormonal method (E2). Bleeding on a method is a
          withdrawal bleed, so calling it a "period" here would contradict the masking note sitting
          directly above it on the same screen (E1: relabel withdrawal/breakthrough). Same arg order. -->
+    <string name="insights_flag_new_method">Longer or unexpected bleeding can be common in the first %1$d months on a new method. It\'s still worth mentioning.</string>
+    <string name="insights_flag_new_copper_iud">Heavier periods can be common in the first %1$d months with a copper IUD. It\'s still worth mentioning.</string>
     <string name="insights_flag_prolonged_title_masked">Your bleeding has been lasting a while</string>
     <string name="insights_flag_prolonged_why_masked">%1$d of the last %2$d bleeds Sable could measure lasted more than %3$d days, which is the top of the typical range.</string>
 
@@ -693,6 +742,12 @@
          injection): breakthrough bleeding follows no schedule, so no date is guessed — and the copy makes
          clear irregular or absent bleeding is EXPECTED there, not a problem to fix. -->
     <string name="insights_forecast_method_note">Bleeding is often irregular — or absent — on your method, and that\'s expected. Sable won\'t guess a date it can\'t stand behind; your logged pattern is below.</string>
+    <string name="insights_forecast_no_break_note">Your schedule has no planned breaks, so Sable doesn\'t expect a bleed on any date. Unplanned bleeding or spotting can still happen. Log it as it comes. If you think you could be pregnant, take a pregnancy test.</string>
+    <string name="insights_forecast_after_stopping_note">After stopping hormonal birth control, the first few cycles can be longer or less regular. Sable starts estimating again once you\'ve logged one full cycle, from the first day of one period to the first day of the next. You can ovulate before your first period comes back.</string>
+    <string name="insights_forecast_nothing_logged_note">Your last few planned bleeds passed with nothing logged, so Sable has stopped guessing. If you had one, add it.</string>
+    <!-- Emergency pill: ranges from PMC2853373 (levonorgestrel) and the ella label (ulipristal); test advice
+         from US SPR 2024. -->
+    <string name="insights_emergency_pill_note">An emergency pill can make your next period earlier or later. For most people the change is a few days, but for some it is more than a week. Bleeding soon after the pill may not be your period. Take a pregnancy test if your period is more than a week late, or if you\'ve had no bleed within 3 weeks of taking the pill. Get medical care right away if you have severe lower belly pain, because it can be a sign of a pregnancy outside the womb. Ask a pharmacist when to start or restart regular birth control.</string>
     <string name="insights_forecast_passed">That window has passed. If your period has started, logging it will sharpen the next estimate.</string>
     <string name="insights_forecast_passed_masked">That window has passed. If your bleeding has started, logging it will sharpen the next estimate.</string>
     <!-- 3.2/F3a: the three-state window. OPEN (likely <= today <= latest) mirrors the Cycle wheel's
@@ -714,6 +769,7 @@
          "high confidence" / "still building confidence"), which don't fit one frame. Both surfaces map
          from the SAME PredictionConfidence value, so they cannot disagree about the tier itself. -->
     <string name="insights_forecast_confidence_low">Confidence: still building — more history will firm this up.</string>
+    <string name="insights_forecast_confidence_low_this_cycle">Confidence: low for this cycle.</string>
     <string name="insights_forecast_confidence_moderate">Confidence: moderate.</string>
     <string name="insights_forecast_confidence_high">Confidence: high.</string>
     <!-- The "why" — one per PredictionReason. Each explains the band WIDTH in the user's own terms, and
@@ -764,11 +820,18 @@
         <item quantity="one">Sable is still learning your pattern — based on the last %1$d bleed Sable could measure, this window is wide on purpose. It narrows as you log more.</item>
         <item quantity="other">Sable is still learning your pattern — based on the last %1$d bleeds Sable could measure, this window is wide on purpose. It narrows as you log more.</item>
     </plurals>
+    <string name="insights_forecast_why_pack">Based on your pack schedule and the bleeds you\'ve logged. Bleeding usually starts about 2 to 4 days after the last active pill, patch or ring.</string>
+    <string name="insights_forecast_why_emergency_pill">This window is wider than usual, because an emergency pill can move your next period either way.</string>
+    <plurals name="insights_forecast_why_after_stopping">
+        <item quantity="one">Based only on the %1$d cycle since you stopped hormonal birth control. The first few can be longer or less regular, so this window is wide on purpose.</item>
+        <item quantity="other">Based only on the %1$d cycles since you stopped hormonal birth control. The first few can be longer or less regular, so this window is wide on purpose.</item>
+    </plurals>
     <string name="insights_forecast_how_action">How Sable predicts this</string>
     <string name="insights_forecast_how_hide">Hide</string>
     <!-- TalkBack state for the disclosure toggle (the revealed body appears above the button). -->
     <string name="insights_state_expanded">Expanded</string>
     <string name="insights_state_collapsed">Collapsed</string>
+    <string name="insights_forecast_how_body_pack">Sable counts from your last planned bleed, or from the first day you gave, and uses the schedule you chose. The window narrows once your bleeds have followed the schedule a few times. Spotting between planned bleeds doesn\'t move it, unless the next planned bleed doesn\'t come.\n\nPeople start packs late, skip breaks and miss bleeds, which is why Sable always shows a window instead of a single date.</string>
     <string name="insights_forecast_how_body">Sable works from the periods you\'ve logged on this phone — your typical cycle length and how much it varies — and projects forward from your most recent period. It blends your history with a typical cycle length, leaning further on your own history the more you log. If you\'ve told Sable your age, that widens the window at ages when cycles are commonly more variable.\n\nEven with very regular cycles, a good estimate is usually only accurate to within a couple of days, which is why Sable always shows a window instead of a single date. A wider window usually means your cycles vary more — or simply that Sable doesn\'t have much history from you yet. Either way it isn\'t a mistake, and a confident single date would be the dishonest answer.</string>
 
     <!-- ==================== Weight tracking (Task 5) ====================
@@ -915,6 +978,8 @@
     <string name="temp_current_label">Latest</string>
     <string name="temp_empty_title">No temperature logged yet</string>
     <string name="temp_empty_body">Take your basal temperature when you wake, before getting up. Enter it here, or import it from Health Connect. It stays on this phone.</string>
+    <string name="temp_combined_method_note">Combined birth control can raise your morning temperature slightly, so a rise while using it is not a reliable sign of ovulation.</string>
+    <string name="temp_hormonal_method_note">Sable doesn\'t use your temperature to estimate ovulation while you\'re on a hormonal method.</string>
     <string name="temp_estimate_note">Temperature can hint at ovulation, but it confirms it only after the fact — it\'s an estimate, never a way to prevent pregnancy.</string>
     <string name="temp_history_title">History</string>
     <string name="temp_source_manual">Entered</string>
@@ -936,6 +1001,8 @@
 
     <string name="settings_entry_profile">Profile</string>
     <string name="settings_entry_profile_summary">Name, photo, and cycle context</string>
+    <string name="settings_entry_birth_control">Birth control</string>
+    <string name="settings_entry_birth_control_summary">Your method and when you used it</string>
     <string name="settings_entry_appearance">Appearance</string>
     <string name="settings_entry_appearance_summary">Theme, light or dark, and colors</string>
     <string name="settings_entry_storage">Storage</string>
@@ -956,8 +1023,7 @@
     <string name="profile_birth_year">Birth year</string>
     <string name="profile_birth_year_hint">e.g. 1995</string>
     <string name="profile_birth_year_summary">Used only to fine-tune what counts as a regular cycle for your age. Optional.</string>
-    <string name="profile_contraception">Hormonal contraception</string>
-    <string name="profile_contraception_summary">Helps read your bleeding correctly — withdrawal bleeds aren\'t true periods. Optional.</string>
+    <string name="profile_contraception_summary">Changes how Sable reads your bleeding and estimates. Optional.</string>
     <string name="profile_not_set">Not set</string>
     <string name="profile_privacy_note">Your photo and details are encrypted on this device and never leave it.</string>
 
@@ -972,6 +1038,74 @@
     <string name="contraception_patch">Patch</string>
     <string name="contraception_ring">Ring</string>
     <string name="contraception_other">Other</string>
+
+    <!-- Birth control page. Every effect below was checked against its source (DATA-INTERCONNECTIONS §3E). -->
+    <string name="birth_control_none_yet">Not set. If you use birth control, add it here so Sable can read your bleeding correctly.</string>
+    <string name="birth_control_says_none">You\'ve said you don\'t use any birth control.</string>
+    <string name="birth_control_current">Using now</string>
+    <string name="birth_control_past">Used before</string>
+    <string name="birth_control_past_hint">Past methods matter too: Sable keeps bleeding on a hormonal method out of your typical cycle.</string>
+    <string name="birth_control_past_hint_masked">Past methods matter too: they tell Sable which bleeding came before the method you use now.</string>
+    <string name="birth_control_since">Since %1$s</string>
+    <string name="birth_control_since_unknown">Start date not set</string>
+    <string name="birth_control_range">%1$s to %2$s</string>
+    <string name="birth_control_until">Until %1$s</string>
+    <string name="birth_control_last_injection">Last injection %1$s</string>
+    <string name="birth_control_add">Add birth control</string>
+    <string name="birth_control_change">Switch to another method</string>
+    <string name="birth_control_edit">Edit</string>
+    <string name="birth_control_edit_a11y">Edit %1$s</string>
+    <string name="birth_control_stopped">I\'ve stopped</string>
+    <string name="birth_control_set_none">I don\'t use any</string>
+    <string name="birth_control_add_past">Add a past method</string>
+    <string name="birth_control_not_protection">Sable can\'t tell whether you\'re protected from pregnancy. Follow the instructions for your method, and ask a pharmacist or clinician if you\'re unsure.</string>
+    <string name="birth_control_log_hint">Log bleeds in the usual way, with "Period started today" or on the calendar.</string>
+    <string name="birth_control_method">Method</string>
+    <string name="birth_control_schedule">How do you take it?</string>
+    <string name="birth_control_schedule_hint">Days with hormones, then days without. This sets when Sable expects bleeding.</string>
+    <string name="birth_control_schedule_21_7">21 days on, 7 off</string>
+    <string name="birth_control_schedule_24_4">24 days on, 4 off</string>
+    <string name="birth_control_schedule_84_7">84 days on, 7 off</string>
+    <string name="birth_control_schedule_continuous">No breaks</string>
+    <string name="birth_control_schedule_unknown">Something else, or not sure</string>
+    <string name="birth_control_started">First day</string>
+    <string name="birth_control_started_injection">First injection</string>
+    <string name="birth_control_dont_remember">I don\'t remember</string>
+    <string name="birth_control_not_known">Not set</string>
+    <string name="birth_control_choose_date">Choose a date</string>
+    <string name="birth_control_unknown_start_cost">Without a first day, Sable treats everything you\'ve logged until now as bleeding on this method. A rough date works better.</string>
+    <string name="birth_control_add_start">Add a rough first day, so that Sable can use the cycles from before it.</string>
+    <string name="birth_control_last_injection_before_switch">Last injection before switching</string>
+    <string name="birth_control_last_injection_hint">An injection keeps working for about 13 weeks after the day you had it.</string>
+    <string name="birth_control_wearing_off">Your last injection can affect your bleeding until at least %1$s, so Sable isn\'t estimating dates yet.</string>
+    <string name="birth_control_still_using">I\'m still using it</string>
+    <string name="birth_control_ended">Last day</string>
+    <string name="birth_control_ended_injection">Last injection</string>
+    <string name="birth_control_save">Save</string>
+    <string name="birth_control_delete">Delete</string>
+    <string name="birth_control_delete_title">Delete this method?</string>
+    <string name="birth_control_delete_body">Sable will treat your bleeding from that time as if you weren\'t using it. If you\'ve only stopped, set a last day instead.</string>
+    <string name="birth_control_error_future">Dates can\'t be in the future.</string>
+    <string name="birth_control_error_end_before_start">The last day can\'t be before the first day.</string>
+    <string name="birth_control_error_overlaps">These dates overlap another method you\'ve added. If you\'re fixing a mistake, edit that one instead.</string>
+    <string name="birth_control_error_needs_start">Add the first day, because you\'ve added an earlier method.</string>
+    <string name="birth_control_error_needs_last_injection">Add the date of your last injection.</string>
+    <string name="birth_control_error_failed">That didn\'t save. Try again.</string>
+    <!-- Missed scheduled bleed: YAZ, Xulane and NuvaRing labels for monthly packs; Seasonique label for 84/7. -->
+    <string name="birth_control_missed_bleed">Some people have no bleed in the break. If you missed or were late with any pills, patches or rings, take a pregnancy test at the first missed bleed. If you used it correctly, test after two missed in a row, or any time you think you could be pregnant. Get medical care right away if you have severe lower belly pain.</string>
+    <string name="birth_control_missed_bleed_extended">If a planned bleed doesn\'t come, think about whether you could be pregnant. Take a pregnancy test if you\'re not sure, and tell the clinician who prescribed it.</string>
+    <string name="birth_control_missed_period_copper_iud">If your period doesn\'t come when you expect it, take a pregnancy test. If you\'re pregnant with an IUD in place, or have severe lower belly pain, get medical care right away.</string>
+    <string name="birth_control_missed_period">If your period hasn\'t come when you expected it, or hasn\'t come back, and you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain.</string>
+    <!-- Shown where an emergency pill is logged; Insights has the full note. -->
+    <string name="emergency_pill_advice_short">After an emergency pill, take a pregnancy test if your period is more than a week late, or if you\'ve had no bleed within 3 weeks. Get medical care right away if you have severe lower belly pain.</string>
+    <string name="birth_control_effects_combined">Bleeding usually starts about 2 to 4 days after the last active pill, patch or ring. Unscheduled bleeding or spotting can happen, especially in the first 3 months.</string>
+    <string name="birth_control_effects_extended">Unscheduled bleeding or spotting is common for the first 3 to 6 months when you take it with few or no breaks. If you think you could be pregnant, take a pregnancy test.</string>
+    <string name="birth_control_effects_progestin_pill">Bleeding is often irregular. Desogestrel and drospirenone pills usually stop ovulation. Norethindrone and norgestrel pills stop it only some of the time. If your bleeding stops suddenly, or you think you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain.</string>
+    <string name="birth_control_effects_hormonal_iud">Irregular bleeding or spotting is common in the first 3 to 6 months. After that many people bleed less, and some stop. Many still ovulate, so no bleeding does not mean no ovulation. If your bleeding stops suddenly, or you think you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain, or a fever soon after it was placed.</string>
+    <string name="birth_control_effects_copper_iud">It does not stop ovulation, so Sable keeps estimating your cycle. Periods may be heavier or longer, especially in the first 3 to 6 months. If they are heavy, tell a clinician, because heavy periods can lower your iron. If a period doesn\'t come when you expect it, or you think you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain, or a fever soon after it was placed.</string>
+    <string name="birth_control_effects_implant">Bleeding often changes and may stay irregular. For many people, the first 3 months give a rough idea of the later pattern. If you think you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain.</string>
+    <string name="birth_control_effects_injection">No bleeding becomes more common over time, for about half of users by 12 months. After the last injection, ovulation and fertility often take many months to return, but the timing varies, so do not rely on the delay to prevent pregnancy. If you think you could be pregnant, take a pregnancy test. Get medical care right away if you have severe lower belly pain.</string>
+    <string name="birth_control_effects_other">Sable keeps estimating your next period as usual, because it doesn\'t know how this method affects bleeding. It doesn\'t show fertile days, because some methods change ovulation.</string>
 
     <!-- Appearance sub-page -->
     <string name="appearance_title">Appearance</string>
@@ -1096,7 +1230,7 @@
     <string name="privacy_collect_body">Nothing. Sable has no user accounts, no sign-in, and no server to send anything to. It does not request the internet permission, so it cannot transmit your information even in principle. There are no advertising, analytics, attribution, or crash-reporting libraries in the app.</string>
 
     <string name="privacy_store_title">What you log, and where it lives</string>
-    <string name="privacy_store_body">Sable stores what you enter — period dates, flow, symptoms and moods, weight, basal temperature, sleep, and your optional profile details and photo — in a database on this device. That database is encrypted with AES-256. The encryption key is generated on your phone and held in the Android Keystore, in secure hardware where the device provides it. The key never leaves the device and is never included in any backup.</string>
+    <string name="privacy_store_body">Sable stores what you enter — period dates, flow, symptoms and moods, weight, basal temperature, sleep, birth control, and your optional profile details and photo — in a database on this device. That database is encrypted with AES-256. The encryption key is generated on your phone and held in the Android Keystore, in secure hardware where the device provides it. The key never leaves the device and is never included in any backup.</string>
 
     <string name="privacy_cloud_title">Automatic backups are switched off</string>
     <string name="privacy_cloud_body">Sable disables Android\'s automatic cloud backup. Your encrypted database is never copied to Google Drive or transferred to a new device by the system. The trade-off is deliberate and important: if you lose this phone, reset it, or uninstall Sable, the data is gone unless you made an encrypted backup yourself.</string>
@@ -1138,7 +1272,7 @@
          effortful: a warning, a typed confirmation, the wipe, then a process restart.
          ══════════════════════════════════════════════════════════════════════════════════════ -->
     <string name="storage_danger_title">Delete everything</string>
-    <string name="storage_danger_body">Permanently erase every period, symptom, weight, temperature and profile detail on this phone, and destroy the key that decrypts them. This cannot be undone. Encrypted backups you have already saved elsewhere are not affected.</string>
+    <string name="storage_danger_body">Permanently erase every period, symptom, weight, temperature, birth control and profile detail on this phone, and destroy the key that decrypts them. This cannot be undone. Encrypted backups you have already saved elsewhere are not affected.</string>
     <string name="storage_danger_button">Delete everything</string>
 
     <string name="wipe_dialog_title">Delete everything?</string>

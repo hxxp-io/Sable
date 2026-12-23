@@ -278,24 +278,77 @@ class SableMigrationTest {
      * (1→2→3→4→5) at once, and assert the original row survives all the way through.
      */
     @Test
-    fun migrate1To5_fullChain_preservesRows() {
+    fun migrate5To6_keepsEveryRow_andTurnsTheSavedMethodIntoAnUndatedEntry() {
+        val expected = mapOf("NULL" to null, "1" to null, "2" to 2, "6" to 6, "99" to 99)
+        for ((code, method) in expected) {
+            val name = "$TEST_DB-$code"
+            helper.createDatabase(name, 5).apply {
+                execSQL("INSERT INTO periods (start_date, end_date, created_at, updated_at) VALUES (20000, 20004, 1000, 1000)")
+                execSQL(
+                    "INSERT INTO tracker_logs (log_date, category_code, option_code, created_at, updated_at) " +
+                        "VALUES (20001, 1, 2, 1000, 1000)",
+                )
+                execSQL(
+                    "INSERT INTO user_profile (id, birth_year, contraception_type_code, display_name, created_at, updated_at) " +
+                        "VALUES (1, 1990, $code, 'Sam', 1000, 2000)",
+                )
+                close()
+            }
+
+            val db = helper.runMigrationsAndValidate(name, 6, true, Migrations.MIGRATION_5_6)
+
+            db.query("SELECT start_date, end_date FROM periods").use { c ->
+                assertTrue("period row must survive", c.moveToFirst())
+                assertEquals(20000L, c.getLong(0))
+                assertEquals(20004L, c.getLong(1))
+            }
+            db.query("SELECT log_date, option_code FROM tracker_logs").use { c ->
+                assertTrue("tracker row must survive", c.moveToFirst())
+                assertEquals(20001L, c.getLong(0))
+                assertEquals(2, c.getInt(1))
+            }
+            db.query("SELECT birth_year, contraception_type_code, display_name FROM user_profile").use { c ->
+                assertTrue("profile row must survive", c.moveToFirst())
+                assertEquals(1990, c.getInt(0))
+                assertEquals(code, if (c.isNull(1)) "NULL" else c.getString(1))
+                assertEquals("Sam", c.getString(2))
+            }
+            db.query("SELECT method_code, schedule_code, start_date, end_date FROM contraception_uses").use { c ->
+                assertEquals("entries for code $code", if (method == null) 0 else 1, c.count)
+                if (method != null) {
+                    c.moveToFirst()
+                    assertEquals(method, c.getInt(0))
+                    for (i in 1..3) assertTrue("Sable was never told this, so it must stay unknown", c.isNull(i))
+                }
+            }
+            db.close()
+            InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migrate1To6_fullChain_preservesRows() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL(
                 "INSERT INTO periods (start_date, end_date, created_at, updated_at) " +
                     "VALUES (19000, 19005, 500, 500)",
+            )
+            execSQL(
+                "INSERT INTO user_profile (id, birth_year, contraception_type_code, created_at, updated_at) " +
+                    "VALUES (1, 1990, 5, 500, 500)",
             )
             close()
         }
 
         val db = helper.runMigrationsAndValidate(
             TEST_DB,
-            5,
+            6,
             /* validateDroppedTables = */ true,
             *Migrations.ALL_MIGRATIONS,
         )
 
         db.query("SELECT start_date, end_date FROM periods").use { c ->
-            assertTrue("period row must survive the full 1→5 chain", c.moveToFirst())
+            assertTrue("period row must survive the full 1→6 chain", c.moveToFirst())
             assertEquals(19000L, c.getLong(0))
             assertEquals(19005L, c.getLong(1))
         }
@@ -305,6 +358,10 @@ class SableMigrationTest {
                 assertTrue("$table must exist at end of chain", c.moveToFirst())
                 assertEquals(0, c.getInt(0))
             }
+        }
+        db.query("SELECT method_code FROM contraception_uses").use { c ->
+            assertTrue("the method chosen at v1 must reach v6", c.moveToFirst())
+            assertEquals(5, c.getInt(0))
         }
         db.close()
     }

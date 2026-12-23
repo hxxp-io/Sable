@@ -23,7 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hxxp.sable.R
 
 /** The Settings sub-pages. HOME is the entry list; the rest are the individual pages. */
-enum class SettingsRoute { HOME, PROFILE, APPEARANCE, HEALTH_CONNECT, STORAGE, BACKUP, ABOUT, PRIVACY_POLICY }
+enum class SettingsRoute { HOME, PROFILE, BIRTH_CONTROL, APPEARANCE, HEALTH_CONNECT, STORAGE, BACKUP, ABOUT, PRIVACY_POLICY }
 
 /**
  * The Settings section, rendered full-screen over the main bottom-nav app. A tiny in-app back stack:
@@ -35,12 +35,35 @@ fun SettingsSection(onExit: () -> Unit) {
     var route by rememberSaveable { mutableStateOf(SettingsRoute.HOME) }
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 
-    BackHandler { if (route == SettingsRoute.HOME) onExit() else route = SettingsRoute.HOME }
+    // Reached from Profile as well as from the list, so Back has to remember which.
+    var birthControlFrom by rememberSaveable { mutableStateOf(SettingsRoute.HOME) }
+
+    BackHandler {
+        when (route) {
+            SettingsRoute.HOME -> onExit()
+            SettingsRoute.BIRTH_CONTROL -> route = birthControlFrom
+            else -> route = SettingsRoute.HOME
+        }
+    }
 
     Crossfade(targetState = route, label = "settings") { current ->
         when (current) {
-            SettingsRoute.HOME -> SettingsHomeScreen(onOpen = { route = it }, onExit = onExit)
-            SettingsRoute.PROFILE -> ProfileScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
+            SettingsRoute.HOME -> SettingsHomeScreen(
+                onOpen = {
+                    birthControlFrom = SettingsRoute.HOME
+                    route = it
+                },
+                onExit = onExit,
+            )
+            SettingsRoute.PROFILE -> ProfileScreen(
+                viewModel = viewModel,
+                onBack = { route = SettingsRoute.HOME },
+                onOpenBirthControl = {
+                    birthControlFrom = SettingsRoute.PROFILE
+                    route = SettingsRoute.BIRTH_CONTROL
+                },
+            )
+            SettingsRoute.BIRTH_CONTROL -> BirthControlScreen(viewModel = viewModel, onBack = { route = birthControlFrom })
             SettingsRoute.APPEARANCE -> AppearanceScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })
             SettingsRoute.HEALTH_CONNECT -> com.hxxp.sable.ui.health.HealthConnectScreen(onBack = { route = SettingsRoute.HOME })
             SettingsRoute.STORAGE -> StorageScreen(viewModel = viewModel, onBack = { route = SettingsRoute.HOME })

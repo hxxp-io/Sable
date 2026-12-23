@@ -195,6 +195,7 @@ fun trackerOptionLabelRes(option: TrackerOption): Int = when (option) {
     TrackerOption.ACTIVITY_VACCINATION -> R.string.tracker_opt_activity_vaccination
     TrackerOption.ACTIVITY_POOR_SLEEP -> R.string.tracker_opt_activity_poor_sleep
     TrackerOption.ACTIVITY_WORKED_LATE -> R.string.tracker_opt_activity_worked_late
+    TrackerOption.ACTIVITY_EMERGENCY_PILL -> R.string.tracker_opt_activity_emergency_pill
 
     // Fitness
     TrackerOption.FITNESS_NONE -> R.string.tracker_opt_fitness_none

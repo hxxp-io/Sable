@@ -21,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -45,7 +47,8 @@ import com.hxxp.sable.data.db.entity.TrackerOption
  *
  * Accessibility (UX-UI-GUIDE.md §2): group + category titles are TalkBack headings; each button is a
  * ≥48dp selectable that announces its label + selected state. All colour comes from theme roles (no raw
- * hex). These are LOGS, never a diagnosis (guardrail #5) — no flag or interpretation is shown here.
+ * hex). These are LOGS, never a diagnosis (guardrail #5) — no flag or interpretation is shown here. The one
+ * exception is an emergency pill: when to test and when to get help has to be seen by everyone who logs one.
  */
 @Composable
 fun TrackerLog(
@@ -64,6 +67,8 @@ internal fun TrackerLogContent(
     modifier: Modifier = Modifier,
     // The "How today went" heading; the calendar's day sheet turns it off and names the day itself.
     showTodayIntro: Boolean = true,
+    // Off for a day so long ago that advice about an emergency pill no longer applies.
+    showEmergencyPillAdvice: Boolean = true,
 ) {
     // One measured pass fixes the grid width for every category, so all rows share one column count.
     BoxWithConstraints(modifier = modifier) {
@@ -83,7 +88,7 @@ internal fun TrackerLogContent(
             }
 
             TrackerGroup.entries.forEach { group ->
-                TrackerGroupSection(group = group, columns = columns, selected = selected, onToggle = onToggle)
+                TrackerGroupSection(group, columns, selected, onToggle, showEmergencyPillAdvice)
             }
         }
     }
@@ -95,6 +100,7 @@ private fun TrackerGroupSection(
     columns: Int,
     selected: Set<TrackerOption>,
     onToggle: (TrackerOption) -> Unit,
+    showEmergencyPillAdvice: Boolean,
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
@@ -103,7 +109,16 @@ private fun TrackerGroupSection(
             modifier = Modifier.semantics { heading() },
         )
         group.categories.forEach { category ->
-            TrackerCategorySection(category = category, columns = columns, selected = selected, onToggle = onToggle)
+            TrackerCategorySection(category, columns, selected, onToggle)
+            if (showEmergencyPillAdvice && category == TrackerOption.ACTIVITY_EMERGENCY_PILL.category &&
+                TrackerOption.ACTIVITY_EMERGENCY_PILL in selected
+            ) {
+                Text(
+                    text = stringResource(com.hxxp.sable.R.string.emergency_pill_advice_short),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
     }
 }

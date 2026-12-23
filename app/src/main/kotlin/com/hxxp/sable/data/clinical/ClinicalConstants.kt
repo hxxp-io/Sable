@@ -320,6 +320,52 @@ object ClinicalConstants {
     const val SYMPTOM_PATTERN_EVEN_DAYS_SLACK: Double = 0.5
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Birth control: when bleeding comes on the combined pill, patch or ring, and how long a new method
+    // takes to settle (DATA-INTERCONNECTIONS §3E). Timing: bleeding usually starts on day 2–4 of the
+    // hormone-free days: 3–4 in ~80% of cycles (PMC7315546, 22 pill and 6 ring users [T1]), 4 on the patch
+    // (Xulane label [T2]), 2–3 on the ring (NuvaRing label [T2]), within 3 on YAZ (label [T2]). Grade: 🟡
+    // Settling: YAZ label 5.10 (3 months), US SPR 2024 (3–6 months for extended use and copper IUD) [T2]. Grade: 🟢
+    // ─────────────────────────────────────────────────────────────────────────
+    const val PACK_LENGTH_DAYS: Int = 28
+    const val PACK_LENGTH_EXTENDED_DAYS: Int = 91
+    /** Which hormone-free day bleeding usually starts on: the middle of the 2–4 above. */
+    const val PACK_BLEED_BREAK_DAY: Int = 3
+    /** [JUDGMENT] Bleeding this close to the pack's usual day counts as the planned bleed, not unexpected bleeding. */
+    const val PACK_BLEED_TOLERANCE_DAYS: Int = 4
+    /** [JUDGMENT] Extra day either side until the bleeds have shown they follow the pack. */
+    const val PACK_BLEED_LOW_CONFIDENCE_HALF_WIDTH_DAYS: Int = 3
+    /** [JUDGMENT] A planned bleed this much early or late means the pack moved; further off, it is taken as spotting. */
+    const val PACK_SHIFT_MAX_DAYS: Int = 14
+    /** [JUDGMENT] Bleeding within this many days of stopping a combined method is its last withdrawal bleed (usual: 2–4). */
+    const val WITHDRAWAL_BLEED_AFTER_STOPPING_DAYS: Int = 7
+    /** [JUDGMENT] How long a passed window stays on screen before Sable moves on to the next pack's. */
+    const val PACK_BLEED_PASSED_GRACE_DAYS: Int = 7
+    /** [JUDGMENT] After this many planned bleeds with nothing logged, stop estimating instead of guessing on. */
+    const val PACK_BLEED_MAX_UNLOGGED: Int = 3
+    const val DAYS_PER_MONTH: Int = 30
+    const val SETTLING_MONTHS_COMBINED: Int = 3
+    const val SETTLING_MONTHS_EXTENDED_OR_IUD: Int = 6
+    /** DMPA is given every 13 weeks (Depo-Provera label [T2] 🟢). */
+    const val INJECTION_INTERVAL_DAYS: Int = 91
+    /** [JUDGMENT] Cycles from before a hormonal method inform an estimate only if this recent. */
+    const val PRE_METHOD_CYCLE_MAX_AGE_DAYS: Int = 730
+    /**
+     * Cycles can be longer for up to this many cycles after stopping the pill (PMID 12396560 [T1], 🟡), so until
+     * then confidence is never high.
+     */
+    const val UNSETTLED_CYCLES_AFTER_STOPPING: Int = 9
+    /**
+     * After an emergency pill the window is at least this wide each side. With ulipristal about 3 in 4 periods
+     * came within 7 days of the expected date (ella label [T2] 🟢). [JUDGMENT] for levonorgestrel, which also
+     * shifts the next period by days (PMC2853373 [T1]).
+     */
+    const val EMERGENCY_PILL_HALF_WIDTH_DAYS: Int = 7
+    /** The ella label's window for a possible ectopic pregnancy ends 5 weeks after the pill [T2] 🟢. */
+    const val EMERGENCY_PILL_ADVICE_DAYS: Int = 35
+    /** [JUDGMENT] Bleeding this soon after an emergency pill may not be a period (9% bled between periods, ella label [T2]). */
+    const val EMERGENCY_PILL_BLEED_DAYS: Int = 14
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Abnormal-bleeding flag window (SCIENCE-FRAMEWORK.md §4). A single odd cycle must NOT
     // trip a flag: FIGO defines chronic AUB as abnormal in ≥1 axis for the MAJORITY of the
     // preceding ~6 months. Every flag is non-diagnostic and ends in "consider a clinician".

@@ -1,8 +1,11 @@
 package com.hxxp.sable.data.export
 
-import com.hxxp.sable.data.db.entity.FlowLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.CycleFlagEngine
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
@@ -70,5 +73,22 @@ class DoctorSummaryContentTest {
         )
         assertEquals(DoctorSummaryContent.MAX_TABLE_ROWS, c.cycleRows.size)
         assertEquals(19 * 28L, c.cycleRows.last().first) // the most recent completed cycle's start
+    }
+
+    @Test
+    fun birthControl_isListedCurrentFirst_andLeftOutCyclesAreAdmitted() {
+        val old = ContraceptionUse(1, ContraceptionType.IMPLANT, null, 0, 40)
+        val current = ContraceptionUse(2, ContraceptionType.COPPER_IUD, null, 100, null)
+        val periods = listOf(p(0), p(28), p(56), p(84), p(112))
+        val timeline = ContraceptionTimeline(listOf(old, current), emptySet(), 120)
+        val c = DoctorSummaryContent.from(
+            CycleHistoryCalculator.compute(periods, 120, ageYears = 30, timeline = timeline),
+            FlowHistoryCalculator.compute(emptyList(), periods, timeline),
+            flags = emptyList(), pbacScores = emptyList(), maskingActive = false, todayEpochDay = 120L,
+            birthControl = timeline.uses,
+        )
+        assertEquals(listOf(current, old), c.birthControl)
+        assertTrue(c.someLeftOut)
+        assertEquals("the table still shows every cycle", 4, c.cycleRows.size)
     }
 }

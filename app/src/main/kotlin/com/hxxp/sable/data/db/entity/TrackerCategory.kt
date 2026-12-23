@@ -170,6 +170,8 @@ enum class TrackerOption(val category: TrackerCategory, val code: Int) {
     ACTIVITY_VACCINATION(TrackerCategory.ACTIVITY_EVENT, 10),
     ACTIVITY_POOR_SLEEP(TrackerCategory.ACTIVITY_EVENT, 11),
     ACTIVITY_WORKED_LATE(TrackerCategory.ACTIVITY_EVENT, 12),
+    /** Can shift the next period, so the cycle it falls in is left out of estimates (CycleForecaster). */
+    ACTIVITY_EMERGENCY_PILL(TrackerCategory.ACTIVITY_EVENT, 13),
 
     // ── Fitness / physical activity (multi-select) ────────────────────────────
     FITNESS_NONE(TrackerCategory.FITNESS, 1),

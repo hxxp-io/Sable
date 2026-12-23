@@ -3,6 +3,7 @@ package com.hxxp.sable.domain.tracker
 import com.hxxp.sable.data.clinical.ClinicalConstants
 import com.hxxp.sable.data.db.entity.TrackerCategory
 import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
 import kotlin.math.min
 import kotlin.math.pow
 
@@ -76,6 +77,7 @@ object SymptomPatternEngine {
      * @param periodStartEpochDays observed period starts, any order.
      * @param logsByDay every tracker selection, keyed by day.
      * @param filledInLaterDays days whose symptom entries were added well after the day itself; ignored.
+     * @param timeline periods on different birth control from now are left out: it can change symptoms.
      * @param todayEpochDay a cycle is compared only once its comparison week is over; a half-finished week
      *   could still gain entries, and would make the days near the period look more special than they are.
      */
@@ -84,13 +86,14 @@ object SymptomPatternEngine {
         logsByDay: Map<Long, Set<TrackerOption>>,
         todayEpochDay: Long,
         filledInLaterDays: Set<Long>,
+        timeline: ContraceptionTimeline = ContraceptionTimeline.EMPTY,
     ): SymptomPatternReport {
         val hasSymptomLogs = logsByDay.values.any { options -> options.any { conceptOf(it) != null } }
         val conceptsByLoggedDay = logsByDay
             .filter { (day, options) -> day !in filledInLaterDays && options.any { it.category in CHECK_IN_CATEGORIES } }
             .mapValues { (_, options) -> options.mapNotNullTo(HashSet(), ::conceptOf) }
 
-        val frames = buildFrames(periodStartEpochDays, conceptsByLoggedDay.keys, todayEpochDay)
+        val frames = buildFrames(periodStartEpochDays, conceptsByLoggedDay.keys, todayEpochDay, timeline)
             .takeLast(ClinicalConstants.SYMPTOM_PATTERN_MAX_CYCLES)
         val neededLead = neededLead(frames.size)
             ?: return SymptomPatternReport(hasSymptomLogs, frames.size, emptyList())
@@ -134,7 +137,12 @@ object SymptomPatternEngine {
 
     private class Frame(val before: LongRange, val during: LongRange, val comparison: LongRange)
 
-    private fun buildFrames(starts: List<Long>, loggedDays: Set<Long>, today: Long): List<Frame> {
+    private fun buildFrames(
+        starts: List<Long>,
+        loggedDays: Set<Long>,
+        today: Long,
+        timeline: ContraceptionTimeline,
+    ): List<Frame> {
         val sorted = starts.distinct().sorted()
         return sorted.mapIndexedNotNull { i, start ->
             val frame = Frame(
@@ -154,6 +162,9 @@ object SymptomPatternEngine {
             frame.takeIf {
                 !overlaps && frame.comparison.last < today &&
                     start > today - ClinicalConstants.SYMPTOM_PATTERN_MAX_AGE_DAYS &&
+                    timeline.daysCount(frame.before.first, frame.comparison.last) &&
+                    // An emergency pill has side effects of its own and can shift the period it comes before.
+                    !timeline.emergencyPillIn(sorted.getOrNull(i - 1) ?: frame.before.first, frame.comparison.last) &&
                     frame.before.count { it in loggedDays } >= floor &&
                     frame.comparison.count { it in loggedDays } >= floor
             }

@@ -1,6 +1,7 @@
 package com.hxxp.sable.data.export
 
 import com.hxxp.sable.data.db.entity.FlowIntensity
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.CycleFlag
 import com.hxxp.sable.domain.cycle.CycleHistory
 import com.hxxp.sable.domain.cycle.FlowHistory
@@ -34,6 +35,10 @@ data class DoctorSummaryContent(
     // The safety layer, exactly as tripped on screen.
     val flags: List<CycleFlag>,
     val latestHmb: PbacCycleScore?,
+    // Current method first, then earlier ones.
+    val birthControl: List<ContraceptionUse> = emptyList(),
+    /** True when some of the rows above aren't in the typical values, because birth control shaped them. */
+    val someLeftOut: Boolean = false,
 ) {
     companion object {
         /** Most recent rows a doctor realistically scans; keeps the PDF to a page or two. */
@@ -55,6 +60,7 @@ data class DoctorSummaryContent(
             pbacScores: List<PbacCycleScore>,
             maskingActive: Boolean,
             todayEpochDay: Long,
+            birthControl: List<ContraceptionUse> = emptyList(),
         ): DoctorSummaryContent = DoctorSummaryContent(
             generatedEpochDay = todayEpochDay,
             firstLoggedEpochDay = history.cycleLengths.firstOrNull()?.startEpochDay
@@ -81,6 +87,8 @@ data class DoctorSummaryContent(
             pbacRows = pbacScores.takeLast(MAX_TABLE_ROWS),
             flags = flags,
             latestHmb = pbacScores.lastOrNull(),
+            birthControl = birthControl.sortedByDescending { it.endEpochDay ?: Long.MAX_VALUE }.take(MAX_TABLE_ROWS),
+            someLeftOut = history.someLeftOut,
         )
     }
 }

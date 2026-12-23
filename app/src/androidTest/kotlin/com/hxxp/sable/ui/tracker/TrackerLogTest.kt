@@ -2,6 +2,9 @@ package com.hxxp.sable.ui.tracker
 
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -34,6 +37,22 @@ class TrackerLogTest {
         rule.onNodeWithText("Happy").performClick()
 
         assertEquals(listOf(TrackerOption.MOOD_HAPPY), toggled)
+    }
+
+    @Test
+    fun anEmergencyPill_showsWhenToTest_whereItIsLogged() {
+        var recent by mutableStateOf(true)
+        rule.setContent {
+            SableTheme {
+                TrackerLogContent(
+                    selected = setOf(TrackerOption.ACTIVITY_EMERGENCY_PILL), onToggle = {}, showEmergencyPillAdvice = recent,
+                )
+            }
+        }
+        rule.onNodeWithText("no bleed within 3 weeks", substring = true).assertExists()
+        rule.runOnUiThread { recent = false }
+        rule.waitForIdle()
+        rule.onNodeWithText("no bleed within 3 weeks", substring = true).assertDoesNotExist()
     }
 
     @Test

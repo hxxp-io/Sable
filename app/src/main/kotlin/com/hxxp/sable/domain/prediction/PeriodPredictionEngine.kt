@@ -30,6 +30,12 @@ enum class PredictionReason {
     IRREGULAR,
     /** Age extreme (early post-menarche / perimenopause): variability is life-stage-normal → band widened, confidence capped. */
     LIFESTAGE_VARIABLE,
+    /** On a combined pill, patch or ring: the timing comes from the pack, not from past cycles. */
+    PACK_SCHEDULE,
+    /** Fewer than three full cycles since a hormonal method was stopped; the first ones can run longer. */
+    AFTER_STOPPING,
+    /** An emergency pill was taken this cycle, which can move the next period either way. */
+    EMERGENCY_PILL,
 }
 
 /**
@@ -73,11 +79,15 @@ data class NextPeriodPrediction(
  * Deterministic and pure: callers pass the reference "today" as an epoch-day, so the engine stays
  * fully unit-testable and offline (CLAUDE.md §B.1). Returns null when there is not enough data to
  * make any honest prediction.
+ *
+ * Screens go through [CycleForecaster], which decides from birth control which cycles belong here at all;
+ * the ones that don't are passed as `leaveOutCycleStarts` (by the day each cycle started).
  */
 interface PeriodPredictionEngine {
     fun predictNextPeriod(
         periodStartEpochDays: List<Long>,
         ageYears: Int?,
         todayEpochDay: Long,
+        leaveOutCycleStarts: Set<Long> = emptySet(),
     ): NextPeriodPrediction?
 }

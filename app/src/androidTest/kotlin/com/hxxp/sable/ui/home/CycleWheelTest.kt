@@ -4,9 +4,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hxxp.sable.data.db.entity.ContraceptionType
+import com.hxxp.sable.data.db.entity.PackSchedule
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
+import com.hxxp.sable.domain.prediction.MissedBleedAdvice
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
 import com.hxxp.sable.ui.theme.SableTheme
@@ -36,6 +41,7 @@ class CycleWheelTest {
         SableTheme {
             androidx.compose.foundation.layout.Column {
                 CycleWheelCard(state)
+                CycleSafetyNotes(state)
                 CycleFootnotes(state)
             }
         }
@@ -92,12 +98,68 @@ class CycleWheelTest {
             loading = false, hasAnyData = true, cycleDay = 20, bleedingToday = BleedingToday.NONE,
             currentPeriodId = null, todayFlow = null,
             todayEpochDay = today, prediction = null, phase = null,
-            predictionSuppressedByMethod = true,
+            noForecast = NoForecast.METHOD_HAS_NO_RHYTHM,
         )
         setCycleContent(state)
         rule.onNodeWithContentDescription("doesn't guess dates on your method", substring = true).assertExists()
         rule.onNodeWithContentDescription("log a couple of cycles", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("ovulation", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun onAPack_aBleedThatDoesntCome_isNeverCalledAPeriodOrLate() {
+        setCycleContent(
+            HomeUiState(
+                loading = false, hasAnyData = true, cycleDay = 33, bleedingToday = BleedingToday.NONE,
+                currentPeriodId = null, todayFlow = null, todayEpochDay = today, phase = null,
+                prediction = NextPeriodPrediction(
+                    likelyStartEpochDay = today - 5, earliestStartEpochDay = today - 7,
+                    latestStartEpochDay = today - 3, confidence = PredictionConfidence.MODERATE,
+                    basedOnCycleCount = 6, expectedCycleLengthDays = 28, reason = PredictionReason.PACK_SCHEDULE,
+                ),
+                masksMenstruation = true,
+                birthControl = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, PackSchedule.DAYS_21_7, today - 200, null),
+                missedBleedAdvice = MissedBleedAdvice.MONTHLY_PACK,
+            ),
+        )
+        rule.onNodeWithContentDescription("next bleed was expected about 5 days ago", substring = true).assertExists()
+        rule.onNodeWithText("test after two missed in a row", substring = true).assertExists()
+        rule.onNodeWithContentDescription("period", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("late", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Based on your pack schedule", substring = true).assertExists()
+    }
+
+    @Test
+    fun safetyAdvice_isShownEvenWithNoDateToShow() {
+        setCycleContent(
+            HomeUiState.loading(today).copy(
+                loading = false, hasAnyData = true, masksMenstruation = true, noForecast = NoForecast.NOTHING_LOGGED_LATELY,
+                birthControl = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, PackSchedule.DAYS_21_7, null, null),
+                missedBleedAdvice = MissedBleedAdvice.MONTHLY_PACK, emergencyPillAdvice = true,
+            ),
+        )
+        rule.onNodeWithText("test after two missed in a row", substring = true).assertExists()
+        // The Cycle tab opens first, where others may see it, so an emergency pill isn't named.
+        rule.onNodeWithText("advice for this cycle in Insights", substring = true).assertExists()
+        rule.onNodeWithText("emergency pill", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun withACopperIud_theFertileWindowSaysNotToRelyOnIt() {
+        setCycleContent(
+            HomeUiState(
+                loading = false, hasAnyData = true, cycleDay = 12, bleedingToday = BleedingToday.NONE,
+                currentPeriodId = null, todayFlow = null, todayEpochDay = today,
+                prediction = NextPeriodPrediction(
+                    likelyStartEpochDay = today + 16, earliestStartEpochDay = today + 14,
+                    latestStartEpochDay = today + 18, confidence = PredictionConfidence.MODERATE,
+                    basedOnCycleCount = 6, expectedCycleLengthDays = 28, reason = PredictionReason.REGULAR,
+                ),
+                phase = CyclePhaseCalculator.estimate(12, false, 28),
+                birthControl = ContraceptionUse(1, ContraceptionType.COPPER_IUD, null, today - 200, null),
+            ),
+        )
+        rule.onNodeWithText("IUD removed or replaced", substring = true).assertExists()
     }
 
     @Test

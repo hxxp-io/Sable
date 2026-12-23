@@ -2,6 +2,8 @@ package com.hxxp.sable.data.backup
 
 import com.hxxp.sable.data.db.SableDatabase
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionType
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
@@ -59,6 +61,7 @@ object BackupSerializer {
         root.put(KEY_WEIGHT_LOGS, JSONArray().apply { data.weightLogs.forEach { put(it.toJson()) } })
         root.put(KEY_BBT_LOGS, JSONArray().apply { data.bbtLogs.forEach { put(it.toJson()) } })
         root.put(KEY_SLEEP_SESSIONS, JSONArray().apply { data.sleepSessions.forEach { put(it.toJson()) } })
+        root.put(KEY_CONTRACEPTION_USES, JSONArray().apply { data.contraceptionUses.forEach { put(it.toJson()) } })
         root.put(KEY_USER_PROFILE, data.userProfile?.toJson() ?: JSONObject.NULL)
         root.put(KEY_PROFILE_AVATAR, data.profileAvatar?.toJson() ?: JSONObject.NULL)
         return root.toString()
@@ -91,6 +94,8 @@ object BackupSerializer {
         }
 
         return try {
+            val profile =
+                if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile()
             BackupData(
                 // Present in EVERY backup ever written (schema v1 tables). Absence here is a damaged
                 // file, not an old one, so these stay strict — silently importing zero periods from a
@@ -105,7 +110,12 @@ object BackupSerializer {
                 weightLogs = root.optTable(KEY_WEIGHT_LOGS) { it.toWeightLog() },         // since v4
                 bbtLogs = root.optTable(KEY_BBT_LOGS) { it.toBbtLog() },                  // since v5
                 sleepSessions = root.optTable(KEY_SLEEP_SESSIONS) { it.toSleepSession() }, // since v5
-                userProfile = if (root.isNull(KEY_USER_PROFILE)) null else root.getJSONObject(KEY_USER_PROFILE).toUserProfile(),
+                contraceptionUses = if (version < CONTRACEPTION_USES_SINCE) {
+                    listOfNotNull(profile?.toUndatedContraceptionUse()) // what MIGRATION_5_6 would have done
+                } else {
+                    root.getJSONArray(KEY_CONTRACEPTION_USES).map { it.toContraceptionUse() } // every v6 backup has it
+                },
+                userProfile = profile,
                 profileAvatar = if (root.isNull(KEY_PROFILE_AVATAR)) null else root.getJSONObject(KEY_PROFILE_AVATAR).toProfileAvatar(),
             )
         } catch (e: JSONException) {
@@ -192,6 +202,15 @@ object BackupSerializer {
         .putNullable("lightSeconds", lightSeconds)
         .putNullable("deepSeconds", deepSeconds)
         .putNullable("remSeconds", remSeconds)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+
+    private fun ContraceptionUseEntity.toJson() = JSONObject()
+        .put("id", id)
+        .put("methodCode", methodCode)
+        .putNullable("scheduleCode", scheduleCode)
+        .putNullable("startDate", startDate)
+        .putNullable("endDate", endDate)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
 
@@ -301,6 +320,21 @@ object BackupSerializer {
         updatedAt = getLong("updatedAt"),
     )
 
+    private fun JSONObject.toContraceptionUse() = ContraceptionUseEntity(
+        id = getLong("id"),
+        methodCode = getInt("methodCode"),
+        scheduleCode = intOrNull("scheduleCode"),
+        startDate = longOrNull("startDate"),
+        endDate = longOrNull("endDate"),
+        createdAt = getLong("createdAt"),
+        updatedAt = getLong("updatedAt"),
+    )
+
+    /** Before v6 only today's method was stored, on the profile. */
+    private fun UserProfileEntity.toUndatedContraceptionUse(): ContraceptionUseEntity? = contraceptionTypeCode
+        ?.takeIf { it != ContraceptionType.NONE.code }
+        ?.let { ContraceptionUseEntity(methodCode = it, createdAt = updatedAt, updatedAt = updatedAt) }
+
     private fun JSONObject.toUserProfile() = UserProfileEntity(
         id = getLong("id"),
         birthYear = intOrNull("birthYear"),
@@ -352,6 +386,8 @@ object BackupSerializer {
     private const val KEY_WEIGHT_LOGS = "weightLogs"
     private const val KEY_BBT_LOGS = "bbtLogs"
     private const val KEY_SLEEP_SESSIONS = "sleepSessions"
+    private const val KEY_CONTRACEPTION_USES = "contraceptionUses"
+    private const val CONTRACEPTION_USES_SINCE = 6
     private const val KEY_USER_PROFILE = "userProfile"
     private const val KEY_PROFILE_AVATAR = "profileAvatar"
 }

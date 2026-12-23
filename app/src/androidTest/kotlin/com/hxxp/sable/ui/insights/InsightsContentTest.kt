@@ -1,5 +1,8 @@
 package com.hxxp.sable.ui.insights
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -10,16 +13,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.FlowIntensity
 import com.hxxp.sable.data.db.entity.FlowLogEntity
+import com.hxxp.sable.data.db.entity.PackSchedule
 import com.hxxp.sable.data.db.entity.PeriodEntity
+import com.hxxp.sable.data.db.entity.TrackerOption
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
+import com.hxxp.sable.domain.contraception.ContraceptionUse
 import com.hxxp.sable.domain.cycle.CycleFlagEngine
 import com.hxxp.sable.domain.cycle.CycleHistoryCalculator
 import com.hxxp.sable.domain.cycle.FlowHistoryCalculator
+import com.hxxp.sable.domain.prediction.CycleForecast
+import com.hxxp.sable.domain.prediction.MissedBleedAdvice
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
-import com.hxxp.sable.data.db.entity.TrackerOption
 import com.hxxp.sable.domain.tracker.PatternTiming
 import com.hxxp.sable.domain.tracker.SymptomPattern
 import com.hxxp.sable.domain.tracker.SymptomPatternReport
@@ -380,7 +390,7 @@ class InsightsContentTest {
         val h = CycleHistoryCalculator.compute(periods, todayEpochDay = today, ageYears = 30)
         return InsightsUiState(
             loading = false, hasAnyData = h.hasAnyData, history = h, maskingActive = masking,
-            prediction = prediction, todayEpochDay = today,
+            forecast = CycleForecast(prediction), todayEpochDay = today,
         )
     }
 
@@ -588,7 +598,7 @@ class InsightsContentTest {
                 InsightsContent(
                     InsightsUiState(
                         loading = false, hasAnyData = h.hasAnyData, history = h, maskingActive = true,
-                        predictionSuppressedByMethod = true, prediction = null, todayEpochDay = 60L,
+                        forecast = CycleForecast(null, NoForecast.METHOD_HAS_NO_RHYTHM), todayEpochDay = 60L,
                     ),
                 )
             }
@@ -597,6 +607,77 @@ class InsightsContentTest {
         rule.onNodeWithText("won't guess a date", substring = true).assertExists()
         rule.onNodeWithText("that's expected", substring = true).assertExists()
         rule.onNodeWithText("likely to start between", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun anEmergencyPill_showsWhenToTest_evenWithoutAForecast() {
+        rule.setContent {
+            SableTheme {
+                InsightsContent(
+                    forecastState(null).copy(
+                        forecast = CycleForecast(null, NoForecast.STILL_LEARNING, emergencyPill = true, emergencyPillAdvice = true),
+                        hasAnyData = false,
+                    ),
+                )
+            }
+        }
+        rule.onNodeWithText("within 3 weeks of taking the pill", substring = true).assertExists()
+    }
+
+    @Test
+    fun heavyBleedingOnANewCopperIud_saysThatIsCommonAtFirst_andOnlyThen() {
+        var method by mutableStateOf(ContraceptionType.COPPER_IUD)
+        rule.setContent {
+            val timeline = ContraceptionTimeline(listOf(ContraceptionUse(1, method, null, -10L, null)), emptySet(), 60L)
+            SableTheme { InsightsContent(hmbState(padCount = 6).copy(birthControl = timeline)) }
+        }
+        rule.onNodeWithText("months with a copper IUD", substring = true).assertExists()
+        rule.runOnUiThread { method = ContraceptionType.OTHER }
+        rule.waitForIdle()
+        rule.onNodeWithText("months with a copper IUD", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun missedBleedAdvice_isShownWithAnyForecastOrNone_andOnlyWhenItApplies() {
+        val dated = CycleForecast(pred(reason = PredictionReason.PACK_SCHEDULE))
+        var forecast by mutableStateOf(dated)
+        var hasData by mutableStateOf(true)
+        rule.setContent {
+            SableTheme { InsightsContent(forecastState(null, masking = true).copy(forecast = forecast, hasAnyData = hasData)) }
+        }
+        rule.onNodeWithText("test after two missed in a row", substring = true).assertDoesNotExist()
+        val monthly = MissedBleedAdvice.MONTHLY_PACK
+        for (f in listOf(dated) + NoForecast.entries.filter { it != NoForecast.METHOD_HAS_NO_RHYTHM && it != NoForecast.NO_PLANNED_BREAK }
+            .map { CycleForecast(null, it) }) {
+            rule.runOnUiThread { forecast = f.copy(missedBleedAdvice = monthly) }
+            rule.waitForIdle()
+            rule.onNodeWithText("test after two missed in a row", substring = true).assertExists()
+        }
+        rule.runOnUiThread { hasData = false }
+        rule.waitForIdle()
+        rule.onNodeWithText("test after two missed in a row", substring = true).assertExists()
+        rule.runOnUiThread { forecast = dated.copy(missedBleedAdvice = MissedBleedAdvice.EXTENDED_PACK) }
+        rule.waitForIdle()
+        rule.onNodeWithText("tell the clinician who prescribed it", substring = true).assertExists()
+    }
+
+    @Test
+    fun prolongedBleedingOnANewMethod_saysThatIsCommonAtFirst() {
+        val periods = (0L..4L).map { p(it * 28, it * 28 + 9) }
+        val h = CycleHistoryCalculator.compute(periods, todayEpochDay = 130L, ageYears = 30)
+        val pill = ContraceptionUse(1, ContraceptionType.COMBINED_PILL, PackSchedule.EXTENDED_84_7, -5L, null)
+        rule.setContent {
+            SableTheme {
+                InsightsContent(
+                    InsightsUiState(
+                        loading = false, hasAnyData = true, history = h, maskingActive = true, todayEpochDay = 130L,
+                        flags = CycleFlagEngine.evaluate(h, windowStartEpochDay = 0L, ageYears = 30, maskingActive = true),
+                        birthControl = ContraceptionTimeline(listOf(pill), emptySet(), 130L),
+                    ),
+                )
+            }
+        }
+        rule.onNodeWithText("months on a new method", substring = true).assertExists()
     }
 
     @Test

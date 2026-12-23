@@ -22,6 +22,7 @@ import com.hxxp.sable.data.db.entity.DarkModePref
 import com.hxxp.sable.domain.cycle.BleedingToday
 import com.hxxp.sable.domain.cycle.CyclePhaseCalculator
 import com.hxxp.sable.domain.prediction.NextPeriodPrediction
+import com.hxxp.sable.domain.prediction.NoForecast
 import com.hxxp.sable.domain.prediction.PredictionConfidence
 import com.hxxp.sable.domain.prediction.PredictionReason
 import com.hxxp.sable.ui.theme.SableTheme
@@ -139,7 +140,7 @@ class CycleWheelRenderTest {
         assertTrue("empty render for the due-now state", anyDay.width > 0 && anyDay.height > 0)
 
         rule.runOnUiThread {
-            s = state.copy(prediction = null, phase = null, predictionSuppressedByMethod = true)
+            s = state.copy(prediction = null, phase = null, noForecast = NoForecast.METHOD_HAS_NO_RHYTHM)
         }
         rule.waitForIdle()
         val method = rule.onNodeWithTag("wheel").captureToImage().asAndroidBitmap()

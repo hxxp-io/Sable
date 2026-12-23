@@ -6,6 +6,7 @@ import com.hxxp.sable.data.db.dao.FlowLogDao
 import com.hxxp.sable.data.db.dao.PeriodDao
 import com.hxxp.sable.data.db.dao.ProfileAvatarDao
 import com.hxxp.sable.data.db.dao.BbtDao
+import com.hxxp.sable.data.db.dao.ContraceptionDao
 import com.hxxp.sable.data.db.dao.SleepDao
 import com.hxxp.sable.data.db.dao.SymptomDao
 import com.hxxp.sable.data.db.dao.TrackerDao
@@ -17,6 +18,7 @@ import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.TrackerLogEntity
 import com.hxxp.sable.data.db.entity.UserProfileEntity
@@ -51,6 +53,7 @@ import com.hxxp.sable.data.db.entity.WeightLogEntity
         WeightLogEntity::class,
         BbtLogEntity::class,
         SleepSessionEntity::class,
+        ContraceptionUseEntity::class,
     ],
     version = SableDatabase.VERSION,
     exportSchema = true,
@@ -66,6 +69,7 @@ abstract class SableDatabase : RoomDatabase() {
     abstract fun weightDao(): WeightDao
     abstract fun bbtDao(): BbtDao
     abstract fun sleepDao(): SleepDao
+    abstract fun contraceptionDao(): ContraceptionDao
 
     companion object {
         /**
@@ -75,8 +79,9 @@ abstract class SableDatabase : RoomDatabase() {
          * v4 (Weight tracking, Task 5): added the weight_logs table + user_profile.weight_unit_code.
          * v5 (Health Connect BBT + sleep, Tasks 6/7): added bbt_logs + sleep_sessions tables +
          *    user_profile.temp_unit_code + user_profile.health_connect_enabled.
+         * v6 (Birth control history): added the contraception_uses table, seeded from the profile's method.
          */
-        const val VERSION: Int = 5
+        const val VERSION: Int = 6
 
         /** On-disk database file name. */
         const val DB_FILE_NAME: String = "sable.db"

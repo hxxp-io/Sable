@@ -5,6 +5,7 @@ import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
@@ -82,6 +83,13 @@ class BackupSerializerTest {
                 sourceCode = 2, hcRecordId = "hc-sleep-2", createdAt = 501, updatedAt = 501,
             ),
         ),
+        contraceptionUses = listOf(
+            // an undated method (from before v6) and a fully described one
+            ContraceptionUseEntity(id = 6000, methodCode = 5, endDate = 19_000L, createdAt = 500, updatedAt = 500),
+            ContraceptionUseEntity(
+                id = 6001, methodCode = 2, scheduleCode = 1, startDate = 19_001L, endDate = null, createdAt = 501, updatedAt = 501,
+            ),
+        ),
         userProfile = UserProfileEntity(
             id = UserProfileEntity.SINGLETON_ID, birthYear = 1995, contraceptionTypeCode = null,
             displayName = "Rae — 名前", themeId = "ocean", darkModeCode = 2, dynamicColorEnabled = 0,
@@ -107,13 +115,14 @@ class BackupSerializerTest {
         assertEquals(original.weightLogs, restored.weightLogs)
         assertEquals(original.bbtLogs, restored.bbtLogs) // incl. null vs set HC fields
         assertEquals(original.sleepSessions, restored.sleepSessions) // incl. null vs set stage buckets
+        assertEquals(original.contraceptionUses, restored.contraceptionUses) // incl. unknown dates
         assertEquals(original.userProfile, restored.userProfile) // incl. weightUnitCode/tempUnitCode/healthConnectEnabled
         assertEquals(original.profileAvatar, restored.profileAvatar) // content-based equals on the ByteArray
     }
 
     @Test
     fun nullSingletons_andEmptyLists_roundTrip() {
-        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), userProfile = null, profileAvatar = null)
+        val empty = BackupData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), contraceptionUses = emptyList(), userProfile = null, profileAvatar = null)
         val restored = BackupSerializer.deserialize(BackupSerializer.serialize(empty))
         assertEquals(0, restored.recordCount)
         assertNull(restored.userProfile)
@@ -172,6 +181,33 @@ class BackupSerializerTest {
         assertEquals(emptyList<Any>(), restored.weightLogs)
         assertEquals(emptyList<Any>(), restored.bbtLogs)
         assertEquals(emptyList<Any>(), restored.sleepSessions)
+        assertEquals(emptyList<Any>(), restored.contraceptionUses)
+    }
+
+    /** Before v6 only the current method was kept, on the profile: restoring must not lose it. */
+    @Test
+    fun aBackupFromBeforeV6_turnsItsMethodIntoAnUndatedEntry() {
+        fun restoredFrom(code: Int?) = BackupSerializer.deserialize(
+            JSONObject(
+                BackupSerializer.serialize(
+                    fullSnapshot().let { it.copy(userProfile = it.userProfile!!.copy(contraceptionTypeCode = code)) },
+                ),
+            ).put("schemaVersion", 5).apply { remove("contraceptionUses") }.toString(),
+        ).contraceptionUses
+
+        val pill = restoredFrom(2).single()
+        assertEquals(2, pill.methodCode)
+        assertNull(pill.startDate)
+        assertNull(pill.endDate)
+        assertEquals(emptyList<Any>(), restoredFrom(1)) // "None"
+        assertEquals(emptyList<Any>(), restoredFrom(null))
+    }
+
+    @Test(expected = MalformedBackupException::class)
+    fun aCurrentBackupWithoutItsBirthControl_isRefusedAsDamaged() {
+        BackupSerializer.deserialize(
+            JSONObject(BackupSerializer.serialize(fullSnapshot())).apply { remove("contraceptionUses") }.toString(),
+        )
     }
 
     /**

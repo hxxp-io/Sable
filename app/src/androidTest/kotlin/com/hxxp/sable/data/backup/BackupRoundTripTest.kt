@@ -9,6 +9,7 @@ import com.hxxp.sable.data.db.entity.FlowLogEntity
 import com.hxxp.sable.data.db.entity.PeriodEntity
 import com.hxxp.sable.data.db.entity.ProfileAvatarEntity
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionUseEntity
 import com.hxxp.sable.data.db.entity.SleepSessionEntity
 import com.hxxp.sable.data.db.entity.SymptomDefinitionEntity
 import com.hxxp.sable.data.db.entity.SymptomLogEntity
@@ -117,6 +118,12 @@ class BackupRoundTripTest {
                 ),
             ),
         )
+        db.contraceptionDao().insertAll(
+            listOf(
+                ContraceptionUseEntity(id = 1, methodCode = 5, endDate = 19_000L, createdAt = 1, updatedAt = 1),
+                ContraceptionUseEntity(id = 2, methodCode = 2, scheduleCode = 2, startDate = 19_500L, createdAt = 1, updatedAt = 1),
+            ),
+        )
         db.userProfileDao().insert(
             UserProfileEntity(birthYear = 1990, displayName = "Sam", themeId = "forest", darkModeCode = 3, dynamicColorEnabled = 0, weightUnitCode = 1, tempUnitCode = 2, healthConnectEnabled = 1, createdAt = 1, updatedAt = 1),
         )
@@ -134,6 +141,7 @@ class BackupRoundTripTest {
         weightLogs = db.weightDao().getAll(),
         bbtLogs = db.bbtDao().getAll(),
         sleepSessions = db.sleepDao().getAll(),
+        contraceptionUses = db.contraceptionDao().getAll(),
         userProfile = db.userProfileDao().get(UserProfileEntity.SINGLETON_ID),
         profileAvatar = db.profileAvatarDao().get(ProfileAvatarEntity.SINGLETON_ID),
     )
@@ -219,6 +227,7 @@ class BackupRoundTripTest {
             bbtLogs = emptyList(),
             sleepSessions = emptyList(),
             userProfile = null,
+            contraceptionUses = emptyList(),
             profileAvatar = null,
         )
         val envelope = BackupCrypto.encrypt(

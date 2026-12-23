@@ -7,8 +7,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hxxp.sable.SableApplication
 import com.hxxp.sable.data.db.entity.BbtLogEntity
+import com.hxxp.sable.data.db.entity.ContraceptionType
 import com.hxxp.sable.data.db.entity.TemperatureUnit
 import com.hxxp.sable.data.repository.BbtRepository
+import com.hxxp.sable.data.repository.ContraceptionRepository
+import com.hxxp.sable.domain.contraception.ContraceptionTimeline
 import com.hxxp.sable.data.repository.SettingsRepository
 import com.hxxp.sable.data.time.TimeProvider
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +30,8 @@ data class TemperatureUiState(
     val unit: TemperatureUnit,
     val series: List<BbtLogEntity>,
     val todayEntry: BbtLogEntity?,
+    /** The birth control shaping bleeding today: hormonal methods can change the readings or stop ovulation. */
+    val birthControl: ContraceptionType? = null,
 ) {
     companion object {
         val Loading = TemperatureUiState(true, TemperatureUnit.CELSIUS, emptyList(), null)
@@ -36,6 +41,7 @@ data class TemperatureUiState(
 class TemperatureViewModel(
     private val bbtRepository: BbtRepository,
     private val settings: SettingsRepository,
+    private val contraception: ContraceptionRepository,
     private val time: TimeProvider,
 ) : ViewModel() {
 
@@ -51,12 +57,17 @@ class TemperatureViewModel(
     private val today: Long get() = time.todayEpochDay()
 
     val uiState: StateFlow<TemperatureUiState> =
-        combine(bbtRepository.observeAll(), settings.observeProfile()) { logs, profile ->
+        combine(
+            bbtRepository.observeAll(),
+            settings.observeProfile(),
+            contraception.observeUses(),
+        ) { logs, profile, uses ->
             TemperatureUiState(
                 loading = false,
                 unit = TemperatureUnit.fromCode(profile?.tempUnitCode),
                 series = logs,
                 todayEntry = logs.firstOrNull { it.date == today },
+                birthControl = ContraceptionTimeline.of(uses, emptySet(), today).current?.method,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -82,7 +93,7 @@ class TemperatureViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as SableApplication
-                TemperatureViewModel(app.bbtRepository, app.settingsRepository, app.timeProvider)
+                TemperatureViewModel(app.bbtRepository, app.settingsRepository, app.contraceptionRepository, app.timeProvider)
             }
         }
     }
