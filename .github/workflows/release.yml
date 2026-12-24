@@ -1,0 +1,201 @@
+name: Release
+
+# Publishes the tester APK to GitHub Releases after a pull request is merged into main, once every check on
+# the merged code has passed. Setup and recovery: docs/BUILD_SETUP.md section 8.
+#
+# It publishes the `beta` build, which updates the app testers have installed (com.hxxp.sable.debug). It must carry
+# the same signing key as theirs: a phone refuses an update signed with another key, and uninstalling first
+# erases all their data (CLAUDE.md Part F). So the build stops unless the key matches.
+#
+# Actions are pinned to exact commits, because a changed one could reach the signing key.
+#
+# GitHub runs the copy of this file that is on main.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  check:
+    name: Merged and green?
+    # `push` also keeps out pull requests from a fork whose branch is called main: the build job has the key.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.gate.outputs.release }}
+    steps:
+      - name: Check the pull request and every workflow on the merged commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq \
+            "[.[] | select(.merged_at != null and .base.ref == \"main\" and .merge_commit_sha == \"$SHA\") | .number][0] // empty")
+          if [ -z "$pr" ]; then
+            echo "::notice::$SHA was not a pull request merge, so nothing is released."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # CI has passed. Any other workflow this merge started has to pass as well.
+          for _ in $(seq 60); do
+            runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&branch=main&event=push&per_page=100" \
+              --jq '.workflow_runs[] | "\(.status) \(.conclusion) \(.name)"')
+            failed=$(grep '^completed ' <<< "$runs" | grep -vE '^completed (success|skipped|neutral) ' || true)
+            if [ -n "$failed" ]; then
+              echo "::error::Not released, because these did not pass: $failed"
+              exit 1
+            fi
+            if [ -n "$runs" ] && ! grep -qv '^completed ' <<< "$runs"; then
+              echo "Pull request #$pr is merged and every check passed."
+              echo "release=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Not released: some checks were still running after 30 minutes."
+          exit 1
+
+  build:
+    name: Build the APK
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0 # the version number counts commits
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Restore the testers' signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SABLE_BETA_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::The secret SABLE_BETA_KEYSTORE_B64 is missing. See docs/BUILD_SETUP.md section 8."
+            exit 1
+          fi
+          # Gradle signs beta builds with the debug.keystore in this folder.
+          mkdir -p "$RUNNER_TEMP/android"
+          base64 -d <<< "$KEYSTORE_B64" > "$RUNNER_TEMP/android/debug.keystore"
+
+      # No shared caches: what goes to testers is built from the merged commit alone.
+      - name: Build
+        env:
+          ANDROID_USER_HOME: ${{ runner.temp }}/android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleBeta -PsableVersionCode="$(git rev-list --count HEAD)" \
+            --no-daemon --no-build-cache --no-configuration-cache --stacktrace
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/android"
+
+      - name: Check that testers can update to this APK
+        id: verify
+        env:
+          # The key on every tester's installed app. A fingerprint is public, not a secret.
+          TESTER_CERT: 77c56c65990c31b66d996c84b1bddb194556c864e1b922c5a08cc22dc287361c
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/beta/app-beta.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+
+          certs=$("$tools/apksigner" verify --print-certs "$apk" | grep -oE 'SHA-256 digest: [0-9a-f]{64}' | grep -oE '[0-9a-f]{64}$' | sort -u)
+          if [ "$certs" != "$TESTER_CERT" ]; then
+            echo "::error::Signed with the wrong key ($certs). Testers could not install this over their app."
+            exit 1
+          fi
+
+          package=$("$tools/aapt2" dump badging "$apk" | grep '^package:')
+          code=$(git rev-list --count HEAD)
+          if ! grep -q "name='com.hxxp.sable.debug' versionCode='$code' " <<< "$package"; then
+            echo "::error::Unexpected app or version: $package"
+            exit 1
+          fi
+          # Not grep -q: it stops reading early, which pipefail would turn into "not debuggable".
+          if "$tools/aapt2" dump badging "$apk" | grep '^application-debuggable' > /dev/null; then
+            echo "::error::This build is debuggable, which would expose testers' data (CLAUDE.md Part E)."
+            exit 1
+          fi
+
+          version=$(sed -E "s/.*versionName='([^']+)'.*/\1/" <<< "$package")
+          mkdir -p release
+          cp "$apk" "release/Sable-$version.apk"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: release-publish # so that two can't both pass the check for a newer release
+    permissions:
+      contents: write # the only job that can change anything in the repository
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: release
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          # Phones refuse to go back to an older version, so never offer one as the latest.
+          newest=$(gh release list --exclude-drafts --limit 100 --json tagName \
+            --jq '[.[].tagName | capture("-beta\\.(?<n>[0-9]+)$").n | tonumber] | max // 0')
+          if [ "${VERSION##*.}" -eq "$newest" ]; then
+            echo "::notice::v$VERSION is already published."
+            exit 0
+          elif [ "${VERSION##*.}" -lt "$newest" ]; then
+            echo "::error::Not released: beta.$newest is already out, and it is newer than v$VERSION."
+            exit 1
+          fi
+          cat > notes.md <<'NOTES'
+          Test build of Sable for Android 8 or newer.
+
+          **Updating:** open the APK and install it over the app you already have. Don't uninstall Sable first: that erases everything you've logged. To be safe, save a copy first under Settings > Backup & restore.
+          NOTES
+          gh release create "v$VERSION" release/* --target "$SHA" --title "Sable $VERSION" \
+            --notes-file notes.md --generate-notes --latest

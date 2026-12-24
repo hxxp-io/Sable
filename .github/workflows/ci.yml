@@ -62,8 +62,8 @@ jobs:
           # build-tools it requires itself.
           packages: platform-tools
 
-      - name: Assemble debug
-        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Assemble debug, and beta (what release.yml sends to testers)
+        run: ./gradlew :app:assembleDebug :app:assembleBeta --stacktrace
 
       - name: JVM unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
@@ -125,6 +125,15 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Free disk space for the emulator
+        # It needs 7.4 GB free and doesn't start with less. Some runners have only 6.5-7 GB (first seen
+        # 2026-12-23), and the job then waits 10 minutes and reports only a boot timeout. These preinstalled
+        # tools (.NET, Swift, Haskell) are not used here.
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup
+          df -h /
 
       - name: Run instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2

@@ -34,15 +34,19 @@
       minified build (log → reopen → export → import).
 - [ ] Over-the-top upgrade test with two real, signed version codes (Part F.6). (Debug builds tested 2026-12-23:
       schema v5 with demo data → v6 installed over it, every table identical by row count and hash.)
-- [ ] Beta testers run the DEBUG build (`com.hxxp.sable.debug`, signed with this PC's debug key).
+- [ ] Test releases: check the first real run, on the next pull request merged into `main` (`docs/BUILD_SETUP.md`
+      section 8). The signing key is in GitHub's secrets since 2026-12-23.
+- [ ] Have the release workflow install the new APK over the previous release on an emulator before publishing
+      (Part F.6; a manual step until then).
+- [ ] Beta testers run the DEBUG or `beta` build (`com.hxxp.sable.debug`, signed with this PC's debug key).
       The release app is a separate package: when testers move to it, tell them to make an
       encrypted backup in the debug app and restore it in the release app — data won't carry over
       on its own. (Emulator-tested 2026-12-23: a debug backup restored identically in the minified
       2026-08-29 release build. Repeat with the real signed build.)
 - [ ] Purge the burned keystore from git history first if the repo is ever made public
-      (`git filter-repo --path keystore/ --invert-paths`).
+      (`git filter-repo --path keystore/ --invert-paths`). That lowers the release version numbers: see
+      `docs/BUILD_SETUP.md` section 8.
 - [ ] MASA AL1 self-assessment (~US$500) — pre-launch.
-- [ ] Release `development` → `main` (main is behind by all work since 2026-08-29).
 
 ## Next — Tier 2
 
@@ -109,6 +113,9 @@
 
 ## Done
 
+- [x] 2026-12-23 — `development` merged into `main` (pull request 1), the first time since 2026-08-29.
+- [x] 2026-12-23 — **Automatic test releases**: merging a pull request into `main` publishes the tester APK to
+      GitHub Releases once every check passes. New `beta` build type: updates testers' app, not debuggable.
 - [x] 2026-12-23 — **Shorter daily trackers**: one line per category with what is logged and a square + button
       that opens its options in a pop-up, on Today and in the calendar's day sheet.
 - [x] 2026-12-23 — **Better predictions**: the window rules out days as they pass, ovulation tests and
