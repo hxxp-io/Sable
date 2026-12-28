@@ -116,13 +116,14 @@ wholesale, but *untracking does not remove it from history*.
 
 - Generate a **fresh** upload key (below) before the first store upload.
 - Do not reuse the old alias or password.
-- The repo is private today, which is the only reason this is not an active incident. History was
-  deliberately **not** rewritten (that needs a force-push and breaks every existing clone) — the
-  mitigation is that the key is never used, not that the bytes are gone.
-- If the repo is ever made public, purge history first (`git filter-repo --path keystore/ --invert-paths`).
+- **The repo has been public since December 2026, and the key is still in its history**, so anyone can download it.
+  No published build was ever signed with it, so it can't be used to fake an update. That holds only while nobody
+  signs with it. Purging it (`git filter-repo --path keystore/ --invert-paths`) needs a force-push and breaks
+  every existing clone, so it is the owner's decision (see `TODO.md`). GitHub also keeps old commits reachable through
+  pull request 1, so ask GitHub Support to remove those copies too.
 
-Note also that nothing in the repo records that key's alias, password, algorithm, or validity — so
-it is simultaneously exposed and unusable. There is nothing to lose by replacing it.
+Nothing in the repo records that key's alias, password, algorithm, or validity, but a password can be guessed, so
+assume others can use it. There is nothing to lose by replacing it.
 
 ### 7.2 Generating the real upload key
 
@@ -239,7 +240,7 @@ refuse such an update, and uninstalling first erases the tester's data. The real
 for testers to move over with Backup & restore.
 
 **One-time setup.** The key goes in the repository secret `SABLE_BETA_KEYSTORE_B64`. From PowerShell on the PC
-that has it (backup: `D:\Projects\Sable Signing Keys`):
+that has it:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore")) | gh secret set SABLE_BETA_KEYSTORE_B64 --repo hxxp-io/Sable
@@ -258,8 +259,7 @@ an offset to the count in the workflow, or no release will go out until the coun
 **Before merging**, do the Part F.6 upgrade test: the workflow checks the key and version, and CI tests the
 database migrations, but neither installs the new APK over the last one.
 
-**The repository is private**, so only people with access to it can download from its Releases. Send other
-testers the APK directly.
+**The repository is public**, so anyone can download from its Releases. The README and the wiki send people there.
 
 **Local builds have version code 1**, and Android won't install them over a released one. On a test device, build
 with a higher number instead: `gradle :app:assembleDebug -PsableVersionCode=9999`. Never send that APK to a
