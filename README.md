@@ -13,10 +13,10 @@ No account. No ads. No tracking. What you log stays on your phone.
 
 <br>
 
-<img src="docs/wiki/images/cycle.png" width="195" alt="The Cycle screen: a ring showing 15 to 21 days to your period, with an estimate note underneath">
-<img src="docs/wiki/images/today-trackers.png" width="195" alt="The Today screen, with mood, discharge and symptoms, each with a plus button">
-<img src="docs/wiki/images/calendar.png" width="195" alt="The Calendar screen, with period days shaded">
-<img src="docs/wiki/images/insights.png" width="195" alt="The Insights screen: typical cycle length, regularity, period length and flow">
+<img src="docs/wiki/images/cycle.png" width="170" alt="The Cycle screen: a ring showing 15 to 21 days to your period, with an estimate note underneath">
+<img src="docs/wiki/images/today-trackers.png" width="170" alt="The Today screen, with mood, discharge and symptoms, each with a plus button">
+<img src="docs/wiki/images/calendar.png" width="170" alt="The Calendar screen, with period days shaded">
+<img src="docs/wiki/images/insights.png" width="170" alt="The Insights screen: typical cycle length, regularity, period length and flow">
 
 <sub>Every picture here shows made-up demo data, not a real person's.</sub>
 
@@ -54,10 +54,10 @@ built so that no company, including us, can see what you log. It's for women, te
 | **Make it yours** | Nine color themes, light and dark. Pink is there if you like it, never forced on you. |
 
 <div align="center">
-<img src="docs/wiki/images/insights-next.png" width="195" alt="What's likely next: a date range, the reason for it, and a confidence level">
-<img src="docs/wiki/images/insights-patterns.png" width="195" alt="Around your period: symptoms that show up more often near a period">
-<img src="docs/wiki/images/backup.png" width="195" alt="Backup and restore, with a button to create an encrypted backup">
-<img src="docs/wiki/images/cycle-dark.png" width="195" alt="The Cycle screen in dark mode">
+<img src="docs/wiki/images/insights-next.png" width="170" alt="What's likely next: a date range, the reason for it, and a confidence level">
+<img src="docs/wiki/images/insights-patterns.png" width="170" alt="Around your period: symptoms that show up more often near a period">
+<img src="docs/wiki/images/backup.png" width="170" alt="Backup and restore, with a button to create an encrypted backup">
+<img src="docs/wiki/images/cycle-dark.png" width="170" alt="The Cycle screen in dark mode">
 </div>
 
 ## Get Sable
