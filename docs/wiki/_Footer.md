@@ -1,0 +1,1 @@
+Sable is not a medical device and must not be used as birth control. · [When to get medical help](https://github.com/hxxp-io/Sable/wiki/When-to-Get-Medical-Help) · [Your privacy](https://github.com/hxxp-io/Sable/wiki/Your-Privacy)

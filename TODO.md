@@ -7,7 +7,7 @@
 > Roadmap source: `.claude/CLAUDE.md` Part C · Insights plan: `.claude/INSIGHTS-PLAN.md` ·
 > Release gate: `.claude/CLAUDE.md` Part F.6 · Security: `docs/SECURITY-MAS-CHECKLIST.md`.
 >
-> Last reviewed: 2026-12-23
+> Last reviewed: 2026-12-27
 
 ## Now — Tier-1 MVP gaps (the app should not ship without these)
 
@@ -22,6 +22,10 @@
       stay separate, then build the repository/ViewModel/UI with severity + add/hide/rename. Blocks the
       PMS/PMDD read-out.
 
+- [ ] **Doctor summary can undersell a heavy period** — with a cup, disc or period underwear, or no product count,
+      there is no flow score, and the PDF can still print "No persistent out-of-range patterns in the logged
+      data". Say that heaviness couldn't be scored, and list the flooding days. (Found 2026-12-27.)
+
 ## Release blockers (before the first Play upload)
 
 - [ ] Generate the real upload key (`docs/BUILD_SETUP.md` §7.2) and enrol in Play App Signing. The
@@ -34,8 +38,6 @@
       minified build (log → reopen → export → import).
 - [ ] Over-the-top upgrade test with two real, signed version codes (Part F.6). (Debug builds tested 2026-12-23:
       schema v5 with demo data → v6 installed over it, every table identical by row count and hash.)
-- [ ] Test releases: check the first real run, on the next pull request merged into `main` (`docs/BUILD_SETUP.md`
-      section 8). The signing key is in GitHub's secrets since 2026-12-23.
 - [ ] Have the release workflow install the new APK over the previous release on an emulator before publishing
       (Part F.6; a manual step until then).
 - [ ] Beta testers run the DEBUG or `beta` build (`com.hxxp.sable.debug`, signed with this PC's debug key).
@@ -43,8 +45,8 @@
       encrypted backup in the debug app and restore it in the release app — data won't carry over
       on its own. (Emulator-tested 2026-12-23: a debug backup restored identically in the minified
       2026-08-29 release build. Repeat with the real signed build.)
-- [ ] Purge the burned keystore from git history first if the repo is ever made public
-      (`git filter-repo --path keystore/ --invert-paths`). That lowers the release version numbers: see
+- [ ] **Owner's decision:** the repo is public, and the burned keystore is still in its git history. It never signed
+      a published build. Purge it (force-push: `git filter-repo --path keystore/ --invert-paths`) or accept it. Purging lowers the release version numbers: see
       `docs/BUILD_SETUP.md` section 8.
 - [ ] MASA AL1 self-assessment (~US$500) — pre-launch.
 
@@ -74,6 +76,9 @@
 
 ## Decisions waiting on the human
 
+- [ ] **A private way for users to reach us** — the only contact is a public GitHub issue. An email address, or
+      GitHub's private vulnerability reporting plus a `SECURITY.md`.
+- [ ] **A licence for the public repo** — without one, others may read the code but not reuse it.
 - [ ] Flags are suppressed outside ages 18–41 until life-stage cards exist — keep, or build the
       cards (with the ≥90-day-gap safety valve) as one unit? (INSIGHTS F2-a)
 - [ ] Two cards compute "typical cycle" differently (all-history vs recent window) — align? (F3-d)
@@ -91,6 +96,9 @@
 - [ ] Weight and temperature history lists → `LazyColumn` (only matters after years of entries).
 - [ ] Tighten CI lint from report-only to enforced once warnings reach zero (48 in the full release lint
       report of 2026-08-29; 51 on debug; CI runs `lintVitalRelease`).
+
+- [ ] Birth year screen says it's "used only to" judge regularity. It also widens estimates at some ages.
+- [ ] Light theme: the Cycle ring's gray track is almost invisible on the card, so the ring looks broken.
 
 ## Housekeeping
 
@@ -113,6 +121,9 @@
 
 ## Done
 
+- [x] 2026-12-27 — **README and user guide**: a friendly README, and a wiki for people who aren't technical. Sources and
+      upkeep steps are in `docs/wiki`. `DocsScreenshots` takes the pictures.
+- [x] 2026-12-24 — First automatic test release published (`v0.1.0-beta.68`).
 - [x] 2026-12-23 — `development` merged into `main` (pull request 1), the first time since 2026-08-29.
 - [x] 2026-12-23 — **Automatic test releases**: merging a pull request into `main` publishes the tester APK to
       GitHub Releases once every check passes. New `beta` build type: updates testers' app, not debuggable.
@@ -142,7 +153,7 @@
       day in the real date picker.
 - [x] 2026-12-20 — "Period ended this day" in the calendar clears flow on the later days it cuts
       off too, and asks first when it would (one tap when there's nothing to remove).
-- [x] 2026-12-20 — Debug signing key backed up to `D:\Projects\Sable Signing Keys\` (with a
+- [x] 2026-12-20 — Debug signing key backed up to a second drive (with a
       README). Every tester APK must be signed with it, or testers can't update without losing data.
 - [x] 2026-12-23 — Backup & restore tested by hand on the emulator with demo data: save → uninstall
       → reinstall → restore gave byte-identical data (1,109 entries plus name and theme). A wrong
